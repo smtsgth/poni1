@@ -272,18 +272,18 @@ function draw(now){
       for(let k=0;k<4;k++){const qx=px+DX[k],qy=py+DY[k];if(qy>=0&&qy<R&&qx>=0&&qx<C&&comp[qy][qx]<0&&L(px,py,DX[k],DY[k])){comp[qy][qx]=id;st.push([qx,qy])}}}
     groupsD.push(cells);
   }
-  const m=S*.06,rr=S*.42,f=S*.2;
+  const m=S*.06,rr=S*.4,h0=S*.38,hw=S*.27;
+  // each jelly keeps its own round body; linked ones are joined by a narrower neck
   const shape=(x,y,e)=>{
-    const u=L(x,y,0,-1),d=L(x,y,0,1),l=L(x,y,-1,0),r=L(x,y,1,0);
-    const x0=x*S+(l?-e:m-e),y0=(y-1)*S+(u?-e:m-e),x1=(x+1)*S-(r?-e:m-e),y1=y*S-(d?-e:m-e);
-    const k=rr+e;
-    g.beginPath();g.roundRect(x0,y0,x1-x0,y1-y0,[u||l?0:k,u||r?0:k,d||r?0:k,d||l?0:k]);g.fill();
-    // concave fillets where the body turns a corner
-    for(const[sx,sy]of[[1,1],[1,-1],[-1,1],[-1,-1]]){
-      if(!L(x,y,sx,0)||!L(x,y,0,sy))continue;
-      const qx=x*S+(sx>0?S:0)-sx*(m-e),qy=(y-1)*S+(sy>0?S:0)-sy*(m-e);
-      g.beginPath();g.moveTo(qx,qy);g.lineTo(qx+sx*f,qy);g.quadraticCurveTo(qx,qy,qx,qy+sy*f);g.closePath();g.fill();
-    }
+    const x0=x*S+m-e,y0=(y-1)*S+m-e,w=S-2*(m-e);
+    g.beginPath();g.roundRect(x0,y0,w,w,rr+e);g.fill();
+    const cx=(x+.5)*S,cy=(y-.5)*S,a0=h0+e,c=2*(hw+e)-a0,L2=S*.42;
+    if(L(x,y,1,0)){const bx=(x+1)*S;
+      g.beginPath();g.moveTo(bx-L2,cy-a0);g.quadraticCurveTo(bx,cy-c,bx+L2,cy-a0);g.lineTo(bx+L2,cy+a0);g.quadraticCurveTo(bx,cy+c,bx-L2,cy+a0);g.closePath();g.fill()}
+    if(L(x,y,0,1)){const by=y*S;
+      g.beginPath();g.moveTo(cx-a0,by-L2);g.quadraticCurveTo(cx-c,by,cx-a0,by+L2);g.lineTo(cx+a0,by+L2);g.quadraticCurveTo(cx+c,by,cx+a0,by-L2);g.closePath();g.fill()}
+    // fill the middle of a 2x2 block
+    if(L(x,y,1,0)&&L(x,y,0,1)&&L(x+1,y,0,1)&&L(x,y+1,1,0)){g.beginPath();g.arc((x+1)*S,y*S,S*.3+e,0,7);g.fill()}
   };
   for(const cells of groupsD){
     if(cells.length<2)continue;
