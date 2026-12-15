@@ -230,7 +230,7 @@ function update(dt){
 
 // ---- drawing ----
 function blob(ctx,x,y,c,o={}){
-  const k=COL[c],r=S*.44*(o.scale??1);
+  const k=COL[c],r=S*.475*(o.scale??1);
   const sq=o.sq||0,tt=1-sq,w=Math.sin(tt*Math.PI*3)*sq*.28;
   const sx=1+w,sy=1-w;
   ctx.save();ctx.translate(x,y+r*(1-sy));ctx.scale(sx,sy);
@@ -272,7 +272,7 @@ function draw(now){
       for(let k=0;k<4;k++){const qx=px+DX[k],qy=py+DY[k];if(qy>=0&&qy<R&&qx>=0&&qx<C&&comp[qy][qx]<0&&L(px,py,DX[k],DY[k])){comp[qy][qx]=id;st.push([qx,qy])}}}
     groupsD.push(cells);
   }
-  const m=S*.06,rr=S*.4,h0=S*.38,hw=S*.27;
+  const m=S*.025,rr=S*.42,h0=S*.4,hw=S*.29;
   // each jelly keeps its own round body; linked ones are joined by a narrower neck
   const shape=(x,y,e)=>{
     const x0=x*S+m-e,y0=(y-1)*S+m-e,w=S-2*(m-e);
