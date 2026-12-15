@@ -23,12 +23,29 @@
 
 P で一時停止。スマホでは画面下のボタン（盤面タップで回転）。
 
-## 構成
+## 構成（PureScript）
 
-- `js/game.js` … ゲーム本体、対戦、CPU（AI）
-- `js/music.js` … BGM（オリジナル5曲、各5〜7分）のシーケンサ
-- `js/bg.js` … 盤面背景10種類
-- `sounds/*.js` … BGM用の楽器サンプル
+ゲームは PureScript で書かれています。ブラウザの機能（描画・音・画面部品）を呼ぶ部分だけ、小さな JavaScript（FFI）です。
+
+| ファイル | 内容 |
+| --- | --- |
+| `src/Main.purs` | 画面・入力・対戦の進行・BGM 操作をつなぐ |
+| `src/Jelly/Core.purs` | 型、盤面の基本操作、つながり判定 |
+| `src/Jelly/Logic.purs` | ゲームのルール（落下・連鎖・おじゃま・得点） |
+| `src/Jelly/AI.purs` | CPU（AI） |
+| `src/Jelly/Render.purs` | ゼリーと盤面の描画 |
+| `src/Jelly/Background.purs` | 盤面背景10種類 |
+| `src/Jelly/Music.purs` | BGM（オリジナル5曲、各5〜7分）の作曲と演奏 |
+| `src/FFI/*.js` | Canvas・Web Audio・DOM への窓口 |
+| `js/app.js` | ビルド結果（これを `index.html` が読み込む） |
+| `sounds/*.js` | BGM 用の楽器サンプル |
+
+### ビルド
+
+```sh
+npm install
+npm run build   # spago bundle → js/app.js
+```
 
 ## クレジット
 

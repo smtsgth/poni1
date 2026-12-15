@@ -77,7 +77,7 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-o
     <div class="ovb" id="setup">
       <h2>ぷるぷるゼリー</h2>
       <p>同じ色を4つつなげると消えるよ。消えたあとに落ちたゼリーがまたそろうと連鎖！<br>対戦では連鎖で相手におじゃまゼリーを送れます。</p>
-      <div id="np"><button data-n="1">1</button><button data-n="2">2</button><button data-n="3">3</button><button data-n="4">4</button></div>
+      <div id="np"><button id="np1" data-n="1">1</button><button id="np2" data-n="2">2</button><button id="np3" data-n="3">3</button><button id="np4" data-n="4">4</button></div>
       <div id="slots"></div>
       <p id="ctl"></p>
       <button class="big" id="go">スタート</button>
@@ -98,8 +98,6 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-o
   <button id="bx" aria-label="右回転">↻</button>
 </div>
 <p class="credit">BGMの楽器音：FluidR3 GM サウンドフォント（<a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>、<a href="https://github.com/gleitz/midi-js-soundfonts">gleitz/midi-js-soundfonts</a> より）。曲はこのゲームのオリジナルです。</p>
-<script src="js/bg.js"></script>
-<script src="js/music.js"></script>
-<script src="js/game.js"></script>
+<script src="js/app.js"></script>
 </body>
 </html>

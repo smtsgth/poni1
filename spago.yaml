@@ -1,0 +1,30 @@
+package:
+  name: poni1
+  dependencies:
+    - arrays
+    - console
+    - effect
+    - foldable-traversable
+    - integers
+    - maybe
+    - numbers
+    - ordered-collections
+    - prelude
+    - random
+    - refs
+    - st
+    - strings
+    - tuples
+  bundle:
+    module: Main
+    outfile: js/app.js
+    platform: browser
+    type: app
+    minify: true
+  test:
+    main: Test.Main
+    dependencies: []
+workspace:
+  packageSet:
+    registry: 87.1.0
+  extraPackages: {}

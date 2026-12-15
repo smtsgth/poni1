@@ -1,0 +1,23 @@
+{
+  "name": "poni1",
+  "version": "1.0.0",
+  "scripts": {
+    "build": "spago bundle",
+    "watch": "spago build --watch"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/smtsgth/poni1.git"
+  },
+  "bugs": {
+    "url": "https://github.com/smtsgth/poni1/issues"
+  },
+  "homepage": "https://github.com/smtsgth/poni1#readme",
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "purescript": "^0.15.17",
+    "spago": "^1.0.6"
+  },
+  "private": true,
+  "description": "ぷるぷるゼリー — PureScript falling-jelly puzzle game"
+}
