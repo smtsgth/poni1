@@ -244,7 +244,7 @@ class Board{
   draw(now){
     S=this.S;const g=this.g,W=C*S,H=12*S;
     BG.draw(g,theme,W,H,S,now);
-    g.fillStyle='rgba(255,255,255,.07)';
+    g.fillStyle='rgba(40,30,90,.1)';
     for(let y=0;y<12;y++)for(let x=0;x<C;x++){g.beginPath();g.arc((x+.5)*S,(y+.5)*S,S*.05,0,7);g.fill()}
     g.strokeStyle='rgba(255,93,143,.7)';g.lineWidth=S*.07;g.lineCap='round';
     const mx=2.5*S,my=.5*S,q=S*.18;g.beginPath();g.moveTo(mx-q,my-q);g.lineTo(mx+q,my+q);g.moveTo(mx+q,my-q);g.lineTo(mx-q,my+q);g.stroke();
