@@ -227,7 +227,7 @@ build app = do
   D.setHTML host ""
   vs <- Array.foldM (\acc _ -> map (Array.snoc acc) (D.makeBoard host)) [] (0 .. (g.n - 1))
   let
-    slotOf i = if i == 0 then "h" else fromMaybe "c1" (g.slots !! i)
+    slotOf i = fromMaybe (if i == 0 then "h" else "c1") (g.slots !! i)
     cpus = map (\i -> cpuOf (slotOf i)) (0 .. (g.n - 1))
     humans = filter (\i -> fromMaybe 0 (cpus !! i) < 0) (0 .. (g.n - 1))
     keymapOf i =
@@ -251,7 +251,8 @@ build app = do
       cpu = fromMaybe (-1) (cpus !! i)
       km = fromMaybe "none" (keymaps !! i)
       lab
-        | g.n == 1 = "スコア"
+        | g.n == 1 && cpu < 0 = "スコア"
+        | g.n == 1 = "CPU " <> cpuName cpu
         | cpu >= 0 = "P" <> show (i + 1) <> " CPU " <> cpuName cpu
         | km == "L" = "P" <> show (i + 1) <> "（WASD）"
         | km == "R" = "P" <> show (i + 1) <> "（矢印）"
@@ -309,7 +310,7 @@ checkEnd app = do
     if g.n == 1 then
       when (length alive == 0) do
         let b = fromMaybe (newBoard 0 (-1) 1) (bs !! 0)
-        let hi = max g.hi b.score
+        let hi = if b.cpu < 0 then max g.hi b.score else g.hi
         Ref.write g { running = false, hi = hi } app.g
         D.storeSet "jelly-hi" (show hi)
         showResult "ゲームオーバー" ("スコア " <> show b.score <> "　さいだい " <> show b.maxChain <> " 連鎖")
@@ -376,18 +377,19 @@ renderSetup app = do
         ( \i -> "<label class=\"slot\"><span>P" <> show (i + 1) <> "</span><select data-i=\"" <> show i
             <> "\"><option value=\"h\">にんげん</option><option value=\"c0\">CPU よわい</option><option value=\"c1\">CPU ふつう</option><option value=\"c2\">CPU つよい</option></select></label>"
         )
-        (if g.n > 1 then 1 .. (g.n - 1) else [])
+        (0 .. (g.n - 1))
     )
-  for_ (if g.n > 1 then 1 .. (g.n - 1) else []) \i -> D.setSelectValue host "i" (show i) (fromMaybe "c1" (g.slots !! i))
+  for_ (0 .. (g.n - 1)) \i -> D.setSelectValue host "i" (show i) (fromMaybe (if i == 0 then "h" else "c1") (g.slots !! i))
   let
-    humans = Array.cons 0 (filter (\i -> fromMaybe "c1" (g.slots !! i) == "h") (if g.n > 1 then 1 .. (g.n - 1) else []))
+    humans = filter (\i -> fromMaybe (if i == 0 then "h" else "c1") (g.slots !! i) == "h") (0 .. (g.n - 1))
     desc k p = "P" <> show (p + 1) <> "：" <> case k of
       0 -> "A D 移動・S はやく・W Q 回転・スペース 一気"
       1 -> "←→ 移動・↓ はやく・↑ . 回転・Enter 一気"
       _ -> "ゲームパッド" <> show (k - 1)
   ctl <- D.byId "ctl"
   D.setText ctl $
-    if length humans == 1 then "操作：←→ 移動 ／ ↓ はやく ／ ↑・X 右回転 ／ Z 左回転 ／ スペース 一気に落とす"
+    if length humans == 0 then "全員CPU：対戦を見て楽しめます"
+    else if length humans == 1 then "操作：←→ 移動 ／ ↓ はやく ／ ↑・X 右回転 ／ Z 左回転 ／ スペース 一気に落とす"
     else joinWith "　" (mapWithIndex desc humans)
 
 updSide :: App -> Effect Unit
