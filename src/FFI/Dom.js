@@ -62,3 +62,4 @@ export const gamepad = i => () => {
   const bt = k => !!(p.buttons[k] && p.buttons[k].pressed), ax = p.axes || [];
   return { ok: true, l: bt(14) || ax[0] < -.5, r: bt(15) || ax[0] > .5, d: bt(13) || ax[1] > .5, h: bt(12) || bt(3), rr: bt(0), rl: bt(1) || bt(2) };
 };
+export const bodyAttr = k => v => () => { document.body.setAttribute(k, v); };

@@ -551,6 +551,13 @@ main = do
       t <- randomInt 0 (length BG.names - 1)
       Ref.modify_ (_ { theme = t, bgRand = true }) g
       D.storeSet "jelly-bgmode" "rand"
+  pageS <- D.storeGet "jelly-page" "lemon"
+  pagebg <- D.byId "pagebg"
+  D.setValue pagebg pageS
+  D.bodyAttr "data-page" pageS
+  D.onChange pagebg \v -> do
+    D.bodyAttr "data-page" v
+    D.storeSet "jelly-page" v
   bgm <- D.byId "bgm"
   D.setHTML bgm
     ( "<option value=\"seq\">全曲じゅんばん</option>"

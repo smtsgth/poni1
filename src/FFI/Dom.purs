@@ -42,3 +42,4 @@ foreign import onKeyUp :: (String -> Effect Unit) -> Effect Unit
 foreign import onHold :: Element -> Effect Unit -> Effect Unit -> Effect Unit
 foreign import onPointerDown :: CanvasEl -> Effect Boolean -> Effect Unit
 foreign import gamepad :: Int -> Effect Pad
+foreign import bodyAttr :: String -> String -> Effect Unit
