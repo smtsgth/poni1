@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ぷるぷるゼリー</title>
+<meta name="claude:search" content="ぷるぷるゼリーは、色とりどりのゼリーが2個1組で落ちてくる落ち物パズルゲームです。左右に動かしたり回転させたりして積み、同じ色が4個以上つながると消え、連鎖でスコアが伸びます。レモン色の筐体に紺色の盤面、表情のあるぷにぷにのゼリーが着地ではずみます。キーボードとタッチボタンで遊べます。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Mochiy+Pop+One&family=M+PLUS+Rounded+1c:wght@500;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffd23f,#241a3a);--ink:light-dark(#2a1638,#fff4d6);--case:light-dark(#ff5d8f,#ff5d8f);--well:#1b2142;--panel:light-dark(#fff8e6,#332654);--acc:#2fd3e0}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "M PLUS Rounded 1c",system-ui,sans-serif;overflow-x:clip;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:16px 12px 24px;-webkit-user-select:none;user-select:none}
+h1{font:32px/1.05 "Mochiy Pop One","M PLUS Rounded 1c",sans-serif;margin:4px 0 2px;letter-spacing:.02em}
+.sub{margin:0 0 14px;font-size:14px;opacity:.8;text-align:center}
+.game{display:grid;grid-template-columns:auto minmax(0,150px);gap:14px;background:var(--case);padding:14px;border-radius:28px;box-shadow:0 10px 0 #c23565,0 18px 30px rgba(0,0,0,.25)}
+.well{position:relative;border-radius:18px;overflow:hidden;background:var(--well);box-shadow:inset 0 0 0 4px #10142c}
+#cv{display:block;height:min(68vh,calc((100vw - 200px)*2));aspect-ratio:1/2;width:auto;touch-action:none}
+.side{display:flex;flex-direction:column;gap:10px}
+.box{background:var(--panel);border-radius:16px;padding:8px 10px;text-align:center}
+.box b{display:block;font-size:13px;font-weight:800;opacity:.7}
+.box span{font:22px/1.2 "Mochiy Pop One",sans-serif;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#nx{width:100%;max-width:130px;aspect-ratio:6/5;display:block;margin:4px auto 0}
+.side button{font:800 15px "M PLUS Rounded 1c",sans-serif;border:0;border-radius:14px;min-height:44px;background:var(--well);color:#fff;cursor:pointer}
+button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.ov{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:rgba(16,20,44,.78);color:#fff;text-align:center;padding:16px}
+.ov[hidden]{display:none}
+.ov h2{font:30px/1.1 "Mochiy Pop One",sans-serif;margin:0}
+.ov p{margin:0;font-size:14px;line-height:1.7}
+.ov button{font:22px "Mochiy Pop One",sans-serif;padding:10px 26px;border:0;border-radius:999px;background:#ffd23f;color:#2a1638;cursor:pointer;box-shadow:0 5px 0 #c99a00}
+.pad{display:grid;grid-template-columns:repeat(5,minmax(0,64px));gap:8px;margin-top:18px;justify-content:center;width:100%}
+.pad button{height:58px;border:0;border-radius:18px;background:var(--panel);color:var(--ink);font:22px "Mochiy Pop One",sans-serif;box-shadow:0 5px 0 rgba(0,0,0,.25);touch-action:none;cursor:pointer}
+.pad button:active{transform:translateY(3px);box-shadow:0 2px 0 rgba(0,0,0,.25)}
+.keys{font-size:13px;opacity:.75;margin-top:12px;text-align:center}
+@media(max-width:520px){.game{grid-template-columns:auto minmax(0,96px);padding:10px;gap:10px}#cv{height:min(62vh,calc((100vw - 150px)*2))}.box span{font-size:16px}h1{font-size:26px}}
+</style>
+</head>
+<body>
+<h1>ぷるぷるゼリー</h1>
+<p class="sub">2個ずつ落ちてくるゼリーを積んで、同じ色を4つつなげて消そう</p>
+<div class="game">
+  <div class="well">
+    <canvas id="cv" width="720" height="1440"></canvas>
+    <div class="ov" id="ov">
+      <h2 id="ovt">ぷるぷるゼリー</h2>
+      <p id="ovp">同じ色を4つつなげると消えるよ。<br>消えたあとに落ちたゼリーがまたそろうと連鎖！</p>
+      <button id="go">スタート</button>
+    </div>
+  </div>
+  <div class="side">
+    <div class="box"><b>つぎ</b><canvas id="nx" width="360" height="300"></canvas></div>
+    <div class="box"><b>スコア</b><span id="sc">0</span></div>
+    <div class="box"><b>さいだい連鎖</b><span id="mc">0</span></div>
+    <div class="box"><b>ハイスコア</b><span id="hs">0</span></div>
+    <button id="pz">一時停止</button>
+  </div>
+</div>
+<div class="pad">
+  <button id="bl" aria-label="左へ">◀</button>
+  <button id="bd" aria-label="はやく落とす">▼</button>
+  <button id="br" aria-label="右へ">▶</button>
+  <button id="bz" aria-label="左回転">↺</button>
+  <button id="bx" aria-label="右回転">↻</button>
+</div>
+<p class="keys">←→ 移動　↓ はやく落とす　↑ / X 右回転　Z 左回転　スペース 一気に落とす　P 一時停止</p>
+<script>
+{
+const C=6,R=13,S=120; // row 0 is hidden above the board
+const COL=[
+ {b:'#ff4f7a',l:'#ffc2d3',d:'#b8164a'},
+ {b:'#45c96d',l:'#c4f5cf',d:'#1d7e3c'},
+ {b:'#3d8bff',l:'#c4dcff',d:'#1a4fb0'},
+ {b:'#ffc21a',l:'#fff0b3',d:'#b07c00'},
+ {b:'#a660ff',l:'#e3cbff',d:'#6a2cc0'}];
+const DX=[0,1,0,-1],DY=[-1,0,1,0];
+const cv=document.getElementById('cv'),g=cv.getContext('2d');
+const nx=document.getElementById('nx'),ng=nx.getContext('2d');
+const $=id=>document.getElementById(id);
+let grid,cur,queue,phase='title',score,chain,maxChain,acc,lockT,lockMoves,soft=false,parts=[],texts=[],popT=0,nColors=4,t0=performance.now(),hi=0,pausedFrom=null;
+try{hi=+localStorage.getItem('jelly-hi')||0}catch(e){}
+$('hs').textContent=hi;
+
+// ---- sound ----
+let ac=null;
+function tone(f,d=.08,type='sine',v=.08,slide=0){
+  if(!ac)return;
+  const o=ac.createOscillator(),gn=ac.createGain(),t=ac.currentTime;
+  o.type=type;o.frequency.setValueAtTime(f,t);if(slide)o.frequency.exponentialRampToValueAtTime(f*slide,t+d);
+  gn.gain.setValueAtTime(v,t);gn.gain.exponentialRampToValueAtTime(.001,t+d);
+  o.connect(gn).connect(ac.destination);o.start(t);o.stop(t+d+.02);
+}
+
+function rnd(){return Math.floor(Math.random()*nColors)}
+function pair(){return{a:rnd(),b:rnd()}}
+function cell(c){return{c,oy:0,vy:0,sq:0,pop:0}}
+
+function reset(){
+  grid=Array.from({length:R},()=>Array(C).fill(null));
+  queue=[pair(),pair(),pair()];
+  score=0;chain=0;maxChain=0;parts=[];texts=[];
+  updHud();spawn();
+}
+function spawn(){
+  const p=queue.shift();queue.push(pair());
+  cur={x:2,y:1,r:0,a:p.a,b:p.b};acc=0;lockT=0;lockMoves=0;
+  if(grid[1][2]){gameOver();return}
+  phase='fall';drawNext();
+}
+function child(p){return[p.x+DX[p.r],p.y+DY[p.r]]}
+function free(x,y){return x>=0&&x<C&&y<R&&(y<0||!grid[y][x])}
+function fits(p){const[cx,cy]=child(p);return free(p.x,p.y)&&free(cx,cy)}
+function grounded(){return!fits({...cur,y:cur.y+1})}
+function touched(){if(grounded()&&lockMoves<15){lockT=0;lockMoves++}}
+
+function move(d){
+  if(phase!=='fall')return;
+  const p={...cur,x:cur.x+d};
+  if(fits(p)){cur=p;touched();tone(330,.04,'triangle',.04)}
+}
+function rotate(dir){
+  if(phase!=='fall')return;
+  const nr=(cur.r+dir+4)%4;
+  const tries=[{...cur,r:nr},{...cur,r:nr,x:cur.x-DX[nr]},{...cur,r:nr,y:cur.y-DY[nr]},
+    {...cur,r:(cur.r+2)%4},{...cur,r:(cur.r+2)%4,y:cur.y-1}];
+  for(const p of tries)if(p.y>=0&&fits(p)){cur=p;touched();tone(520,.06,'sine',.05,1.4);return}
+}
+function hardDrop(){
+  if(phase!=='fall')return;
+  let n=0;while(!grounded()){cur.y++;n++}
+  score+=n*2;lock();
+}
+function lock(){
+  const[cx,cy]=child(cur);
+  if(cur.y>=0)grid[cur.y][cur.x]=Object.assign(cell(cur.a),{sq:1});
+  if(cy>=0)grid[cy][cx]=Object.assign(cell(cur.b),{sq:1});
+  cur=null;tone(180,.1,'sine',.08,.6);
+  chain=0;gravity();phase='settle';updHud();
+}
+function gravity(){
+  let moved=false;
+  for(let x=0;x<C;x++){
+    let w=R-1;
+    for(let y=R-1;y>=0;y--){
+      const c=grid[y][x];if(!c)continue;
+      if(w!==y){grid[w][x]=c;grid[y][x]=null;c.oy-=(w-y);c.vy=0;moved=true}
+      w--;
+    }
+  }
+  return moved;
+}
+function groups(){
+  const seen=Array.from({length:R},()=>Array(C).fill(false)),out=[];
+  for(let y=1;y<R;y++)for(let x=0;x<C;x++){
+    if(seen[y][x]||!grid[y][x])continue;
+    const col=grid[y][x].c,st=[[x,y]],gp=[];seen[y][x]=true;
+    while(st.length){
+      const[px,py]=st.pop();gp.push([px,py]);
+      for(let k=0;k<4;k++){
+        const qx=px+DX[k],qy=py+DY[k];
+        if(qx<0||qx>=C||qy<1||qy>=R||seen[qy][qx])continue;
+        const q=grid[qy][qx];if(q&&q.c===col){seen[qy][qx]=true;st.push([qx,qy])}
+      }
+    }
+    if(gp.length>=4)out.push(gp);
+  }
+  return out;
+}
+const CHAIN=[0,8,16,32,64,96,128,160,192,224,256,288,320,352,384,416,448,480,512];
+function checkClear(){
+  const gs=groups();
+  if(!gs.length){spawn();return}
+  chain++;maxChain=Math.max(maxChain,chain);
+  let n=0,bonus=CHAIN[Math.min(chain-1,CHAIN.length-1)];
+  const cols=new Set();
+  for(const gp of gs){n+=gp.length;bonus+=Math.min(10,gp.length-4)*(gp.length>4?1:0);cols.add(grid[gp[0][1]][gp[0][0]].c);for(const[x,y]of gp)grid[y][x].pop=.0001}
+  bonus+=[0,0,3,6,12,24][cols.size];
+  score+=n*10*Math.max(1,bonus);
+  const[cx,cy]=gs[0][0];
+  texts.push({x:(cx+.5)*S,y:(cy-.5)*S,s:chain>1?chain+'れんさ！':'ぷるん！',t:0});
+  [0,4,7,12].forEach((st,i)=>setTimeout(()=>tone(440*2**((st+chain*2)/12),.12,'sine',.07),i*55));
+  phase='pop';popT=0;updHud();
+}
+function finishPop(){
+  for(let y=0;y<R;y++)for(let x=0;x<C;x++){
+    const c=grid[y][x];
+    if(c&&c.pop){
+      for(let i=0;i<10;i++){const a=Math.random()*6.28,v=2+Math.random()*7;parts.push({x:(x+.5)*S,y:(y-.5)*S,vx:Math.cos(a)*v,vy:Math.sin(a)*v-4,l:1,c:c.c,r:8+Math.random()*14})}
+      grid[y][x]=null;
+    }
+  }
+  gravity();phase='settle';
+}
+function gameOver(){
+  phase='over';cur=null;
+  if(score>hi){hi=score;try{localStorage.setItem('jelly-hi',hi)}catch(e){}}
+  updHud();tone(300,.5,'triangle',.08,.3);
+  $('ovt').textContent='ゲームオーバー';
+  $('ovp').innerHTML='スコア '+score.toLocaleString()+'<br>さいだい '+maxChain+' 連鎖';
+  $('go').textContent='もういちど';$('ov').hidden=false;
+}
+function updHud(){$('sc').textContent=score.toLocaleString();$('mc').textContent=maxChain;$('hs').textContent=Math.max(hi,score).toLocaleString()}
+
+// ---- update ----
+function update(dt){
+  for(const p of parts){p.x+=p.vx*dt/16;p.y+=p.vy*dt/16;p.vy+=.5*dt/16;p.l-=dt/700}
+  parts=parts.filter(p=>p.l>0);
+  for(const t of texts)t.t+=dt;texts=texts.filter(t=>t.t<1100);
+  for(const row of grid||[])for(const c of row)if(c&&c.sq>0)c.sq=Math.max(0,c.sq-dt/420);
+  if(phase==='fall'){
+    const lvl=Math.min(12,Math.floor(score/3000));
+    const gi=soft?40:Math.max(120,800-lvl*55);
+    if(soft&&!grounded())lockT=0;
+    acc+=dt;
+    while(acc>=gi){acc-=gi;if(!grounded()){cur.y++;if(soft)score+=1}}
+    if(grounded()){acc=0;lockT+=dt;if(lockT>(soft?120:500))lock()}
+    updHud();
+  }else if(phase==='settle'){
+    let moving=false;
+    for(let y=0;y<R;y++)for(let x=0;x<C;x++){
+      const c=grid[y][x];if(!c||c.oy>=0)continue;
+      c.vy+=dt*.00009;c.oy+=c.vy*dt;
+      if(c.oy>=0){c.oy=0;c.vy=0;c.sq=1}else moving=true;
+    }
+    if(!moving)checkClear();
+  }else if(phase==='pop'){
+    popT+=dt;if(popT>520)finishPop();
+  }
+}
+
+// ---- drawing ----
+function blob(ctx,x,y,c,o={}){
+  const k=COL[c],r=S*.44*(o.scale??1);
+  const sq=o.sq||0,tt=1-sq,w=Math.sin(tt*Math.PI*3)*sq*.28;
+  const sx=1+w,sy=1-w;
+  ctx.save();ctx.translate(x,y+r*(1-sy));ctx.scale(sx,sy);
+  if(o.glow){ctx.shadowColor='#fff';ctx.shadowBlur=24}
+  const gr=ctx.createRadialGradient(-r*.3,-r*.35,r*.1,0,0,r*1.05);
+  gr.addColorStop(0,o.flash?'#fff':k.l);gr.addColorStop(.55,o.flash?'#fff':k.b);gr.addColorStop(1,k.d);
+  ctx.fillStyle=gr;ctx.beginPath();ctx.ellipse(0,0,r,r*.96,0,0,7);ctx.fill();ctx.shadowBlur=0;
+  ctx.fillStyle='rgba(255,255,255,.75)';ctx.beginPath();ctx.ellipse(-r*.38,-r*.45,r*.22,r*.13,-.6,0,7);ctx.fill();
+  if(!o.noFace){
+    const blink=((performance.now()/1000+x*.37+y*.11)%4)<.12;
+    ctx.fillStyle='#24122e';
+    for(const ex of[-.27,.27]){ctx.beginPath();ctx.ellipse(ex*r,-.02*r,r*.09,blink?r*.02:r*.14,0,0,7);ctx.fill()}
+    ctx.strokeStyle='#24122e';ctx.lineWidth=r*.06;ctx.lineCap='round';
+    ctx.beginPath();if(o.worried)ctx.arc(0,r*.38,r*.1,3.6,5.8);else ctx.arc(0,r*.2,r*.12,.3,2.84);ctx.stroke();
+    ctx.fillStyle='rgba(255,90,140,.35)';for(const ex of[-.5,.5]){ctx.beginPath();ctx.ellipse(ex*r,r*.2,r*.12,r*.07,0,0,7);ctx.fill()}
+  }
+  ctx.restore();
+}
+function draw(now){
+  g.clearRect(0,0,cv.width,cv.height);
+  // dotted backdrop
+  g.fillStyle='rgba(255,255,255,.06)';
+  for(let y=0;y<12;y++)for(let x=0;x<C;x++){g.beginPath();g.arc((x+.5)*S,(y+.5)*S,6,0,7);g.fill()}
+  // spawn danger mark
+  g.strokeStyle='rgba(255,93,143,.55)';g.lineWidth=8;g.lineCap='round';
+  const mx=2.5*S,my=.5*S;g.beginPath();g.moveTo(mx-22,my-22);g.lineTo(mx+22,my+22);g.moveTo(mx+22,my-22);g.lineTo(mx-22,my+22);g.stroke();
+  if(!grid)return;
+  const danger=grid[2][2]||grid[3][2];
+  // bridges between resting neighbours of the same colour
+  for(let y=1;y<R;y++)for(let x=0;x<C;x++){
+    const c=grid[y][x];if(!c||c.oy||c.pop)continue;
+    for(const[dx,dy]of[[1,0],[0,1]]){
+      const n=grid[y+dy]?.[x+dx];if(!n||n.c!==c.c||n.oy||n.pop)continue;
+      g.fillStyle=COL[c.c].b;const px=(x+.5)*S,py=(y-.5)*S,w=S*.66;
+      if(dx)g.fillRect(px,py-w/2,S,w);else g.fillRect(px-w/2,py,w,S);
+    }
+  }
+  for(let y=0;y<R;y++)for(let x=0;x<C;x++){
+    const c=grid[y][x];if(!c)continue;
+    const py=(y+c.oy-.5)*S;if(py<-S/2)continue;
+    let o={sq:c.sq,worried:danger};
+    if(c.pop){const t=popT/520;o.flash=Math.floor(t*10)%2===0&&t<.6;o.scale=t<.6?1+.08*Math.sin(t*30):Math.max(0,1-(t-.6)/.4)*1.15}
+    blob(g,(x+.5)*S,py,c.c,o);
+  }
+  // ghost + current pair
+  if(cur&&phase==='fall'){
+    const[cx,cy]=child(cur);
+    const land=x=>{let y=-1;while(y+1<R&&!grid[y+1][x])y++;return y};
+    g.globalAlpha=.3;
+    if(cur.x===cx){const ly=land(cur.x),top=cur.r===0;blob(g,(cur.x+.5)*S,(ly-.5)*S,top?cur.a:cur.b,{noFace:1,scale:.55});blob(g,(cur.x+.5)*S,(ly-1.5)*S,top?cur.b:cur.a,{noFace:1,scale:.55})}
+    else{blob(g,(cur.x+.5)*S,(land(cur.x)-.5)*S,cur.a,{noFace:1,scale:.55});blob(g,(cx+.5)*S,(land(cx)-.5)*S,cur.b,{noFace:1,scale:.55})}
+    g.globalAlpha=1;
+    const gi=soft?40:Math.max(120,800-Math.min(12,Math.floor(score/3000))*55);
+    const f=grounded()?0:Math.min(1,acc/gi);
+    const wob=Math.sin(now/180)*.04;
+    blob(g,(cx+.5)*S,(cy+f-.5)*S,cur.b,{sq:wob>0?wob:0});
+    blob(g,(cur.x+.5)*S,(cur.y+f-.5)*S,cur.a,{glow:1});
+  }
+  // particles
+  for(const p of parts){g.globalAlpha=Math.max(0,p.l);g.fillStyle=COL[p.c].b;g.beginPath();g.arc(p.x,p.y,p.r*p.l,0,7);g.fill()}
+  g.globalAlpha=1;
+  // chain text
+  g.textAlign='center';g.font='64px "Mochiy Pop One",sans-serif';
+  for(const t of texts){
+    const k=t.t/1100,sc=k<.15?k/.15*1.2:1.2-.2*Math.min(1,(k-.15)/.2);
+    g.save();g.globalAlpha=1-Math.max(0,(k-.7)/.3);g.translate(Math.min(Math.max(t.x,200),C*S-200),t.y-k*80);g.scale(sc,sc);
+    g.lineWidth=14;g.strokeStyle='#1b2142';g.strokeText(t.s,0,0);g.fillStyle='#ffd23f';g.fillText(t.s,0,0);g.restore();
+  }
+}
+function drawNext(){
+  ng.clearRect(0,0,nx.width,nx.height);
+  const sc=nx.width/(S*2.6);
+  ng.save();ng.scale(sc,sc);
+  queue.slice(0,2).forEach((p,i)=>{
+    const ox=i?S*1.95:S*.6,oy=i?S*.85:S*.6,s=i?.7:1;
+    ng.save();ng.translate(ox,oy);ng.scale(s,s);
+    blob(ng,0,0,p.b);blob(ng,0,S,p.a);ng.restore();
+  });
+  ng.restore();
+}
+
+let last=performance.now();
+function frame(now){
+  const dt=Math.min(50,now-last);last=now;
+  if(phase!=='pause'&&phase!=='title')update(dt);
+  draw(now);if(queue&&phase!=='pause')drawNext();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+function start(){
+  try{if(!ac)ac=new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}
+  $('ov').hidden=true;reset();
+}
+function pause(){
+  if(phase==='pause'){phase=pausedFrom;$('ov').hidden=true;$('pz').textContent='一時停止';return}
+  if(phase==='title'||phase==='over')return;
+  pausedFrom=phase;phase='pause';
+  $('ovt').textContent='一時停止中';$('ovp').textContent='ひと休みしよう';$('go').textContent='つづける';$('ov').hidden=false;$('pz').textContent='つづける';
+}
+$('go').addEventListener('click',()=>{phase==='pause'?pause():start()});
+$('pz').addEventListener('click',pause);
+
+addEventListener('keydown',e=>{
+  const k=e.key;
+  if(['ArrowLeft','ArrowRight','ArrowDown','ArrowUp',' '].includes(k))e.preventDefault();
+  if(k==='p'||k==='P'||k==='Escape'){pause();return}
+  if(k==='Enter'&&(phase==='title'||phase==='over')){start();return}
+  if(k==='ArrowLeft')move(-1);
+  else if(k==='ArrowRight')move(1);
+  else if(k==='ArrowDown')soft=true;
+  else if(k==='ArrowUp'||k==='x'||k==='X')rotate(1);
+  else if(k==='z'||k==='Z')rotate(-1);
+  else if(k===' '&&!e.repeat)hardDrop();
+});
+addEventListener('keyup',e=>{if(e.key==='ArrowDown')soft=false});
+
+function hold(id,fn,rep){
+  const b=$(id);let t=null;
+  const stop=()=>{clearTimeout(t);clearInterval(t);t=null;if(id==='bd')soft=false};
+  b.addEventListener('pointerdown',e=>{e.preventDefault();fn();if(rep)t=setTimeout(()=>{t=setInterval(fn,70)},200)});
+  ['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,stop));
+}
+hold('bl',()=>move(-1),true);hold('br',()=>move(1),true);
+hold('bd',()=>{soft=true},false);
+hold('bz',()=>rotate(-1),false);hold('bx',()=>rotate(1),false);
+cv.addEventListener('pointerdown',e=>{if(phase==='fall'){e.preventDefault();rotate(1)}});
+}
+</script>
+</body>
+</html>
