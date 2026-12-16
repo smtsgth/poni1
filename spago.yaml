@@ -1,12 +1,24 @@
 package:
   name: poni1
   dependencies:
+    - aff
+    - arraybuffer
+    - arraybuffer-types
     - arrays
+    - canvas
     - console
+    - datetime
     - effect
+    - exceptions
     - foldable-traversable
+    - foreign
     - integers
+    - js-promise-aff
+    - js-promise
+    - float32
+    - js-timers
     - maybe
+    - now
     - numbers
     - ordered-collections
     - prelude
@@ -15,6 +27,13 @@ package:
     - st
     - strings
     - tuples
+    - uint
+    - unsafe-coerce
+    - web-dom
+    - web-events
+    - web-html
+    - web-storage
+    - web-uievents
   bundle:
     module: Main
     outfile: js/app.js

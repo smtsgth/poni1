@@ -1,0 +1,26 @@
+// Thin Web Audio bindings: each one is a single call on the browser API.
+export const newContext = () => new (window.AudioContext || window.webkitAudioContext)();
+export const resumeCtx = ac => () => { ac.resume(); };
+export const suspendCtx = ac => () => { ac.suspend(); };
+export const currentTime = ac => () => ac.currentTime;
+export const sampleRate = ac => ac.sampleRate;
+export const destination = ac => ac.destination;
+export const createGain = ac => () => ac.createGain();
+export const createOscillator = ac => () => ac.createOscillator();
+export const createBufferSource = ac => () => ac.createBufferSource();
+export const createBiquadFilter = ac => () => ac.createBiquadFilter();
+export const createCompressor = ac => () => ac.createDynamicsCompressor();
+export const createPanner = ac => () => ac.createStereoPanner();
+export const param = name => node => node[name];
+export const setValue = p => v => () => { p.value = v; };
+export const setValueAtTime = p => v => t => () => { p.setValueAtTime(v, t); };
+export const linearRamp = p => v => t => () => { p.linearRampToValueAtTime(v, t); };
+export const expRamp = p => v => t => () => { p.exponentialRampToValueAtTime(v, t); };
+export const connect = a => b => () => { a.connect(b); };
+export const setType = node => ty => () => { node.type = ty; };
+export const setBuffer = src => buf => () => { src.buffer = buf; };
+export const start = node => t => () => { node.start(t); };
+export const stop = node => t => () => { node.stop(t); };
+export const createBuffer = ac => len => () => ac.createBuffer(1, len, ac.sampleRate);
+export const copyToChannel = buf => data => () => { buf.copyToChannel(data, 0); };
+export const decodeAudioData = ac => bytes => () => ac.decodeAudioData(bytes);

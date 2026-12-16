@@ -13,7 +13,7 @@ import Data.Maybe (Maybe(..), fromMaybe, isJust)
 import Data.Number (pi, sin)
 import Data.Tuple (Tuple(..))
 import Effect (Effect)
-import FFI.Canvas (Ctx, arc, beginPath, circle, clearRect, closePath, fill, fillStyle, fillText, font, globalAlpha, lineTo, lineWidth, linearFill, moveTo, quadTo, radialFill, restore, roundCaps, roundRect, save, scale, shadow, stroke, strokeStyle, strokeText, translate, ellipse)
+import Jelly.Gfx (Ctx, arc, beginPath, circle, clearRect, closePath, fill, fillStyle, fillText, font, globalAlpha, lineTo, lineWidth, linearFill, moveTo, quadTo, radialFill, restore, roundCaps, roundRect, save, scale, shadow, stroke, strokeStyle, strokeText, translate, ellipse)
 import Jelly.Background as BG
 import Jelly.Core (Board, Cell, Grid, Pair, Phase(..), cellAt, cols, dirs, garb, ix, rows)
 import Jelly.Logic (Env, childOf, grounded, pairAt, speed)

@@ -15,9 +15,9 @@ import Effect (Effect)
 import Effect.Random (randomInt)
 import Effect.Ref (Ref)
 import Effect.Ref as Ref
-import FFI.Audio as A
-import FFI.Canvas (getContext)
-import FFI.Dom as D
+import Jelly.Sound as A
+import Jelly.Gfx (getContext, setSize)
+import Jelly.Dom as D
 import Jelly.Background as BG
 import Jelly.Core (Board, Pair, Phase(..), nColors)
 import Jelly.Logic (Action(..), Env, Ev(..), Step, input, newBoard, resetBoard, update)
@@ -209,14 +209,17 @@ layout app = do
     nxw = toNumber (round (h * 0.2 * win.dpr))
     nxh = toNumber (round (h * 0.54 * win.dpr))
   host <- D.byId "boards"
-  D.setStyle host "gridTemplateColumns" ("repeat(" <> show cols <> ",auto)")
+  D.setStyle host ("grid-template-columns:repeat(" <> show cols <> ",auto)")
   for_ vs \v -> do
-    D.canvasStyle v.cv (h / 2.0) h
-    D.canvasStyle v.nx (toNumber (round (h * 0.2))) (toNumber (round (h * 0.54)))
-    D.canvasSize v.cv (round (6.0 * s)) (round (12.0 * s))
-    D.canvasSize v.nx (round nxw) (round nxh)
-    D.setStyle v.root "width" (show (h / 2.0 + h * 0.2 + 8.0) <> "px")
+    D.setStyle v.cvEl (px "width" (h / 2.0) <> px "height" h)
+    D.setStyle v.nxEl (px "width" (toNumber (round (h * 0.2))) <> px "height" (toNumber (round (h * 0.54))))
+    setSize v.cv (round (6.0 * s)) (round (12.0 * s))
+    setSize v.nx (round nxw) (round nxh)
+    D.setStyle v.root (px "width" (h / 2.0 + h * 0.2 + 8.0))
   Ref.write (replicate n { s, h, nxw, nxh }) app.sizes
+
+px :: String -> Number -> String
+px k v = k <> ":" <> show v <> "px;"
 
 -- ---- building boards ----
 
@@ -224,7 +227,7 @@ build :: App -> Effect Unit
 build app = do
   g <- Ref.read app.g
   host <- D.byId "boards"
-  D.setHTML host ""
+  D.clear host
   vs <- Array.foldM (\acc _ -> map (Array.snoc acc) (D.makeBoard host)) [] (0 .. (g.n - 1))
   let
     slotOf i = fromMaybe (if i == 0 then "h" else "c1") (g.slots !! i)
@@ -259,7 +262,7 @@ build app = do
         | km == "all" = "P" <> show (i + 1)
         | otherwise = "P" <> show (i + 1) <> "（パッド" <> show (i - 1) <> "）"
     D.setText v.nm lab
-    when (i == fromMaybe (-1) (humans !! 0)) $ D.onPointerDown v.cv do
+    when (i == fromMaybe (-1) (humans !! 0)) $ D.onPointerDown v.cvEl do
       gg <- Ref.read app.g
       if gg.running then do
         doInput app i ARotR false
@@ -372,14 +375,26 @@ renderSetup app = do
     b <- D.byId ("np" <> show k)
     D.setAttr b "aria-pressed" (if k == g.n then "true" else "false")
   host <- D.byId "slots"
-  D.setHTML host $ joinWith ""
-    ( map
-        ( \i -> "<label class=\"slot\"><span>P" <> show (i + 1) <> "</span><select data-i=\"" <> show i
-            <> "\"><option value=\"h\">にんげん</option><option value=\"c0\">CPU よわい</option><option value=\"c1\">CPU ふつう</option><option value=\"c2\">CPU つよい</option></select></label>"
-        )
-        (0 .. (g.n - 1))
-    )
-  for_ (0 .. (g.n - 1)) \i -> D.setSelectValue host "i" (show i) (fromMaybe (if i == 0 then "h" else "c1") (g.slots !! i))
+  D.clear host
+  for_ (0 .. (g.n - 1)) \i -> do
+    lab <- D.create "label" [ Tuple "class" "slot" ] ""
+    D.create "span" [] ("P" <> show (i + 1)) >>= D.appendTo lab
+    sel <- D.create "select" [ Tuple "data-i" (show i) ] ""
+    D.setOptions sel
+      [ { value: "h", label: "にんげん" }
+      , { value: "c0", label: "CPU よわい" }
+      , { value: "c1", label: "CPU ふつう" }
+      , { value: "c2", label: "CPU つよい" }
+      ]
+    D.appendTo lab sel
+    D.appendTo host lab
+    D.setValue sel (fromMaybe (if i == 0 then "h" else "c1") (g.slots !! i))
+    D.onChange sel \v -> do
+      Ref.modify_ (\x -> x { slots = fromMaybe x.slots (updateAt i v x.slots) }) app.g
+      gg <- Ref.read app.g
+      D.storeSet "jelly-slots2" (joinWith "," gg.slots)
+      renderSetup app
+      build app
   let
     humans = filter (\i -> fromMaybe (if i == 0 then "h" else "c1") (g.slots !! i) == "h") (0 .. (g.n - 1))
     desc k p = "P" <> show (p + 1) <> "：" <> case k of
@@ -503,8 +518,9 @@ draw app now = do
           big = min 6 (p / 30)
           mid = (p `mod` 30) / 6
           sm = p `mod` 6
-          rep k s = joinWith "" (replicate k s)
-        D.setHTML v.gar (rep big "<i class=\"g30\"></i>" <> rep mid "<i class=\"g6\"></i>" <> rep sm "<i class=\"g1\"></i>")
+          icons = replicate big "g30" <> replicate mid "g6" <> replicate sm "g1"
+        D.clear v.gar
+        for_ icons \c -> D.create "i" [ Tuple "class" c ] "" >>= D.appendTo v.gar
         Ref.modify_ (\xs -> fromMaybe xs (updateAt i p xs)) app.garShown
     _, _, _ -> pure unit
 
@@ -539,7 +555,7 @@ main = do
 
   -- side panel: background, BGM and volume
   bgsel <- D.byId "bgsel"
-  D.setHTML bgsel (joinWith "" (mapWithIndex (\i n -> "<option value=\"" <> show i <> "\">" <> n <> "</option>") BG.names) <> "<option value=\"rand\">ゲームごとにランダム</option>")
+  D.setOptions bgsel (mapWithIndex (\i n -> { value: show i, label: n }) BG.names <> [ { value: "rand", label: "ゲームごとにランダム" } ])
   g0 <- Ref.read g
   D.setValue bgsel (if g0.bgRand then "rand" else show g0.theme)
   D.onChange bgsel \v -> case fromString v of
@@ -559,10 +575,10 @@ main = do
     D.bodyAttr "data-page" v
     D.storeSet "jelly-page" v
   bgm <- D.byId "bgm"
-  D.setHTML bgm
-    ( "<option value=\"seq\">全曲じゅんばん</option>"
-        <> joinWith "" (mapWithIndex (\i s -> "<option value=\"" <> show i <> "\">" <> show (i + 1) <> ". " <> s.name <> "（" <> mmss s.seconds <> "）</option>") Music.songTitles)
-        <> "<option value=\"off\">なし</option>"
+  D.setOptions bgm
+    ( [ { value: "seq", label: "全曲じゅんばん" } ]
+        <> mapWithIndex (\i s -> { value: show i, label: show (i + 1) <> ". " <> s.name <> "（" <> mmss s.seconds <> "）" }) Music.songTitles
+        <> [ { value: "off", label: "なし" } ]
     )
   D.setValue bgm bgmS
   D.onChange bgm \v -> do
@@ -576,19 +592,9 @@ main = do
     D.storeSet "jelly-vol" v
 
   -- setup screen
-  np <- D.byId "np"
-  D.onClickData np "n" \v -> do
-    let n = max 1 (min 4 (fromMaybe 1 (fromString v)))
+  for_ (1 .. 4) \n -> D.byId ("np" <> show n) >>= \b -> D.onClick b do
     Ref.modify_ (_ { n = n }) g
     D.storeSet "jelly-n" (show n)
-    renderSetup app
-    build app
-  slots <- D.byId "slots"
-  D.onChangeData slots "i" \k v -> do
-    let i = fromMaybe 1 (fromString k)
-    Ref.modify_ (\x -> x { slots = fromMaybe x.slots (updateAt i v x.slots) }) g
-    gg <- Ref.read g
-    D.storeSet "jelly-slots2" (joinWith "," gg.slots)
     renderSetup app
     build app
   for_ [ "go", "again" ] \id -> D.byId id >>= \el -> D.onClick el (start app)

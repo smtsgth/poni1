@@ -9,7 +9,7 @@ import Data.Int (floor, toNumber)
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Number (cos, sin)
 import Effect (Effect)
-import FFI.Canvas (Ctx, beginPath, cached, circle, ellipse, fill, fillRect, fillStyle, lineTo, lineWidth, linearFill, moveTo, quadTo, roundCaps, roundRect, stroke, strokeStyle, arc)
+import Jelly.Gfx (Ctx, beginPath, cached, circle, ellipse, fill, fillRect, fillStyle, lineTo, lineWidth, linearFill, moveTo, quadTo, roundCaps, roundRect, stroke, strokeStyle, arc)
 import Jelly.Core (randoms)
 
 type Theme =

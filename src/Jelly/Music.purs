@@ -22,8 +22,8 @@ import Data.Tuple (Tuple(..))
 import Effect (Effect)
 import Effect.Ref (Ref)
 import Effect.Ref as Ref
-import FFI.Audio as A
-import FFI.Dom (after)
+import Jelly.Sound as A
+import Jelly.Dom (after)
 import Jelly.Core (nextRand)
 
 type Song =

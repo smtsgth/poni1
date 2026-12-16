@@ -26,7 +26,7 @@ P で一時停止。スマホでは画面下のボタン（盤面タップで回
 
 ## 構成（PureScript）
 
-ゲームは PureScript で書かれています。ブラウザの機能（描画・音・画面部品）を呼ぶ部分だけ、小さな JavaScript（FFI）です。
+ゲームは PureScript で書かれています。描画（Canvas）と画面部品（DOM）は PureScript のライブラリで扱います。PureScript のライブラリがない Web Audio とゲームパッドだけ、1行ずつの小さな JavaScript（FFI）を通します。
 
 | ファイル | 内容 |
 | --- | --- |
@@ -37,7 +37,10 @@ P で一時停止。スマホでは画面下のボタン（盤面タップで回
 | `src/Jelly/Render.purs` | ゼリーと盤面の描画 |
 | `src/Jelly/Background.purs` | 盤面背景10種類 |
 | `src/Jelly/Music.purs` | BGM（オリジナル5曲、各5〜7分）の作曲と演奏 |
-| `src/FFI/*.js` | Canvas・Web Audio・DOM への窓口 |
+| `src/Jelly/Gfx.purs` | 描画の道具（canvas ライブラリを使用） |
+| `src/Jelly/Dom.purs` | 画面部品・入力・タイマー・保存（web-dom / web-html などを使用） |
+| `src/Jelly/Sound.purs` | 効果音・楽器音の読み込みと再生・ドラム |
+| `src/FFI/WebAudio.*` `src/FFI/Browser.*` | Web Audio とゲームパッドへの1行ずつの窓口 |
 | `js/app.js` | ビルド結果（これを `index.html` が読み込む） |
 | `sounds/*.js` | BGM 用の楽器サンプル |
 
