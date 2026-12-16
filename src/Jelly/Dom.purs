@@ -1,7 +1,6 @@
 -- | Page, input, timing and storage helpers built on the web-* libraries.
 module Jelly.Dom
   ( module Web.DOM.Element
-  , BoardView
   , Pad
   , byId
   , setText
@@ -20,7 +19,6 @@ module Jelly.Dom
   , onClick
   , onChange
   , onInput
-  , makeBoard
   , windowSize
   , onResize
   , animate
@@ -52,8 +50,8 @@ import Effect.Timer as Timer
 import FFI.Browser as B
 import Foreign (readBoolean, readNumber, unsafeToForeign)
 import Foreign.Index (readProp, (!))
-import Jelly.Gfx (CanvasEl)
-import Unsafe.Coerce (unsafeCoerce)
+import Data.Int (toNumber)
+import Web.DOM.Element as El
 import Web.DOM.DOMTokenList as DTL
 import Web.DOM.Document (createElement)
 import Web.DOM.Element (Element, classList, setAttribute, tagName, toEventTarget, toNode)
@@ -70,11 +68,6 @@ import Web.HTML.Window (document, innerHeight, innerWidth, localStorage, request
 import Web.HTML.Window as Win
 import Web.Storage.Storage (getItem, setItem)
 import Web.UIEvent.KeyboardEvent as KE
-
-type BoardView =
-  { root :: Element, cvEl :: Element, nxEl :: Element, cv :: CanvasEl, nx :: CanvasEl
-  , sc :: Element, gar :: Element, ov :: Element, nm :: Element
-  }
 
 type Pad = { ok :: Boolean, l :: Boolean, r :: Boolean, d :: Boolean, h :: Boolean, rr :: Boolean, rl :: Boolean }
 
@@ -146,30 +139,6 @@ bodyClass cls flag = withBody \b -> classList b >>= \cl -> void (DTL.toggleForce
 bodyAttr :: String -> String -> Effect Unit
 bodyAttr k v = withBody (setAttribute k v)
 
-makeBoard :: Element -> Effect BoardView
-makeBoard host = do
-  root <- create "div" [ Tuple "class" "pl" ] ""
-  ph <- create "div" [ Tuple "class" "ph" ] ""
-  nm <- create "b" [ Tuple "class" "nm" ] ""
-  sc <- create "span" [ Tuple "class" "sc" ] "0"
-  gar <- create "div" [ Tuple "class" "gar" ] ""
-  pb <- create "div" [ Tuple "class" "pb" ] ""
-  well <- create "div" [ Tuple "class" "well" ] ""
-  cvEl <- create "canvas" [ Tuple "class" "cv" ] ""
-  ov <- create "div" [ Tuple "class" "bov", Tuple "hidden" "" ] ""
-  nxEl <- create "canvas" [ Tuple "class" "nx" ] ""
-  appendTo ph nm
-  appendTo ph sc
-  appendTo well cvEl
-  appendTo well ov
-  appendTo pb well
-  appendTo pb nxEl
-  appendTo root ph
-  appendTo root gar
-  appendTo root pb
-  appendTo host root
-  pure { root, cvEl, nxEl, cv: unsafeCoerce cvEl, nx: unsafeCoerce nxEl, sc, gar, ov, nm }
-
 -- ---- events ----
 
 on :: String -> Element -> (Event -> Effect Unit) -> Effect Unit
@@ -197,7 +166,9 @@ onResize f = onWindow "resize" (const f)
 
 typingInField :: Event -> Boolean
 typingInField e = case target e of
-  Just t -> let tg = tagName (unsafeCoerce t :: Element) in tg == "SELECT" || tg == "INPUT"
+  Just t -> case El.fromEventTarget t of
+    Just el -> tagName el == "SELECT" || tagName el == "INPUT"
+    Nothing -> false
   Nothing -> false
 
 onKeyDown :: (String -> Boolean -> Effect Boolean) -> Effect Unit
@@ -226,9 +197,7 @@ windowSize = do
   w <- innerWidth win
   h <- innerHeight win
   let dpr = either (const 1.0) identity (runExcept (readProp "devicePixelRatio" (unsafeToForeign win) >>= readNumber))
-  pure { w: toN w, h: toN h, dpr: min 2.0 (max 1.0 dpr) }
-  where
-  toN = unsafeCoerce :: Int -> Number
+  pure { w: toNumber w, h: toNumber h, dpr: min 2.0 (max 1.0 dpr) }
 
 animate :: (Number -> Effect Unit) -> Effect Unit
 animate f = loop

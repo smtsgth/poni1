@@ -1,0 +1,143 @@
+-- | Who sits at each board (person or CPU) and which keys they use.
+module Jelly.Players
+  ( Seat(..)
+  , Keys(..)
+  , seatCode
+  , parseSeat
+  , defaultSeat
+  , seatChoices
+  , cpuLevel
+  , cpuName
+  , assignKeys
+  , keyAction
+  , boardLabel
+  , controlsHelp
+  ) where
+
+import Prelude
+
+import Data.Array (catMaybes, elemIndex, filter, length, mapWithIndex, (..), (!!))
+import Data.Foldable (oneOf)
+import Data.Maybe (Maybe(..))
+import Data.String (joinWith)
+import Jelly.Logic (Action(..))
+
+data Seat = Human | Cpu Int
+
+derive instance eqSeat :: Eq Seat
+
+-- | How a seat is written in storage and in the setup menu.
+seatCode :: Seat -> String
+seatCode = case _ of
+  Human -> "h"
+  Cpu lv -> "c" <> show lv
+
+parseSeat :: String -> Maybe Seat
+parseSeat = case _ of
+  "h" -> Just Human
+  "c0" -> Just (Cpu 0)
+  "c1" -> Just (Cpu 1)
+  "c2" -> Just (Cpu 2)
+  _ -> Nothing
+
+defaultSeat :: Int -> Seat
+defaultSeat i = if i == 0 then Human else Cpu 1
+
+seatChoices :: Array { seat :: Seat, label :: String }
+seatChoices =
+  [ { seat: Human, label: "にんげん" }
+  , { seat: Cpu 0, label: "CPU " <> cpuName 0 }
+  , { seat: Cpu 1, label: "CPU " <> cpuName 1 }
+  , { seat: Cpu 2, label: "CPU " <> cpuName 2 }
+  ]
+
+-- | CPU strength as boards store it: -1 for a person.
+cpuLevel :: Seat -> Int
+cpuLevel = case _ of
+  Human -> -1
+  Cpu lv -> lv
+
+cpuName :: Int -> String
+cpuName = case _ of
+  0 -> "よわい"
+  1 -> "ふつう"
+  _ -> "つよい"
+
+-- | Keys for each seat. A lone person may use every key; with several,
+-- | the first two share the keyboard and the rest use game controllers.
+data Keys = AllKeys | LeftKeys | RightKeys | PadKeys Int | NoKeys
+
+derive instance eqKeys :: Eq Keys
+
+assignKeys :: Array Seat -> Array Keys
+assignKeys seats = mapWithIndex keysOf seats
+  where
+  humans = filter (\i -> seats !! i == Just Human) (0 .. (length seats - 1))
+  keysOf i _ = case elemIndex i humans of
+    Nothing -> NoKeys
+    Just k
+      | length humans == 1 -> AllKeys
+      | k == 0 -> LeftKeys
+      | k == 1 -> RightKeys
+      | otherwise -> PadKeys (k - 2)
+
+leftAction :: String -> Maybe Action
+leftAction = case _ of
+  "KeyA" -> Just ALeft
+  "KeyD" -> Just ARight
+  "KeyS" -> Just ADown
+  "KeyW" -> Just ARotR
+  "KeyQ" -> Just ARotL
+  "Space" -> Just AHard
+  _ -> Nothing
+
+rightAction :: String -> Maybe Action
+rightAction = case _ of
+  "ArrowLeft" -> Just ALeft
+  "ArrowRight" -> Just ARight
+  "ArrowDown" -> Just ADown
+  "ArrowUp" -> Just ARotR
+  "Period" -> Just ARotL
+  "Slash" -> Just ARotL
+  "Enter" -> Just AHard
+  "NumpadEnter" -> Just AHard
+  _ -> Nothing
+
+extraAction :: String -> Maybe Action
+extraAction = case _ of
+  "KeyZ" -> Just ARotL
+  "KeyX" -> Just ARotR
+  _ -> Nothing
+
+keyAction :: Keys -> String -> Maybe Action
+keyAction keys code = case keys of
+  AllKeys -> oneOf [ leftAction code, rightAction code, extraAction code ]
+  LeftKeys -> leftAction code
+  RightKeys -> rightAction code
+  _ -> Nothing
+
+-- | Name shown above a board.
+boardLabel :: Int -> Int -> Seat -> Keys -> String
+boardLabel players i seat keys = case players, seat, keys of
+  1, Human, _ -> "スコア"
+  1, Cpu lv, _ -> "CPU " <> cpuName lv
+  _, Cpu lv, _ -> p <> " CPU " <> cpuName lv
+  _, _, LeftKeys -> p <> "（WASD）"
+  _, _, RightKeys -> p <> "（矢印）"
+  _, _, PadKeys k -> p <> "（パッド" <> show (k + 1) <> "）"
+  _, _, _ -> p
+  where
+  p = "P" <> show (i + 1)
+
+-- | The controls line on the setup screen.
+controlsHelp :: Array Seat -> String
+controlsHelp seats = case length (filter (_ == Human) seats) of
+  0 -> "全員CPU：対戦を見て楽しめます"
+  1 -> "操作：←→ 移動 ／ ↓ はやく ／ ↑・X 右回転 ／ Z 左回転 ／ スペース 一気に落とす"
+  _ -> joinWith "　" (catMaybes (mapWithIndex help (assignKeys seats)))
+  where
+  help i k = map (\d -> "P" <> show (i + 1) <> "：" <> d) case k of
+    LeftKeys -> Just "A D 移動・S はやく・W Q 回転・スペース 一気"
+    RightKeys -> Just "←→ 移動・↓ はやく・↑ . 回転・Enter 一気"
+    PadKeys n -> Just ("ゲームパッド" <> show (n + 1))
+    _ -> Nothing

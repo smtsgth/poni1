@@ -31,6 +31,8 @@ data Ev = EvMove | EvRotate | EvLock | EvChain Int | EvGarbage | EvLose | EvAtta
 
 data Action = ALeft | ARight | ADown | ARotR | ARotL | AHard
 
+derive instance eqAction :: Eq Action
+
 type Step = { b :: Board, evs :: Array Ev }
 
 pairAt :: Env -> Int -> Pair

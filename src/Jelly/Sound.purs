@@ -26,7 +26,7 @@ import Data.Foldable (for_)
 import Data.Int (floor, fromString, toNumber)
 import Data.Map (Map)
 import Data.Map as Map
-import Data.Maybe (Maybe(..), fromMaybe, isJust)
+import Data.Maybe (Maybe(..), fromMaybe, isJust, maybe)
 import Data.Number (abs, pow)
 import Data.String.CodeUnits (toCharArray)
 import Data.Char (toCharCode)
@@ -47,16 +47,15 @@ import Foreign (Foreign, readString, unsafeToForeign)
 import Foreign.Index (readProp)
 import Foreign.Keys (keys)
 import Promise.Aff (toAffE)
-import Unsafe.Coerce (unsafeCoerce)
 import Web.DOM.Document (createElement)
 import Web.DOM.Element (setAttribute)
+import Web.DOM.Element as El
 import Web.DOM.Node (appendChild)
 import Web.Event.Event (EventType(..))
 import Web.Event.EventTarget (addEventListener, eventListener)
 import Web.HTML (window)
 import Web.HTML.HTMLDocument (head, toDocument)
 import Web.HTML.HTMLElement as HE
-import Web.HTML.HTMLScriptElement as Script
 import Web.HTML.Window (document)
 
 type Graph = { ac :: W.AudioContext, sfx :: W.Node, out :: W.Node }
@@ -143,11 +142,7 @@ ready :: Effect Boolean
 ready = isJust <<< _.graph <$> Ref.read state
 
 now :: Effect Number
-now = Ref.read state >>= \s -> maybe0 s.graph
-  where
-  maybe0 = case _ of
-    Just g -> W.currentTime g.ac
-    Nothing -> pure 0.0
+now = Ref.read state >>= \s -> maybe (pure 0.0) (W.currentTime <<< _.ac) s.graph
 
 suspend :: Effect Unit
 suspend = quiet $ withGraph (W.suspendCtx <<< _.ac)
@@ -220,13 +215,13 @@ loadScript src = makeAff \cb -> do
   doc <- window >>= document
   el <- createElement "script" (toDocument doc)
   setAttribute "src" src el
-  let tgt = Script.toEventTarget (unsafeCoerce el)
+  let tgt = El.toEventTarget el
   ok <- eventListener \_ -> cb (Right unit)
   bad <- eventListener \_ -> cb (Left (error ("cannot load " <> src)))
   addEventListener (EventType "load") ok false tgt
   addEventListener (EventType "error") bad false tgt
   mh <- head doc
-  for_ mh \h -> appendChild (Script.toNode (unsafeCoerce el)) (HE.toNode h)
+  for_ mh \h -> appendChild (El.toNode el) (HE.toNode h)
   pure nonCanceler
 
 -- | window.JELLY_SF[name], an object of midi note -> base64 mp3

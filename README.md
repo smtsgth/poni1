@@ -30,15 +30,18 @@ P で一時停止。スマホでは画面下のボタン（盤面タップで回
 
 | ファイル | 内容 |
 | --- | --- |
-| `src/Main.purs` | 画面・入力・対戦の進行・BGM 操作をつなぐ |
+| `src/Main.purs` | 対戦の進行・入力・サイドパネルをつなぐ |
 | `src/Jelly/Core.purs` | 型、盤面の基本操作、つながり判定 |
 | `src/Jelly/Logic.purs` | ゲームのルール（落下・連鎖・おじゃま・得点） |
 | `src/Jelly/AI.purs` | CPU（AI） |
 | `src/Jelly/Render.purs` | ゼリーと盤面の描画 |
 | `src/Jelly/Background.purs` | 盤面背景10種類 |
 | `src/Jelly/Music.purs` | BGM（オリジナル5曲、各5〜7分）の作曲と演奏 |
+| `src/Jelly/Players.purs` | 席（にんげん／CPU）とキー割り当て |
+| `src/Jelly/Settings.purs` | 次回も残る設定の読み書き |
+| `src/Jelly/View.purs` | 盤面の部品・大きさ合わせ・画面の重ね表示 |
 | `src/Jelly/Gfx.purs` | 描画の道具（canvas ライブラリを使用） |
-| `src/Jelly/Dom.purs` | 画面部品・入力・タイマー・保存（web-dom / web-html などを使用） |
+| `src/Jelly/Dom.purs` | ページ部品・入力・タイマー・保存の道具（web-dom / web-html などを使用） |
 | `src/Jelly/Sound.purs` | 効果音・楽器音の読み込みと再生・ドラム |
 | `src/FFI/WebAudio.*` `src/FFI/Browser.*` | Web Audio とゲームパッドへの1行ずつの窓口 |
 | `js/app.js` | ビルド結果（これを `index.html` が読み込む） |

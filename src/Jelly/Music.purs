@@ -2,6 +2,9 @@
 -- | seeded motifs, arranged to run 5-7 minutes and played on sampled instruments.
 module Jelly.Music
   ( MState
+  , Bgm(..)
+  , bgmCode
+  , parseBgm
   , Sec
   , MNote
   , newMusic
@@ -14,7 +17,7 @@ module Jelly.Music
 import Prelude
 
 import Data.Array (filter, foldl, length, mapWithIndex, snoc, (!!), (..))
-import Data.Int (floor, round, toNumber)
+import Data.Int (floor, fromString, round, toNumber)
 import Data.Map as M
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.String.CodeUnits (charAt)
@@ -233,8 +236,26 @@ songTitles = map (\s -> { name: s.name, seconds: songSeconds s }) songs
 
 -- ---- sequencer ----
 
+-- | Every song in turn, one song on repeat, or silence.
+data Bgm = AllSongs | OneSong Int | NoBgm
+
+derive instance eqBgm :: Eq Bgm
+
+bgmCode :: Bgm -> String
+bgmCode = case _ of
+  AllSongs -> "seq"
+  OneSong i -> show i
+  NoBgm -> "off"
+
+parseBgm :: String -> Bgm
+parseBgm = case _ of
+  "off" -> NoBgm
+  v -> case fromString v of
+    Just i | i >= 0 && i < length songs -> OneSong i
+    _ -> AllSongs
+
 type MState =
-  { mode :: String -- "seq", "0".."4" or "off"
+  { mode :: Bgm
   , idx :: Int
   , playing :: Boolean
   , token :: Int
@@ -245,7 +266,7 @@ type MState =
   , nextT :: Number
   }
 
-newMusic :: String -> Effect (Ref MState)
+newMusic :: Bgm -> Effect (Ref MState)
 newMusic mode = Ref.new { mode, idx: 0, playing: false, token: 0, secs: [], si: 0, bar: 0, step: 0, nextT: 0.0 }
 
 instsOf :: Song -> Array String
@@ -258,7 +279,7 @@ play ref notify i = do
   Ref.write st { token = tok, playing = false, idx = i } ref
   rdy <- A.ready
   case songs !! i of
-    Just s | rdy && st.mode /= "off" -> do
+    Just s | rdy && st.mode /= NoBgm -> do
       notify (s.name <> "（よみこみ中）")
       A.loadInsts (instsOf s)
         ( do
@@ -277,30 +298,23 @@ play ref notify i = do
 stop :: Ref MState -> Effect Unit
 stop ref = Ref.modify_ (\st -> st { token = st.token + 1, playing = false }) ref
 
-setMode :: Ref MState -> (String -> Effect Unit) -> String -> Effect Unit
+setMode :: Ref MState -> (String -> Effect Unit) -> Bgm -> Effect Unit
 setMode ref notify m = do
   st <- Ref.read ref
   Ref.write st { mode = m } ref
-  if m == "off" then do
-    stop ref
-    notify "BGM なし"
-  else do
-    rdy <- A.ready
-    when rdy $ play ref notify (if m == "seq" then (if st.playing then st.idx else 0) else fromMaybe 0 (parseIdx m))
-  where
-  parseIdx v = case v of
-    "0" -> Just 0
-    "1" -> Just 1
-    "2" -> Just 2
-    "3" -> Just 3
-    "4" -> Just 4
-    _ -> Nothing
+  rdy <- A.ready
+  case m of
+    NoBgm -> do
+      stop ref
+      notify "BGM なし"
+    AllSongs -> when rdy $ play ref notify (if st.playing then st.idx else 0)
+    OneSong i -> when rdy $ play ref notify i
 
 -- | Called when a game starts (after audio is unlocked).
 start :: Ref MState -> (String -> Effect Unit) -> Effect Unit
 start ref notify = do
   st <- Ref.read ref
-  when (st.mode /= "off" && not st.playing) $ setMode ref notify st.mode
+  when (st.mode /= NoBgm && not st.playing) $ setMode ref notify st.mode
 
 -- | Schedule notes slightly ahead of the audio clock. Call every ~25ms.
 tick :: Ref MState -> (String -> Effect Unit) -> Effect Unit
@@ -334,8 +348,8 @@ tick ref notify = do
   finish st = do
     let tok = st.token + 1
     Ref.write st { playing = false, token = tok } ref
-    when (st.mode /= "off") do
-      let n = if st.mode == "seq" then (st.idx + 1) `mod` length songs else st.idx
+    when (st.mode /= NoBgm) do
+      let n = if st.mode == AllSongs then (st.idx + 1) `mod` length songs else st.idx
       after 1500 do
         cur <- Ref.read ref
         when (cur.token == tok) $ play ref notify n

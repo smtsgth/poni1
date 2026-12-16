@@ -69,13 +69,8 @@ setSize :: CanvasEl -> Int -> Int -> Effect Unit
 setSize cv w h = do
   ow <- G.getCanvasWidth cv
   oh <- G.getCanvasHeight cv
-  when (ow /= toN w) $ G.setCanvasWidth cv (toN w)
-  when (oh /= toN h) $ G.setCanvasHeight cv (toN h)
-  where
-  toN = toNumberI
-
-toNumberI :: Int -> Number
-toNumberI = toNumber
+  when (ow /= toNumber w) $ G.setCanvasWidth cv (toNumber w)
+  when (oh /= toNumber h) $ G.setCanvasHeight cv (toNumber h)
 
 fillStyle :: Ctx -> String -> Effect Unit
 fillStyle = G.setFillStyle
@@ -216,8 +211,8 @@ cached key w h paint c = do
       doc <- window >>= document
       el <- createElement "canvas" (toDocument doc)
       let cv = (unsafeCoerce el :: CanvasElement)
-      G.setCanvasWidth cv (toNumberI w)
-      G.setCanvasHeight cv (toNumberI h)
+      G.setCanvasWidth cv (toNumber w)
+      G.setCanvasHeight cv (toNumber h)
       ctx <- G.getContext2D cv
       paint ctx
       Ref.write (M.insert k cv m) cache
