@@ -4,7 +4,7 @@ module Jelly.AI (plan, Move) where
 
 import Prelude
 
-import Data.Array (all, concatMap, foldl, length, updateAt, (!!), (..))
+import Data.Array (all, concatMap, filter, foldl, length, replicate, updateAt, (!!), (..))
 import Data.Foldable (maximum, minimum, sum)
 import Data.Int (toNumber)
 import Data.Maybe (Maybe(..), fromMaybe)
@@ -45,17 +45,14 @@ colTop g x = go (rows - 1)
 heights :: IGrid -> Array Int
 heights g = map (\x -> rows - 1 - colTop g x) (0 .. (cols - 1))
 
+-- | Let every column fall to the bottom.
 collapse :: IGrid -> IGrid
-collapse g = foldl col g (0 .. (cols - 1))
+collapse g = map (\i -> fromMaybe (-1) (columns !! (i `mod` cols) >>= (_ !! (i / cols)))) (0 .. (cols * rows - 1))
   where
-  col acc x =
-    let
-      vals = foldl (\a y -> let v = at acc x y in if v >= 0 then [ v ] <> a else a) [] (0 .. (rows - 1))
-      -- vals is bottom-first after the fold above reversed order; rebuild column
-      n = length vals
-      cleared = foldl (\a y -> set x y (-1) a) acc (0 .. (rows - 1))
-    in
-      foldl (\a k -> set x (rows - 1 - k) (fromMaybe (-1) (vals !! k)) a) cleared (0 .. (n - 1))
+  columns = map column (0 .. (cols - 1))
+  column x =
+    let vals = filter (_ >= 0) (map (at g x) (0 .. (rows - 1)))
+    in replicate (rows - length vals) (-1) <> vals
 
 runChains :: IGrid -> { g :: IGrid, chain :: Int, cleared :: Int }
 runChains g0 = go g0 0 0

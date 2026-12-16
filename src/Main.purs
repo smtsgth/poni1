@@ -148,7 +148,10 @@ doInput app i act rep = do
 -- ---- building boards ----
 
 relayout :: App -> Effect Unit
-relayout app = Ref.read app.views >>= View.layout >>= flip Ref.write app.sizes
+relayout app = do
+  Ref.read app.views >>= View.layout >>= flip Ref.write app.sizes
+  -- resizing a canvas blanks it, so repaint now in case frames are not drawing
+  Ref.read app.g >>= \g -> draw app g.last
 
 build :: App -> Effect Unit
 build app = do
@@ -336,7 +339,8 @@ frame app now = do
   when (not g.running && not g.paused) do
     env <- envOf app
     Ref.modify_ (map (\b -> if b.alive then b else (update env dt b { phase = Dead }).b)) app.boards
-  draw app now
+  -- a paused game is hidden behind its overlay and does not change
+  unless g.paused (draw app now)
   g2 <- Ref.read app.g
   let side = g2.sideT + dt
   if side > 200.0 then do

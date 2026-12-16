@@ -22,9 +22,9 @@ import Effect.Ref (Ref)
 import Effect.Ref as Ref
 import Jelly.Core (Board)
 import Jelly.Dom (Element, appendTo, byId, clear, create, setHidden, setStyle, setText, windowSize)
-import Jelly.Gfx (CanvasEl, getContext, setSize)
+import Jelly.Gfx (CanvasEl, Ctx, getContext, setSize)
 import Jelly.Logic (Env)
-import Jelly.Render (drawBoard, drawNext)
+import Jelly.Render (drawBoard, drawNext, nextKey)
 import Unsafe.Coerce (unsafeCoerce)
 
 type BoardView =
@@ -33,11 +33,13 @@ type BoardView =
   , nxEl :: Element
   , cv :: CanvasEl
   , nx :: CanvasEl
+  , ctx :: Ctx
+  , nctx :: Ctx
   , sc :: Element
   , gar :: Element
   , ov :: Element
   , nm :: Element
-  , garShown :: Ref Int -- pending garbage the icons currently show
+  , shown :: Ref { score :: Int, pending :: Int, next :: String } -- what is on screen now
   }
 
 -- | Cell size and preview size in device pixels, board height in CSS pixels.
@@ -69,9 +71,14 @@ makeBoard label = do
   for_ [ well, nxEl ] (appendTo pb)
   for_ [ ph, gar, pb ] (appendTo root)
   appendTo host root
-  garShown <- Ref.new (-1)
-  -- the canvas library has its own type for the same <canvas> element
-  pure { root, cvEl, nxEl, cv: unsafeCoerce cvEl, nx: unsafeCoerce nxEl, sc, gar, ov, nm, garShown }
+  shown <- Ref.new { score: 0, pending: 0, next: "?" }
+  let
+    -- the canvas library has its own type for the same <canvas> element
+    cv = unsafeCoerce cvEl
+    nx = unsafeCoerce nxEl
+  ctx <- getContext cv
+  nctx <- getContext nx
+  pure { root, cvEl, nxEl, cv, nx, ctx, nctx, sc, gar, ov, nm, shown }
 
 -- | Fit the boards to the window and return the sizes to draw at.
 layout :: Array BoardView -> Effect Sizes
@@ -99,27 +106,27 @@ layout vs = do
     setStyle v.nxEl (px "width" (toNumber (round (h * 0.2))) <> px "height" (toNumber (round (h * 0.54))))
     setSize v.cv (round (6.0 * s)) (round (12.0 * s))
     setSize v.nx (round nxw) (round nxh)
+    Ref.modify_ (_ { next = "?" }) v.shown -- a resized canvas is blank
     setStyle v.root (px "width" (h / 2.0 + h * 0.2 + 8.0))
   pure { s, h, nxw, nxh }
   where
   px k v = k <> ":" <> show v <> "px;"
 
--- | Draw one board, its preview, score and garbage icons.
+-- | Draw one board and its preview; touch the score and garbage icons only when they change.
 drawView :: BoardView -> Sizes -> Int -> Number -> Env -> Board -> Effect Unit
 drawView v z theme now env b = do
-  ctx <- getContext v.cv
-  drawBoard ctx z.s theme now env b
-  nctx <- getContext v.nx
-  drawNext nctx z.nxw z.nxh now env b
-  setText v.sc (show b.score)
-  shown <- Ref.read v.garShown
-  when (shown /= b.pending) do
+  drawBoard v.ctx z.s theme now env b
+  shown <- Ref.read v.shown
+  let next = nextKey now env b
+  when (shown.next /= next) $ drawNext v.nctx z.nxw z.nxh now env b
+  when (shown.score /= b.score) $ setText v.sc (show b.score)
+  when (shown.pending /= b.pending) do
     let
       p = b.pending
       icons = replicate (min 6 (p / 30)) "g30" <> replicate ((p `mod` 30) / 6) "g6" <> replicate (p `mod` 6) "g1"
     clear v.gar
     for_ icons \c -> create "i" [ Tuple "class" c ] "" >>= appendTo v.gar
-    Ref.write p v.garShown
+  Ref.write { score: b.score, pending: b.pending, next } v.shown
 
 -- | Big word over one board ("かち！", "まけ…").
 banner :: BoardView -> String -> Effect Unit

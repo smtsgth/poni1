@@ -16,10 +16,10 @@ module Jelly.Logic
 
 import Prelude
 
-import Data.Array (any, concatMap, filter, foldl, length, nub, null, snoc, sortBy, take, updateAt, (!!), (..))
+import Data.Array (any, concatMap, filter, foldl, length, mapMaybe, mapWithIndex, nub, null, replicate, snoc, sortBy, take, updateAt, (!!), (..))
 import Data.Foldable (sum)
 import Data.Int (floor, toNumber)
-import Data.Maybe (Maybe(..), fromMaybe, isJust, isNothing)
+import Data.Maybe (Maybe(..), fromMaybe, isJust, isNothing, maybe)
 import Data.Number (cos, sin)
 import Data.Tuple (Tuple(..))
 import Jelly.AI as AI
@@ -34,6 +34,10 @@ data Action = ALeft | ARight | ADown | ARotR | ARotL | AHard
 derive instance eqAction :: Eq Action
 
 type Step = { b :: Board, evs :: Array Ev }
+
+-- | A step with no events.
+quiet :: Board -> Step
+quiet b = { b, evs: [] }
 
 pairAt :: Env -> Int -> Pair
 pairAt env i = fromMaybe { a: 0, b: 0 } (env.pairs !! i)
@@ -78,7 +82,7 @@ spawn env b =
         Tuple s' _ = nextRand b1.seed
         ai = if b1.cpu >= 0 then Just (AI.plan b1.cpu b1.grid piece (pairAt env b1.qi) b1.seed) else Nothing
       in
-        { b: b1 { phase = Fall, ai = ai, seed = s' }, evs: [] }
+        quiet (b1 { phase = Fall, ai = ai, seed = s' })
 
 lose :: Board -> Step
 lose b = { b: b { alive = false, phase = Dead, cur = Nothing, ai = Nothing }, evs: [ EvLose ] }
@@ -115,7 +119,7 @@ rotate dir b = case b.cur of
 hardDrop :: Board -> Step
 hardDrop b = case b.cur of
   Just _ | b.phase == Fall -> go b 0
-  _ -> { b, evs: [] }
+  _ -> quiet b
   where
   go bb n =
     if grounded bb then lock bb { score = bb.score + n * 2 }
@@ -123,22 +127,22 @@ hardDrop b = case b.cur of
 
 input :: Action -> Boolean -> Board -> Step
 input act rep b
-  | not b.alive = { b, evs: [] }
+  | not b.alive = quiet b
   | otherwise = case act of
       ALeft -> mv (move (-1) b) EvMove
       ARight -> mv (move 1 b) EvMove
-      ADown -> { b: b { soft = true }, evs: [] }
+      ADown -> quiet (b { soft = true })
       ARotR -> mv (rotate 1 b) EvRotate
       ARotL -> mv (rotate (-1) b) EvRotate
-      AHard -> if rep then { b, evs: [] } else hardDrop b
+      AHard -> if rep then quiet b else hardDrop b
   where
   mv m ev = case m of
     Just b' -> { b: b', evs: [ ev ] }
-    Nothing -> { b, evs: [] }
+    Nothing -> quiet b
 
 lock :: Board -> Step
 lock b = case b.cur of
-  Nothing -> { b, evs: [] }
+  Nothing -> quiet b
   Just c ->
     let
       Tuple cx cy = childOf c
@@ -149,24 +153,19 @@ lock b = case b.cur of
 
 -- | Compact every column downward; moved cells get a negative offset so they animate falling.
 gravity :: Grid -> Grid
-gravity g0 = foldl col g0 (0 .. (cols - 1))
+gravity g = map (\i -> fromMaybe Nothing (columns !! (i `mod` cols) >>= (_ !! (i / cols)))) (0 .. (cols * rows - 1))
   where
-  col g x =
+  columns = map column (0 .. (cols - 1))
+  -- one column, top to bottom, cells settled at the bottom
+  column x =
     let
-      cells = foldl (\a y -> case cellAt g x y of
-        Just c -> [ Tuple y c ] <> a
-        Nothing -> a) [] (0 .. (rows - 1))
-      cleared = foldl (\a y -> setCell x y Nothing a) g (0 .. (rows - 1))
-      place a k = case cells !! k of
-        Just (Tuple oldY c) ->
-          let
-            newY = rows - 1 - k
-            c' = if newY /= oldY then c { oy = c.oy - toNumber (newY - oldY), vy = 0.0 } else c
-          in
-            setCell x newY (Just c') a
-        Nothing -> a
+      cells = mapMaybe (\y -> map (Tuple y) (cellAt g x y)) (0 .. (rows - 1))
+      gap = rows - length cells
+      settle k (Tuple oldY c) =
+        let newY = gap + k
+        in Just (if newY /= oldY then c { oy = c.oy - toNumber (newY - oldY), vy = 0.0 } else c)
     in
-      foldl place cleared (0 .. (length cells - 1))
+      replicate gap Nothing <> mapWithIndex settle cells
 
 chainTable :: Array Int
 chainTable = [ 0, 8, 16, 32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448, 480, 512 ]
@@ -265,10 +264,11 @@ finishPop b =
           in
             { x, y, vx: cos a * v / 120.0, vy: (sin a * v - 4.0) / 120.0, l: 1.0, r: rr, c }) (0 .. 7)
       in
-        { s: acc.s + 1, ps: acc.ps <> ps, g: setCell (i `mod` cols) (i / cols) Nothing acc.g }
-    res = foldl mk { s: b.seed, ps: [], g: b.grid } popped
+        { s: acc.s + 1, ps: acc.ps <> ps }
+    res = foldl mk { s: b.seed, ps: [] } popped
+    cleared = map (\m -> if maybe false _.pop m then Nothing else m) b.grid
   in
-    b { grid = gravity res.g, parts = b.parts <> res.ps, phase = Settle, seed = res.s }
+    b { grid = gravity cleared, parts = b.parts <> res.ps, phase = Settle, seed = res.s }
 
 
 speed :: Env -> Board -> Number
@@ -293,29 +293,29 @@ update env dt b0 =
     case b.phase of
       Fall ->
         let
-          st = if b.cpu >= 0 then think dt b else { b, evs: [] }
+          st = if b.cpu >= 0 then think dt b else quiet b
         in
           if st.b.phase /= Fall then st else appendEvs st.evs (fallTick env dt st.b)
       Settle ->
         let
-          res = foldl (\a i -> case a.g !! i of
-            Just (Just c) | c.oy < 0.0 ->
-              let
-                vy = c.vy + dt * 0.00009
-                oy = c.oy + vy * dt
-              in
-                if oy >= 0.0 then a { g = fromMaybe a.g (updateAt i (Just c { oy = 0.0, vy = 0.0, sq = 1.0 }) a.g) }
-                else { g: fromMaybe a.g (updateAt i (Just c { oy = oy, vy = vy }) a.g), moving: true }
-            _ -> a) { g: b.grid, moving: false } (0 .. (cols * rows - 1))
-          b' = b { grid = res.g }
+          fall c
+            | c.oy >= 0.0 = c
+            | otherwise =
+                let
+                  vy = c.vy + dt * 0.00009
+                  oy = c.oy + vy * dt
+                in
+                  if oy >= 0.0 then c { oy = 0.0, vy = 0.0, sq = 1.0 } else c { oy = oy, vy = vy }
+          grid' = map (map fall) b.grid
+          b' = b { grid = grid' }
         in
-          if res.moving then { b: b', evs: [] } else checkClear env b'
+          if any (maybe false (\c -> c.oy < 0.0)) grid' then quiet b' else checkClear env b'
       Pop ->
         let
           t = b.popT + dt
         in
-          if t > 520.0 then { b: finishPop b { popT = t }, evs: [] } else { b: b { popT = t }, evs: [] }
-      _ -> { b, evs: [] }
+          if t > 520.0 then quiet (finishPop b { popT = t }) else quiet (b { popT = t })
+      _ -> quiet b
 
 appendEvs :: Array Ev -> Step -> Step
 appendEvs evs st = st { evs = evs <> st.evs }
@@ -338,8 +338,8 @@ fallTick env dt b0 =
       let
         b3 = b2 { acc = 0.0, lockT = b2.lockT + dt }
       in
-        if b3.lockT > (if b3.soft then 120.0 else 500.0) then lock b3 else { b: b3, evs: [] }
-    else { b: b2, evs: [] }
+        if b3.lockT > (if b3.soft then 120.0 else 500.0) then lock b3 else quiet b3
+    else quiet b2
 
 think :: Number -> Board -> Step
 think dt b = case b.ai, b.cur of
@@ -351,7 +351,7 @@ think dt b = case b.ai, b.cur of
         1 -> 130.0
         _ -> 55.0
     in
-      if t < stepMs then { b: b { ai = Just a { t = t } }, evs: [] }
+      if t < stepMs then quiet (b { ai = Just a { t = t } })
       else
         let
           a0 = a { t = 0.0 }
@@ -361,12 +361,12 @@ think dt b = case b.ai, b.cur of
               d = (a.r - c.r + 4) `mod` 4
             in
               case rotate (if d == 3 then -1 else 1) b of
-                Just b' -> { b: b' { ai = Just a0 }, evs: [] }
-                Nothing -> { b: b { ai = Just a0 { tries = a.tries + 1 } }, evs: [] }
+                Just b' -> quiet (b' { ai = Just a0 })
+                Nothing -> quiet (b { ai = Just a0 { tries = a.tries + 1 } })
           else if c.x /= a.x && a.tries < 6 then
             case move (if a.x > c.x then 1 else -1) b of
-              Just b' -> { b: b' { ai = Just a0 }, evs: [] }
-              Nothing -> { b: b { ai = Just a0 { tries = 6 } }, evs: [] }
+              Just b' -> quiet (b' { ai = Just a0 })
+              Nothing -> quiet (b { ai = Just a0 { tries = 6 } })
           else if b.cpu == 2 then hardDrop (b { ai = Nothing })
-          else { b: b { ai = Nothing, soft = true }, evs: [] }
-  _, _ -> { b, evs: [] }
+          else quiet (b { ai = Nothing, soft = true })
+  _, _ -> quiet b

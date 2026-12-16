@@ -33,6 +33,7 @@ module Jelly.Gfx
   , fillText
   , strokeText
   , cached
+  , stamp
   , circle
   , setSize
   ) where
@@ -197,24 +198,35 @@ circle c x y r col = do
   arc c x y r 0.0 7.0
   fill c
 
--- | Off-screen canvases painted once per key and size.
+-- | Off-screen canvases painted once per key and size. Sizes change when the
+-- | window does, so the store is emptied whenever it grows large.
 cache :: Ref (M.Map String CanvasElement)
 cache = unsafePerformEffect (Ref.new M.empty)
 
-cached :: String -> Int -> Int -> (Ctx -> Effect Unit) -> Ctx -> Effect Unit
-cached key w h paint c = do
+offscreen :: String -> Int -> Int -> (Ctx -> Effect Unit) -> Effect CanvasElement
+offscreen key w h paint = do
   let k = key <> ":" <> show w <> "x" <> show h
   m <- Ref.read cache
-  cv <- case M.lookup k m of
+  case M.lookup k m of
     Just cv -> pure cv
     Nothing -> do
       doc <- window >>= document
       el <- createElement "canvas" (toDocument doc)
+      -- the canvas library has its own type for the same <canvas> element
       let cv = (unsafeCoerce el :: CanvasElement)
       G.setCanvasWidth cv (toNumber w)
       G.setCanvasHeight cv (toNumber h)
       ctx <- G.getContext2D cv
       paint ctx
-      Ref.write (M.insert k cv m) cache
+      Ref.write (M.insert k cv (if M.size m > 400 then M.empty else m)) cache
       pure cv
-  G.drawImage c (G.canvasElementToImageSource cv) 0.0 0.0
+
+-- | Draw a w×h picture at the top-left corner, painting it only the first time.
+cached :: String -> Int -> Int -> (Ctx -> Effect Unit) -> Ctx -> Effect Unit
+cached key w h paint c = stamp key w h paint c 0.0 0.0
+
+-- | Draw a w×h picture with its top-left corner at (x, y), painting it only the first time.
+stamp :: String -> Int -> Int -> (Ctx -> Effect Unit) -> Ctx -> Number -> Number -> Effect Unit
+stamp key w h paint c x y = do
+  cv <- offscreen key w h paint
+  G.drawImage c (G.canvasElementToImageSource cv) x y

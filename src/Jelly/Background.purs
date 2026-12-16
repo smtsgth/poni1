@@ -293,11 +293,12 @@ themes =
     }
   ]
 
-draw :: Ctx -> Int -> Number -> Number -> Number -> Number -> Effect Unit
-draw g i w h s t = case themes !! i of
+-- | Paint theme i; `marks` adds fixed board details to the cached still layer.
+draw :: Ctx -> Int -> Number -> Number -> Number -> Number -> (Ctx -> Number -> Effect Unit) -> Effect Unit
+draw g i w h s t marks = case themes !! i of
   Nothing -> pure unit
   Just th -> do
-    cached (show i) (floor w) (floor h) (\c -> th.paint c w h s) g
+    cached ("bg" <> show i) (floor w) (floor h) (\c -> th.paint c w h s *> marks c s) g
     case th.anim of
       Just a -> a g w h s t
       Nothing -> pure unit

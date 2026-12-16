@@ -1,5 +1,5 @@
 -- | Drawing of boards, jellies and the next-pair preview.
-module Jelly.Render (drawBoard, drawNext) where
+module Jelly.Render (drawBoard, drawNext, nextKey) where
 
 import Prelude
 
@@ -8,12 +8,12 @@ import Control.Monad.ST.Ref as STRef
 import Data.Array (foldl, length, replicate, snoc, (!!), (..))
 import Data.Array.ST as STA
 import Data.Foldable (for_)
-import Data.Int (floor, toNumber)
+import Data.Int (ceil, floor, toNumber)
 import Data.Maybe (Maybe(..), fromMaybe, isJust)
 import Data.Number (pi, sin)
 import Data.Tuple (Tuple(..))
 import Effect (Effect)
-import Jelly.Gfx (Ctx, arc, beginPath, circle, clearRect, closePath, fill, fillStyle, fillText, font, globalAlpha, lineTo, lineWidth, linearFill, moveTo, quadTo, radialFill, restore, roundCaps, roundRect, save, scale, shadow, stroke, strokeStyle, strokeText, translate, ellipse)
+import Jelly.Gfx (Ctx, arc, beginPath, circle, clearRect, closePath, fill, fillStyle, fillText, font, globalAlpha, lineTo, lineWidth, linearFill, moveTo, quadTo, radialFill, restore, roundCaps, roundRect, save, scale, shadow, stamp, stroke, strokeStyle, strokeText, translate, ellipse)
 import Jelly.Background as BG
 import Jelly.Core (Board, Cell, Grid, Pair, Phase(..), cellAt, cols, dirs, garb, ix, rows)
 import Jelly.Logic (Env, childOf, grounded, pairAt, speed)
@@ -37,8 +37,32 @@ type BlobOpts =
 opts :: BlobOpts
 opts = { scale: 1.0, sq: 0.0, glow: false, flash: false, faceOnly: false, gloss: false, noFace: false, worried: false }
 
+-- | Draw one jelly centred at (x, y). Plain resting jellies come from a
+-- | picture painted once; squashed, glowing or popping ones are drawn afresh.
 blob :: Ctx -> Number -> Number -> Number -> Number -> Int -> BlobOpts -> Effect Unit
-blob g s now x y c o = do
+blob g s now x y c o =
+  if o.sq == 0.0 && not o.glow && not o.flash && (o.scale == 1.0 || o.noFace) then do
+    let
+      n = ceil (s * o.scale) + 4
+      half = toNumber n / 2.0
+      key = "blob" <> show c <> "/" <> show s <> "/" <> show o.scale <> "/" <> show blink
+        <> show o.worried <> show o.faceOnly <> show o.gloss <> show o.noFace
+    stamp key n n (\sg -> translate sg half half *> paintBlob sg s c o blink) g
+      (toNumber (floor (x - half + 0.5))) (toNumber (floor (y - half + 0.5)))
+  else do
+    save g
+    translate g x y
+    paintBlob g s c o blink
+    restore g
+  where
+  blink = blinking (now / 1000.0 + x * 0.0031 + y * 0.0009)
+
+-- | Eyes close briefly every four seconds; `phase` is in seconds.
+blinking :: Number -> Boolean
+blinking phase = phase - 4.0 * toNumber (floor (phase / 4.0)) < 0.12
+
+paintBlob :: Ctx -> Number -> Int -> BlobOpts -> Boolean -> Effect Unit
+paintBlob g s c o blink = do
   let
     k = palette c
     r = s * 0.495 * o.scale
@@ -47,7 +71,7 @@ blob g s now x y c o = do
     sx = 1.0 + w
     sy = 1.0 - w
   save g
-  translate g x (y + r * (1.0 - sy))
+  translate g 0.0 (r * (1.0 - sy))
   scale g sx sy
   when (not o.faceOnly) do
     when o.glow $ shadow g "#fff" (s * 0.2)
@@ -81,9 +105,6 @@ blob g s now x y c o = do
       quadTo g (r * 0.07) (r * 0.4) (r * 0.15) (r * 0.32)
       stroke g
     else do
-      let
-        phase = now / 1000.0 + x * 0.0031 + y * 0.0009
-        blink = phase - 4.0 * toNumber (floor (phase / 4.0)) < 0.12
       for_ [ -0.27, 0.27 ] \ex -> do
         beginPath g
         ellipse g (ex * r) (-0.02 * r) (r * 0.09) (if blink then r * 0.02 else r * 0.14) 0.0
@@ -232,26 +253,7 @@ drawBoard g s theme now env b = do
   let
     w = toNumber cols * s
     h = 12.0 * s
-  BG.draw g theme w h s now
-  fillStyle g "rgba(40,30,90,.1)"
-  for_ (0 .. 11) \y -> for_ (0 .. (cols - 1)) \x -> do
-    beginPath g
-    arc g ((toNumber x + 0.5) * s) ((toNumber y + 0.5) * s) (s * 0.05) 0.0 7.0
-    fill g
-  -- spawn danger mark
-  strokeStyle g "rgba(255,93,143,.7)"
-  lineWidth g (s * 0.07)
-  roundCaps g
-  let
-    mx = 2.5 * s
-    my = 0.5 * s
-    q = s * 0.18
-  beginPath g
-  moveTo g (mx - q) (my - q)
-  lineTo g (mx + q) (my + q)
-  moveTo g (mx + q) (my - q)
-  lineTo g (mx - q) (my + q)
-  stroke g
+  BG.draw g theme w h s now boardMarks
   drawCells g s now b.grid (if b.phase == Pop then b.popT else 0.0) (isJust (cellAt b.grid 2 2) || isJust (cellAt b.grid 2 3))
   case b.cur of
     Just cur | b.phase == Fall -> do
@@ -301,7 +303,38 @@ drawBoard g s theme now env b = do
     where
     go y = if y + 1 < rows && not (isJust (cellAt grid x (y + 1))) then go (y + 1) else y
 
--- | Next two pairs, stacked vertically.
+-- | Grid dots and the cross over the spawn column, painted into the cached background.
+boardMarks :: Ctx -> Number -> Effect Unit
+boardMarks g s = do
+  fillStyle g "rgba(40,30,90,.1)"
+  for_ (0 .. 11) \y -> for_ (0 .. (cols - 1)) \x -> do
+    beginPath g
+    arc g ((toNumber x + 0.5) * s) ((toNumber y + 0.5) * s) (s * 0.05) 0.0 7.0
+    fill g
+  strokeStyle g "rgba(255,93,143,.7)"
+  lineWidth g (s * 0.07)
+  roundCaps g
+  let
+    mx = 2.5 * s
+    my = 0.5 * s
+    q = s * 0.18
+  beginPath g
+  moveTo g (mx - q) (my - q)
+  lineTo g (mx + q) (my + q)
+  moveTo g (mx + q) (my - q)
+  lineTo g (mx - q) (my + q)
+  stroke g
+
+-- | Everything the preview shows; it needs drawing again only when this changes.
+nextKey :: Number -> Env -> Board -> String
+nextKey now env b
+  | b.alive && b.phase /= Idle =
+      let p1 = pairAt env b.qi
+          p2 = pairAt env (b.qi + 1)
+      in show [ p1.a, p1.b, p2.a, p2.b ] <> show (blinking (now / 1000.0))
+  | otherwise = ""
+
+-- | Next two pairs, stacked vertically. The jellies blink together.
 drawNext :: Ctx -> Number -> Number -> Number -> Env -> Board -> Effect Unit
 drawNext g w h now env b = do
   clearRect g 0.0 0.0 w h
@@ -316,7 +349,8 @@ drawNext g w h now env b = do
         let z = if i == 0 then 1.0 else 0.62
         scale g z z
         blob g s now 0.0 0.0 p.b opts
-        blob g s now 0.0 s p.a opts
+        translate g 0.0 s -- drawn at the same spot so both blink together
+        blob g s now 0.0 0.0 p.a opts
         restore g
     save g
     scale g sc sc
