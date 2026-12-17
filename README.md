@@ -58,6 +58,7 @@ P で一時停止。スマホでは画面下のボタン（盤面タップで回
 | `src/Jelly/Train.purs` | 画面なしの自己対戦と、強さの測定 |
 | `src/Jelly/Trainer.purs` | 学習の記録（対戦中の学習・試合数の保存）、設定画面の学習ボタン、背景での練習 |
 | `src/Jelly/Render.purs` | 盤面の描画（つながったゼリー・落下中の組・粒・文字）と次の組 |
+| `src/Jelly/Render/Pile.purs` | 積み上がったゼリーのつながり判定と、つながった体の描画 |
 | `src/Jelly/Render/Blob.purs` | ゼリー1個の描画（色・顔・つぶれ・まばたき） |
 | `src/Jelly/Background.purs` | 盤面背景10種類 |
 | `src/Jelly/Background/Paint.purs` | 背景の部品（グラデーション・雲・花・泡）と動きの乱数表 |

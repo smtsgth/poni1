@@ -1,0 +1,106 @@
+-- | The settled jellies: which ones join into one body, and how that body is drawn.
+module Jelly.Render.Pile (components, linked, pileKey, drawBodies) where
+
+import Prelude
+
+import Data.Array (foldl, length, replicate, (!!))
+import Data.Array.ST as STA
+import Data.Foldable (for_)
+import Data.FoldableWithIndex (forWithIndex_)
+import Data.Int (toNumber)
+import Data.Maybe (Maybe(..), fromMaybe, isJust)
+import Data.String.CodeUnits (charAt, fromCharArray)
+import Effect (Effect)
+import Jelly.Core (Cell, Grid, allCells, cellAt, cellIx, colOf, cols, garb, regions, rowOf, rows)
+import Jelly.Gfx (Ctx, arc, beginPath, closePath, fill, fillStyle, lineTo, linearFill, moveTo, quadTo, roundRect)
+import Jelly.Render.Blob (palette)
+
+-- | A cell can join its neighbours when it is resting, visible and not garbage.
+joinable :: Grid -> Int -> Int -> Maybe Cell
+joinable grid x y = case cellAt grid x y of
+  Just c | y >= 1 && c.oy == 0.0 && not c.pop && c.c /= garb -> Just c
+  _ -> Nothing
+
+linked :: Grid -> Int -> Int -> Int -> Int -> Boolean
+linked grid x y dx dy = case joinable grid x y, joinable grid (x + dx) (y + dy) of
+  Just a, Just b -> a.c == b.c
+  _, _ -> false
+
+-- | Groups of linked cells, and the group number of every cell (-1 for none).
+components :: Grid -> { comp :: Array Int, groups :: Array (Array Int) }
+components grid = { comp, groups }
+  where
+  groups = regions 1 (\x y -> isJust (joinable grid x y)) (\x y qx qy -> linked grid x y (qx - x) (qy - y))
+  comp = STA.run do
+    arr <- STA.unsafeThaw (replicate (cols * rows) (-1))
+    forWithIndex_ groups \gid members -> for_ members \i -> STA.poke i gid arr
+    pure arr
+
+-- | One jelly's body plus the pinched necks towards linked neighbours.
+shape :: Ctx -> Number -> Grid -> Int -> Int -> Number -> Effect Unit
+shape g s grid x y e = do
+  let
+    m = s * 0.005
+    rr = s * 0.44
+    h0 = s * 0.42
+    hw = s * 0.32
+    fx = toNumber x
+    fy = toNumber y
+    x0 = fx * s + m - e
+    y0 = (fy - 1.0) * s + m - e
+    w = s - 2.0 * (m - e)
+    cx = (fx + 0.5) * s
+    cy = (fy - 0.5) * s
+    a0 = h0 + e
+    c = 2.0 * (hw + e) - a0
+    l2 = s * 0.42
+  beginPath g
+  roundRect g x0 y0 w w (rr + e)
+  fill g
+  when (linked grid x y 1 0) do
+    let bx = (fx + 1.0) * s
+    beginPath g
+    moveTo g (bx - l2) (cy - a0)
+    quadTo g bx (cy - c) (bx + l2) (cy - a0)
+    lineTo g (bx + l2) (cy + a0)
+    quadTo g bx (cy + c) (bx - l2) (cy + a0)
+    closePath g
+    fill g
+  when (linked grid x y 0 1) do
+    let by = fy * s
+    beginPath g
+    moveTo g (cx - a0) (by - l2)
+    quadTo g (cx - c) by (cx - a0) (by + l2)
+    lineTo g (cx + a0) (by + l2)
+    quadTo g (cx + c) by (cx + a0) (by - l2)
+    closePath g
+    fill g
+  when (linked grid x y 1 0 && linked grid x y 0 1 && linked grid (x + 1) y 0 1 && linked grid x (y + 1) 1 0) do
+    beginPath g
+    arc g ((fx + 1.0) * s) (fy * s) (s * 0.3 + e) 0.0 7.0
+    fill g
+
+-- | Which resting jellies can join, and their colours: the joined bodies depend only on this.
+pileKey :: Number -> Grid -> String
+pileKey s grid = show s <> fromCharArray (map key allCells)
+  where
+  key i = case joinable grid (colOf i) (rowOf i) of
+    Just c -> fromMaybe '?' (charAt c.c "0123456789")
+    Nothing -> '.'
+
+-- | Bodies of joined jellies, with the pinched necks between them.
+drawBodies :: Ctx -> Number -> Grid -> Array (Array Int) -> Effect Unit
+drawBodies g s grid groups =
+  for_ groups \members -> when (length members > 1) do
+    let
+      first = fromMaybe 0 (members !! 0)
+      k = palette (fromMaybe 0 (map _.c (cellIx grid first)))
+      ys = map (toNumber <<< rowOf) members
+      top = (foldl min 99.0 ys - 1.0) * s
+      bot = foldl max 0.0 ys * s
+      span = bot - top
+    fillStyle g k.d
+    for_ members \i -> shape g s grid (colOf i) (rowOf i) (s * 0.035)
+    linearFill g 0.0 top 0.0 bot
+      [ { o: 0.0, c: k.l }, { o: min 0.45 (s * 0.45 / span), c: k.b }, { o: max 0.55 (1.0 - s * 0.35 / span), c: k.b }, { o: 1.0, c: k.d } ]
+    for_ members \i -> shape g s grid (colOf i) (rowOf i) 0.0
