@@ -26,7 +26,6 @@ module Jelly.Gfx
   , scale
   , fillRect
   , clearRect
-  , shadow
   , linearFill
   , radialFill
   , font
@@ -161,11 +160,6 @@ fillRect c x y width height = G.fillRect c { x, y, width, height }
 
 clearRect :: Ctx -> Number -> Number -> Number -> Number -> Effect Unit
 clearRect c x y width height = G.clearRect c { x, y, width, height }
-
-shadow :: Ctx -> String -> Number -> Effect Unit
-shadow c col blur = do
-  G.setShadowColor c col
-  G.setShadowBlur c blur
 
 clamp01 :: Number -> Number
 clamp01 = max 0.0 <<< min 1.0

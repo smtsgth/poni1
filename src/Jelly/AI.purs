@@ -1,6 +1,6 @@
 -- | CPU opponent: tries every placement (and, when stronger, the next pair too)
 -- | and scores the resulting board.
-module Jelly.AI (plan, Move) where
+module Jelly.AI (plan, Move, Traits, traits) where
 
 import Prelude
 
@@ -9,9 +9,20 @@ import Data.Foldable (maximum, minimum, sum)
 import Data.Int (toNumber)
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Tuple (Tuple(..))
-import Jelly.Core (AiPlan, Cell, Grid, Pair, Piece, cols, dxOf, findGroups, garb, ix, nextRand, rows)
+import Jelly.Core (AiPlan, Cell, Grid, Pair, Piece, byColumns, clearedBy, cols, dxOf, findGroups, garb, ix, nextRand, rows)
 
 type Move = { x :: Int, r :: Int }
+
+-- | How each CPU strength (0 weak .. 2 strong) plays: randomness added to its
+-- | judgement, the pause before it starts moving, the time between its key
+-- | presses (ms), and whether it drops the pair at once.
+type Traits = { noise :: Number, delay :: Number, stepMs :: Number, hardDrop :: Boolean }
+
+traits :: Int -> Traits
+traits lv = case lv of
+  0 -> { noise: 140.0, delay: 500.0, stepMs: 260.0, hardDrop: false }
+  1 -> { noise: 40.0, delay: 280.0, stepMs: 130.0, hardDrop: false }
+  _ -> { noise: 6.0, delay: 150.0, stepMs: 55.0, hardDrop: true }
 
 type IGrid = Array Int
 
@@ -47,9 +58,8 @@ heights g = map (\x -> rows - 1 - colTop g x) (0 .. (cols - 1))
 
 -- | Let every column fall to the bottom.
 collapse :: IGrid -> IGrid
-collapse g = map (\i -> fromMaybe (-1) (columns !! (i `mod` cols) >>= (_ !! (i / cols)))) (0 .. (cols * rows - 1))
+collapse g = byColumns (-1) column
   where
-  columns = map column (0 .. (cols - 1))
   column x =
     let vals = filter (_ >= 0) (map (at g x) (0 .. (rows - 1)))
     in replicate (rows - length vals) (-1) <> vals
@@ -64,18 +74,9 @@ runChains g0 = go g0 0 0
       if length gs == 0 then { g, chain, cleared }
       else
         let
-          cells = concatMap identity gs
-          rm a i =
-            let
-              x = i `mod` cols
-              y = i / cols
-              a1 = set x y (-1) a
-              nb a' (Tuple qx qy) = if qy >= 1 && at a' qx qy == garb then set qx qy (-1) a' else a'
-            in
-              foldl nb a1 [ Tuple (x + 1) y, Tuple (x - 1) y, Tuple x (y + 1), Tuple x (y - 1) ]
-          g' = collapse (foldl rm g cells)
+          g' = collapse (foldl (\a i -> fromMaybe a (updateAt i (-1) a)) g (clearedBy (at g) gs))
         in
-          go g' (chain + 1) (cleared + length cells)
+          go g' (chain + 1) (cleared + sum (map length gs))
 
 simPlace :: IGrid -> Move -> Int -> Int -> Int -> Boolean -> Maybe Sim
 simPlace g0 m a b lv danger =
@@ -134,10 +135,7 @@ plan lv grid cur nx seed =
   let
     g0 = toI grid
     danger = (fromMaybe 0 (heights g0 !! 2)) >= 8
-    noiseAmp = case lv of
-      0 -> 140.0
-      1 -> 40.0
-      _ -> 6.0
+    tr = traits lv
     step acc m =
       case simPlace g0 m cur.a cur.b lv danger of
         Nothing -> acc
@@ -153,15 +151,11 @@ plan lv grid cur nx seed =
                 in
                   if b2 > -1.0e9 then r1.v * 0.5 + b2 * (if lv == 2 then 0.75 else 0.5) else r1.v
               else r1.v
-            v = v2 + (n - 0.5) * noiseAmp
+            v = v2 + (n - 0.5) * tr.noise
           in
             if v > acc.best then { s: s', best: v, m: Just m } else acc { s = s' }
     res = foldl step { s: seed, best: -1.0e12, m: Nothing } moves
-    delay = case lv of
-      0 -> 500.0
-      1 -> 280.0
-      _ -> 150.0
   in
     case res.m of
-      Just m -> { x: m.x, r: m.r, t: -delay, tries: 0 }
-      Nothing -> { x: cur.x, r: cur.r, t: -delay, tries: 6 }
+      Just m -> { x: m.x, r: m.r, t: -tr.delay, tries: 0 }
+      Nothing -> { x: cur.x, r: cur.r, t: -tr.delay, tries: 6 }

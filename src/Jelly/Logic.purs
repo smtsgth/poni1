@@ -19,14 +19,14 @@ module Jelly.Logic
 
 import Prelude
 
-import Data.Array (any, concatMap, filter, foldl, length, mapMaybe, mapWithIndex, nub, null, replicate, snoc, sortBy, take, updateAt, (!!), (..))
-import Data.Foldable (sum)
+import Data.Array (any, concat, elem, filter, foldl, length, mapMaybe, mapWithIndex, replicate, snoc, sortBy, take, updateAt, (!!), (..))
 import Data.Int (floor, toNumber)
 import Data.Maybe (Maybe(..), fromMaybe, isJust, isNothing, maybe)
-import Data.Number (cos, sin)
-import Data.Tuple (Tuple(..))
+import Data.Tuple (Tuple(..), fst, snd)
 import Jelly.AI as AI
-import Jelly.Core (Board, Cell, Grid, Pair, Phase(..), Piece, cellAt, colorAt, cols, dxOf, dyOf, emptyGrid, findGroups, garb, ix, newCell, nextRand, randoms, rows)
+import Jelly.Core (Board, Cell, Grid, Pair, Phase(..), Piece, allCells, byColumns, cellAt, cellIx, clearedBy, colOf, colorAt, cols, dxOf, dyOf, emptyGrid, findGroups, garb, ix, newCell, nextRand, popMs, randoms, rowOf, rows)
+import Jelly.Effects (ageParticles, ageTexts, chainText, sparks)
+import Jelly.Score (clearScore, garbageFor)
 
 type Env = { pairs :: Array Pair, players :: Int, elapsed :: Number }
 
@@ -184,9 +184,8 @@ lock b = case b.cur of
 
 -- | Compact every column downward; moved cells get a negative offset so they animate falling.
 gravity :: Grid -> Grid
-gravity g = map (\i -> fromMaybe Nothing (columns !! (i `mod` cols) >>= (_ !! (i / cols)))) (0 .. (cols * rows - 1))
+gravity g = byColumns Nothing column
   where
-  columns = map column (0 .. (cols - 1))
   -- one column, top to bottom, cells settled at the bottom
   column x =
     let
@@ -198,106 +197,75 @@ gravity g = map (\i -> fromMaybe Nothing (columns !! (i `mod` cols) >>= (_ !! (i
     in
       replicate gap Nothing <> mapWithIndex settle cells
 
-chainTable :: Array Int
-chainTable = [ 0, 8, 16, 32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448, 480, 512 ]
-
+-- | Clear any groups of four, or, when none are left, drop waiting garbage
+-- | (once per turn) or bring in the next pair.
 checkClear :: Env -> Board -> Step
-checkClear env b =
-  let
-    gs = findGroups (colorAt b.grid)
-  in
-    if null gs then
-      if b.pending > 0 && not b.garbDone then dropGarbage (b { garbDone = true, phase = Settle })
-      else spawn env b
-    else
-      let
-        chain = b.chain + 1
-        n = sum (map length gs)
-        colors = nub (map (\gp -> fromMaybe 0 (gp !! 0 >>= \i -> map _.c (cellAt b.grid (i `mod` cols) (i / cols)))) gs)
-        bonus = fromMaybe 512 (chainTable !! (chain - 1))
-          + sum (map (\gp -> if length gp > 4 then min 10 (length gp - 3) else 0) gs)
-          + fromMaybe 24 ([ 0, 0, 3, 6, 12, 24 ] !! length colors)
-        gained = n * 10 * max 1 bonus
-        popOne g i =
-          let
-            x = i `mod` cols
-            y = i / cols
-            g1 = markPop x y g
-            nb gg (Tuple qx qy) = case cellAt gg qx qy of
-              Just q | q.c == garb && qy >= 1 -> markPop qx qy gg
-              _ -> gg
-          in
-            foldl nb g1 [ Tuple (x + 1) y, Tuple (x - 1) y, Tuple x (y + 1), Tuple x (y - 1) ]
-        g' = foldl popOne b.grid (concatMap identity gs)
-        first = fromMaybe 0 (gs !! 0 >>= (_ !! 0))
-        txt = { x: toNumber (first `mod` cols) + 0.5, y: toNumber (first / cols) - 0.5, t: 0.0, s: if chain > 1 then show chain <> "れんさ！" else "ぷるん！" }
-        -- attack and offset
-        total = gained + b.carry
-        att0 = if env.players > 1 then total / 70 else 0
-        carry = if env.players > 1 then total `mod` 70 else 0
-        off = min b.pending att0
-        att = att0 - off
-        b1 = b
-          { grid = g', chain = chain, maxChain = max b.maxChain chain, score = b.score + gained
-          , texts = snoc b.texts txt, phase = Pop, popT = 0.0, carry = carry, pending = b.pending - off
-          }
-      in
-        { b: b1, evs: [ EvChain chain ] <> (if att > 0 then [ EvAttack att ] else []) }
+checkClear env b = case findGroups (colorAt b.grid) of
+  [] ->
+    if b.pending > 0 && not b.garbDone then dropGarbage (b { garbDone = true, phase = Settle })
+    else spawn env b
+  gs ->
+    let
+      chain = b.chain + 1
+      colourOf i = fromMaybe 0 (map _.c (cellIx b.grid i))
+      gained = clearScore chain (map (\gp -> { size: length gp, color: fromMaybe 0 (map colourOf (gp !! 0)) }) gs)
+      first = fromMaybe 0 (gs !! 0 >>= (_ !! 0))
+      -- garbage earned first cancels garbage on its way here
+      garbage = garbageFor (env.players > 1) (gained + b.carry)
+      off = min b.pending garbage.send
+      att = garbage.send - off
+      b1 = b
+        { grid = foldl markPop b.grid (clearedBy (colorAt b.grid) gs)
+        , chain = chain, maxChain = max b.maxChain chain, score = b.score + gained
+        , texts = snoc b.texts (chainText chain (colOf first) (rowOf first))
+        , phase = Pop, popT = 0.0, carry = garbage.carry, pending = b.pending - off
+        }
+    in
+      { b: b1, evs: [ EvChain chain ] <> (if att > 0 then [ EvAttack att ] else []) }
   where
-  markPop x y g = case cellAt g x y of
-    Just c -> setCell x y (Just c { pop = true }) g
+  markPop g i = case cellIx g i of
+    Just c -> fromMaybe g (updateAt i (Just c { pop = true }) g)
     Nothing -> g
 
+-- | Drop up to 30 waiting garbage jellies, spread evenly over the columns;
+-- | the leftover few go to randomly chosen columns.
 dropGarbage :: Board -> Step
 dropGarbage b =
   let
     n = min b.pending 30
     rs = randoms b.seed (cols + cols)
-    order = map (\(Tuple i _) -> i) (sortBy (comparing (\(Tuple _ r) -> r)) (map (\i -> Tuple i (fromMaybe 0.0 (rs !! i))) (0 .. (cols - 1))))
+    r i = fromMaybe 0.0 (rs !! i)
+    order = map fst (sortBy (comparing snd) (map (\x -> Tuple x (r x)) (0 .. (cols - 1))))
     extra = take (n `mod` cols) order
-    count x = n / cols + (if any (_ == x) extra then 1 else 0)
+    count x = n / cols + (if elem x extra then 1 else 0)
     height g x = length (filter (\y -> isJust (cellAt g x y)) (0 .. (rows - 1)))
     addCol g x =
       let
         h = height g x
+        jitter = r (cols + x) * 0.6
+        add gg k =
+          let y = rows - 1 - h - k
+          in if y < 0 then gg else setCell x y (Just (newCell garb) { oy = -(toNumber rows) - jitter }) gg
       in
-        foldl (\gg k ->
-          let
-            y = rows - 1 - h - k
-            jitter = fromMaybe 0.0 (rs !! (cols + x)) * 0.6
-          in
-            if y < 0 then gg else setCell x y (Just (newCell garb) { oy = -(toNumber rows) - jitter }) gg) g (0 .. (count x - 1))
-    g' = foldl addCol b.grid (0 .. (cols - 1))
+        foldl add g (0 .. (count x - 1))
     Tuple s' _ = nextRand (b.seed + 7)
   in
-    { b: b { grid = g', pending = b.pending - n, seed = s' }, evs: [ EvGarbage ] }
+    { b: b { grid = foldl addCol b.grid (0 .. (cols - 1)), pending = b.pending - n, seed = s' }, evs: [ EvGarbage ] }
 
+-- | Remove the popped jellies, leaving sparks, and let the rest fall.
 finishPop :: Board -> Board
 finishPop b =
   let
-    popped = filter (\i -> case cellAt b.grid (i `mod` cols) (i / cols) of
-      Just c -> c.pop
-      Nothing -> false) (0 .. (cols * rows - 1))
-    mk acc i =
-      let
-        c = fromMaybe 0 (map _.c (cellAt b.grid (i `mod` cols) (i / cols)))
-        x = toNumber (i `mod` cols) + 0.5
-        y = toNumber (i / cols) - 0.5
-        rs = randoms (acc.s + i * 97) 24
-        ps = map (\k ->
-          let
-            a = fromMaybe 0.0 (rs !! (k * 3)) * 6.28
-            v = 2.0 + fromMaybe 0.0 (rs !! (k * 3 + 1)) * 7.0
-            rr = (8.0 + fromMaybe 0.0 (rs !! (k * 3 + 2)) * 14.0) / 120.0
-          in
-            { x, y, vx: cos a * v / 120.0, vy: (sin a * v - 4.0) / 120.0, l: 1.0, r: rr, c }) (0 .. 7)
-      in
-        { s: acc.s + 1, ps: acc.ps <> ps }
-    res = foldl mk { s: b.seed, ps: [] } popped
+    popped = filter (\i -> maybe false _.pop (cellIx b.grid i)) allCells
+    spark k i = sparks (b.seed + k + i * 97) (colOf i) (rowOf i) (fromMaybe 0 (map _.c (cellIx b.grid i)))
     cleared = map (\m -> if maybe false _.pop m then Nothing else m) b.grid
   in
-    b { grid = gravity cleared, parts = b.parts <> res.ps, phase = Settle, seed = res.s }
-
+    b
+      { grid = gravity cleared
+      , parts = b.parts <> concat (mapWithIndex spark popped)
+      , phase = Settle
+      , seed = b.seed + length popped
+      }
 
 speed :: Env -> Board -> Number
 speed env b =
@@ -312,11 +280,8 @@ speed env b =
 update :: Env -> Number -> Board -> Step
 update env dt b0 =
   let
-    k = dt / 16.0
-    parts = filter (\p -> p.l > 0.0) (map (\p -> p { x = p.x + p.vx * k, y = p.y + p.vy * k, vy = p.vy + 0.5 / 120.0 * k, l = p.l - dt / 700.0 }) b0.parts)
-    texts = filter (\t -> t.t < 1100.0) (map (\t -> t { t = t.t + dt }) b0.texts)
-    grid = map (map (\c -> if c.sq > 0.0 then c { sq = max 0.0 (c.sq - dt / 420.0) } else c)) b0.grid
-    b = b0 { parts = parts, texts = texts, grid = grid }
+    unsquash c = if c.sq > 0.0 then c { sq = max 0.0 (c.sq - dt / 420.0) } else c
+    b = b0 { parts = ageParticles dt b0.parts, texts = ageTexts dt b0.texts, grid = map (map unsquash) b0.grid }
   in
     case b.phase of
       Fall ->
@@ -326,15 +291,7 @@ update env dt b0 =
           if st.b.phase /= Fall then st else appendEvs st.evs (fallTick env dt st.b)
       Settle ->
         let
-          fall c
-            | c.oy >= 0.0 = c
-            | otherwise =
-                let
-                  vy = c.vy + dt * 0.00009
-                  oy = c.oy + vy * dt
-                in
-                  if oy >= 0.0 then c { oy = 0.0, vy = 0.0, sq = 1.0 } else c { oy = oy, vy = vy }
-          grid' = map (map fall) b.grid
+          grid' = map (map (fallCell dt)) b.grid
           b' = b { grid = grid' }
         in
           if any (maybe false (\c -> c.oy < 0.0)) grid' then quiet b' else checkClear env b'
@@ -342,8 +299,19 @@ update env dt b0 =
         let
           t = b.popT + dt
         in
-          if t > 520.0 then quiet (finishPop b { popT = t }) else quiet (b { popT = t })
+          if t > popMs then quiet (finishPop b { popT = t }) else quiet (b { popT = t })
       _ -> quiet b
+
+-- | A jelly above its place falls faster and faster, and squashes when it lands.
+fallCell :: Number -> Cell -> Cell
+fallCell dt c
+  | c.oy >= 0.0 = c
+  | otherwise =
+      let
+        vy = c.vy + dt * 0.00009
+        oy = c.oy + vy * dt
+      in
+        if oy >= 0.0 then c { oy = 0.0, vy = 0.0, sq = 1.0 } else c { oy = oy, vy = vy }
 
 appendEvs :: Array Ev -> Step -> Step
 appendEvs evs st = st { evs = evs <> st.evs }
@@ -369,17 +337,16 @@ fallTick env dt b0 =
         if b3.lockT > (if b3.soft then 120.0 else 500.0) then lock b3 else quiet b3
     else quiet b2
 
+-- | A CPU board presses one key towards its planned placement every few
+-- | moments, then drops the pair.
 think :: Number -> Board -> Step
-think dt b = case b.ai, b.cur of
-  Just a, Just c ->
+think dt b = case b.ai, b.cur, b.cpu of
+  Just a, Just c, Just lv ->
     let
       t = a.t + dt
-      stepMs = case b.cpu of
-        Just 0 -> 260.0
-        Just 1 -> 130.0
-        _ -> 55.0
+      tr = AI.traits lv
     in
-      if t < stepMs then quiet (b { ai = Just a { t = t } })
+      if t < tr.stepMs then quiet (b { ai = Just a { t = t } })
       else
         let
           a0 = a { t = 0.0 }
@@ -395,6 +362,6 @@ think dt b = case b.ai, b.cur of
             case move (if a.x > c.x then 1 else -1) b of
               Just b' -> quiet (b' { ai = Just a0 })
               Nothing -> quiet (b { ai = Just a0 { tries = 6 } })
-          else if b.cpu == Just 2 then hardDrop (b { ai = Nothing })
+          else if tr.hardDrop then hardDrop (b { ai = Nothing })
           else quiet (b { ai = Nothing, soft = true })
-  _, _ -> quiet b
+  _, _, _ -> quiet b

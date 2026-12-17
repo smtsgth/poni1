@@ -17,7 +17,8 @@ import Effect.Ref (Ref)
 import Effect.Ref as Ref
 import Jelly.Gfx (CanvasEl, Ctx, arc, beginPath, circle, clearRect, closePath, drawCanvas, fill, fillStyle, fillText, font, globalAlpha, lineTo, lineWidth, linearFill, moveTo, quadTo, restore, roundCaps, roundRect, save, scale, stroke, strokeStyle, strokeText, translate)
 import Jelly.Background as BG
-import Jelly.Core (Board, Cell, Grid, Pair, Phase(..), cellAt, cols, garb, ix, regions, rows)
+import Jelly.Core (Board, Cell, Grid, Pair, Phase(..), allCells, cellAt, cellIx, colOf, cols, garb, ix, popMs, regions, rowOf, rows)
+import Jelly.Effects (textMs)
 import Jelly.Logic (Env, childOf, fallOffset, ghostCells, inDanger, pairAt)
 import Jelly.Render.Blob (blinking, blob, opts, palette)
 
@@ -97,9 +98,9 @@ shape g s grid x y e = do
 
 -- | Which resting jellies can join, and their colours: the joined bodies depend only on this.
 pileKey :: Number -> Grid -> String
-pileKey s grid = show s <> fromCharArray (map key (0 .. (cols * rows - 1)))
+pileKey s grid = show s <> fromCharArray (map key allCells)
   where
-  key i = case joinable grid (i `mod` cols) (i / cols) of
+  key i = case joinable grid (colOf i) (rowOf i) of
     Just c -> fromMaybe '?' (charAt c.c "0123456789")
     Nothing -> '.'
 
@@ -109,16 +110,16 @@ drawBodies g s grid groups =
   for_ groups \members -> when (length members > 1) do
     let
       first = fromMaybe 0 (members !! 0)
-      k = palette (fromMaybe 0 (map _.c (cellAt grid (first `mod` cols) (first / cols))))
-      ys = map (\i -> toNumber (i / cols)) members
+      k = palette (fromMaybe 0 (map _.c (cellIx grid first)))
+      ys = map (toNumber <<< rowOf) members
       top = (foldl min 99.0 ys - 1.0) * s
       bot = foldl max 0.0 ys * s
       span = bot - top
     fillStyle g k.d
-    for_ members \i -> shape g s grid (i `mod` cols) (i / cols) (s * 0.035)
+    for_ members \i -> shape g s grid (colOf i) (rowOf i) (s * 0.035)
     linearFill g 0.0 top 0.0 bot
       [ { o: 0.0, c: k.l }, { o: min 0.45 (s * 0.45 / span), c: k.b }, { o: max 0.55 (1.0 - s * 0.35 / span), c: k.b }, { o: 1.0, c: k.d } ]
-    for_ members \i -> shape g s grid (i `mod` cols) (i / cols) 0.0
+    for_ members \i -> shape g s grid (colOf i) (rowOf i) 0.0
 
 drawCells :: Layers -> Ctx -> Number -> Number -> Grid -> Number -> Boolean -> Effect Unit
 drawCells layers g s now grid popT danger = do
@@ -137,7 +138,7 @@ drawCells layers g s now grid popT danger = do
       let py = (toNumber y + c.oy - 0.5) * s
       when (py >= -s / 2.0) do
         let
-          t = popT / 520.0
+          t = popT / popMs
           popped =
             if c.pop then
               opts
@@ -205,7 +206,7 @@ drawTexts g s w b = do
   font g (show (floor (s * 0.53)) <> "px \"Mochiy Pop One\",sans-serif")
   for_ b.texts \t -> do
     let
-      k = t.t / 1100.0
+      k = t.t / textMs
       sc = if k < 0.15 then k / 0.15 * 1.2 else 1.2 - 0.2 * min 1.0 ((k - 0.15) / 0.2)
     save g
     globalAlpha g (1.0 - max 0.0 ((k - 0.7) / 0.3))

@@ -5,7 +5,7 @@ import Prelude
 
 import Control.Monad.ST (run, while)
 import Control.Monad.ST.Ref as STRef
-import Data.Array (filter, length, replicate, snoc, (!!), (..))
+import Data.Array (concat, concatMap, filter, length, mapMaybe, replicate, snoc, (!!), (..))
 import Data.Unfoldable (unfoldr)
 import Data.Array.ST as STA
 import Data.Foldable (for_)
@@ -26,6 +26,10 @@ garb = 5
 
 nColors :: Int
 nColors = 4
+
+-- | How long cleared jellies flash and shrink before they vanish, in ms.
+popMs :: Number
+popMs = 520.0
 
 type Cell = { c :: Int, oy :: Number, vy :: Number, sq :: Number, pop :: Boolean }
 
@@ -80,6 +84,17 @@ emptyGrid = replicate (cols * rows) Nothing
 ix :: Int -> Int -> Int
 ix x y = y * cols + x
 
+-- | Column and row of a cell index.
+colOf :: Int -> Int
+colOf i = i `mod` cols
+
+rowOf :: Int -> Int
+rowOf i = i / cols
+
+-- | Every cell index, top row first.
+allCells :: Array Int
+allCells = 0 .. (cols * rows - 1)
+
 inside :: Int -> Int -> Boolean
 inside x y = x >= 0 && x < cols && y >= 0 && y < rows
 
@@ -87,6 +102,10 @@ cellAt :: Grid -> Int -> Int -> Maybe Cell
 cellAt g x y
   | inside x y = fromMaybe Nothing (g !! ix x y)
   | otherwise = Nothing
+
+-- | The cell at a cell index.
+cellIx :: Grid -> Int -> Maybe Cell
+cellIx g i = fromMaybe Nothing (g !! i)
 
 colorAt :: Grid -> Int -> Int -> Int
 colorAt g x y = case cellAt g x y of
@@ -108,6 +127,16 @@ dyOf r = case r of
 dirs :: Array (Tuple Int Int)
 dirs = [ Tuple 1 0, Tuple (-1) 0, Tuple 0 1, Tuple 0 (-1) ]
 
+-- | The four cells next to (x, y), which may lie outside the board.
+neighbours :: Int -> Int -> Array (Tuple Int Int)
+neighbours x y = map (\(Tuple dx dy) -> Tuple (x + dx) (y + dy)) dirs
+
+-- | A grid built column by column: `column x` gives column x from top to bottom.
+byColumns :: forall a. a -> (Int -> Array a) -> Array a
+byColumns none column = map (\i -> fromMaybe none (columns !! colOf i >>= (_ !! rowOf i))) allCells
+  where
+  columns = map column (0 .. (cols - 1))
+
 -- | Connected regions of the grid from row `top` down: a region grows from any
 -- | `member` cell to the neighbours `joined` to it. Cells are listed by cell index.
 regions :: Int -> (Int -> Int -> Boolean) -> (Int -> Int -> Int -> Int -> Boolean) -> Array (Array Int)
@@ -124,8 +153,8 @@ regions top member joined = run do
         mi <- STA.pop stack
         for_ mi \i -> do
           _ <- STRef.modify (_ `snoc` i) grp
-          let px = i `mod` cols
-          let py = i / cols
+          let px = colOf i
+          let py = rowOf i
           for_ dirs \(Tuple ddx ddy) -> do
             let qx = px + ddx
             let qy = py + ddy
@@ -144,6 +173,15 @@ findGroups col = filter (\g -> length g >= 4) (regions 1 member joined)
   where
   member x y = let c = col x y in c >= 0 && c /= garb
   joined x y qx qy = col qx qy == col x y
+
+-- | Cells removed when `groups` clear: the groups themselves plus garbage
+-- | touching them in the visible rows. A cell may be listed twice.
+clearedBy :: (Int -> Int -> Int) -> Array (Array Int) -> Array Int
+clearedBy col groups = cells <> concatMap touching cells
+  where
+  cells = concat groups
+  touching i = mapMaybe garbageAt (neighbours (colOf i) (rowOf i))
+  garbageAt (Tuple x y) = if y >= 1 && col x y == garb then Just (ix x y) else Nothing
 
 -- | Small deterministic random generator: returns the next seed and a number in [0,1).
 nextRand :: Int -> Tuple Int Number

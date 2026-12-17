@@ -23,7 +23,7 @@ import Effect.Random (randomInt)
 import Effect.Ref as Ref
 import Jelly.App (App, ensurePairs, envOf, firstHuman, modifyBoard, padIdle, relayout, seatsInPlay, withView)
 import Jelly.Background as BG
-import Jelly.Core (Phase(..))
+import Jelly.Core (Board, Phase(..))
 import Jelly.Dom as D
 import Jelly.Logic (Action(..), Ev(..), Step, input, newBoard, resetBoard, update)
 import Jelly.Music as Music
@@ -149,27 +149,39 @@ advance app dt = do
     env <- envOf app
     Ref.modify_ (map (\b -> if b.alive then b else (update env dt b { phase = Dead }).b)) app.boards
 
+-- | How a game stands: still going, a lone player's game over, a winner, or a draw.
+data Outcome = Going | SoloOver Board | Winner Board | Draw
+
+outcome :: Int -> Array Board -> Outcome
+outcome players bs
+  | players == 1 = case bs !! 0 of
+      Just b | not b.alive -> SoloOver b
+      _ -> Going
+  | otherwise = case filter _.alive bs of
+      [] -> Draw
+      [ w ] -> Winner w
+      _ -> Going
+
 checkEnd :: App -> Effect Unit
 checkEnd app = do
   g <- Ref.read app.g
   bs <- Ref.read app.boards
-  let alive = filter _.alive bs
-  when g.running $
-    if g.players == 1 then
-      for_ (bs !! 0) \b -> when (not b.alive) do
-        let hi = if isNothing b.cpu then max g.hi b.score else g.hi
-        Ref.write g { running = false, hi = hi } app.g
-        S.saveHi hi
-        showPanel (ResultPanel "ゲームオーバー" ("スコア " <> show b.score <> "　さいだい " <> show b.maxChain <> " 連鎖"))
-    else when (length alive <= 1) do
+  when g.running case outcome g.players bs of
+    Going -> pure unit
+    SoloOver b -> do
+      let hi = if isNothing b.cpu then max g.hi b.score else g.hi
+      Ref.write g { running = false, hi = hi } app.g
+      S.saveHi hi
+      showPanel (ResultPanel "ゲームオーバー" ("スコア " <> show b.score <> "　さいだい " <> show b.maxChain <> " 連鎖"))
+    Winner w -> do
       Ref.write g { running = false } app.g
-      case alive !! 0 of
-        Just w -> do
-          withView app w.idx (_ `banner` "かち！")
-          modifyBoard app w.idx (_ { phase = Idle, cur = Nothing })
-          D.after 900 $ showPanel $ ResultPanel ("P" <> show (w.idx + 1) <> " のかち！")
-            (maybe "おめでとう！" (\lv -> "CPU " <> cpuName lv <> " のかち") w.cpu)
-        Nothing -> showPanel (ResultPanel "ひきわけ" "")
+      withView app w.idx (_ `banner` "かち！")
+      modifyBoard app w.idx (_ { phase = Idle, cur = Nothing })
+      D.after 900 $ showPanel $ ResultPanel ("P" <> show (w.idx + 1) <> " のかち！")
+        (maybe "おめでとう！" (\lv -> "CPU " <> cpuName lv <> " のかち") w.cpu)
+    Draw -> do
+      Ref.write g { running = false } app.g
+      showPanel (ResultPanel "ひきわけ" "")
 
 togglePause :: App -> Effect Unit
 togglePause app = do
