@@ -3,22 +3,23 @@ module Jelly.Render (Layers, drawBoard, drawNext, nextKey) where
 
 import Prelude
 
-import Data.FoldableWithIndex (forWithIndex_)
 import Data.Array (foldl, length, replicate, (!!), (..))
 import Data.Array.ST as STA
 import Data.Foldable (for_)
-import Data.Int (ceil, floor, toNumber)
+import Data.FoldableWithIndex (forWithIndex_)
+import Data.Int (floor, toNumber)
 import Data.Maybe (Maybe(..), fromMaybe, isJust)
-import Data.Number (pi, sin)
+import Data.Number (sin)
+import Data.String.CodeUnits (charAt, fromCharArray)
 import Data.Tuple (Tuple(..))
 import Effect (Effect)
-import Data.String.CodeUnits (charAt, fromCharArray)
 import Effect.Ref (Ref)
 import Effect.Ref as Ref
-import Jelly.Gfx (CanvasEl, Ctx, arc, beginPath, circle, clearRect, closePath, drawCanvas, fill, fillStyle, fillText, font, globalAlpha, lineTo, lineWidth, linearFill, moveTo, quadTo, radialFill, restore, roundCaps, roundRect, save, scale, stamp, stroke, strokeStyle, strokeText, translate, ellipse)
+import Jelly.Gfx (CanvasEl, Ctx, arc, beginPath, circle, clearRect, closePath, drawCanvas, fill, fillStyle, fillText, font, globalAlpha, lineTo, lineWidth, linearFill, moveTo, quadTo, restore, roundCaps, roundRect, save, scale, stroke, strokeStyle, strokeText, translate)
 import Jelly.Background as BG
 import Jelly.Core (Board, Cell, Grid, Pair, Phase(..), cellAt, cols, garb, ix, regions, rows)
-import Jelly.Logic (Env, childOf, grounded, pairAt, speed)
+import Jelly.Logic (Env, childOf, fallOffset, ghostCells, inDanger, pairAt)
+import Jelly.Render.Blob (blinking, blob, opts, palette)
 
 -- | Extra canvases behind and for one board, and what each one shows now.
 -- | `bg` lies under the board on the page; `pile` is off-screen.
@@ -28,110 +29,6 @@ type Layers =
   , pileEl :: CanvasEl
   , keys :: Ref { bg :: String, pile :: String }
   }
-
-type Palette = { b :: String, l :: String, d :: String }
-
-palette :: Int -> Palette
-palette c = case c of
-  0 -> { b: "#ff4f7a", l: "#ffc2d3", d: "#b8164a" }
-  1 -> { b: "#45c96d", l: "#c4f5cf", d: "#1d7e3c" }
-  2 -> { b: "#3d8bff", l: "#c4dcff", d: "#1a4fb0" }
-  3 -> { b: "#ffc21a", l: "#fff0b3", d: "#b07c00" }
-  4 -> { b: "#a660ff", l: "#e3cbff", d: "#6a2cc0" }
-  _ -> { b: "#c3c6d6", l: "#ffffff", d: "#6f7388" }
-
-type BlobOpts =
-  { scale :: Number, sq :: Number, glow :: Boolean, flash :: Boolean, faceOnly :: Boolean
-  , gloss :: Boolean, noFace :: Boolean, worried :: Boolean
-  }
-
-opts :: BlobOpts
-opts = { scale: 1.0, sq: 0.0, glow: false, flash: false, faceOnly: false, gloss: false, noFace: false, worried: false }
-
--- | Draw one jelly centred at (x, y). Plain resting jellies come from a
--- | picture painted once; squashed, glowing or popping ones are drawn afresh.
-blob :: Ctx -> Number -> Number -> Number -> Number -> Int -> BlobOpts -> Effect Unit
-blob g s now x y c o =
-  if o.sq == 0.0 && not o.flash && (o.scale == 1.0 || o.noFace) then do
-    let
-      n = ceil (s * o.scale * 1.06) + 4
-      half = toNumber n / 2.0
-      key = "blob" <> show c <> "/" <> show s <> "/" <> show o.scale <> "/" <> show blink
-        <> show o.worried <> show o.faceOnly <> show o.gloss <> show o.noFace <> show o.glow
-    stamp key n n (\sg -> translate sg half half *> paintBlob sg s c o blink) g
-      (toNumber (floor (x - half + 0.5))) (toNumber (floor (y - half + 0.5)))
-  else do
-    save g
-    translate g x y
-    paintBlob g s c o blink
-    restore g
-  where
-  blink = blinking (now / 1000.0 + x * 0.0031 + y * 0.0009)
-
--- | Eyes close briefly every four seconds; `phase` is in seconds.
-blinking :: Number -> Boolean
-blinking phase = phase - 4.0 * toNumber (floor (phase / 4.0)) < 0.12
-
-paintBlob :: Ctx -> Number -> Int -> BlobOpts -> Boolean -> Effect Unit
-paintBlob g s c o blink = do
-  let
-    k = palette c
-    r = s * 0.495 * o.scale
-    tt = 1.0 - o.sq
-    w = sin (tt * pi * 3.0) * o.sq * 0.28
-    sx = 1.0 + w
-    sy = 1.0 - w
-  save g
-  translate g 0.0 (r * (1.0 - sy))
-  scale g sx sy
-  when (not o.faceOnly) do
-    radialFill g (-r * 0.3) (-r * 0.35) (r * 0.1) 0.0 0.0 (r * 1.05)
-      [ { o: 0.0, c: if o.flash then "#fff" else k.l }, { o: 0.55, c: if o.flash then "#fff" else k.b }, { o: 1.0, c: k.d } ]
-    beginPath g
-    ellipse g 0.0 0.0 r (r * 0.96) 0.0
-    fill g
-    -- the piece being moved gets a white rim
-    when o.glow do
-      strokeStyle g "rgba(255,255,255,.9)"
-      lineWidth g (s * 0.05)
-      stroke g
-  when (not o.faceOnly || o.gloss) do
-    fillStyle g "rgba(255,255,255,.75)"
-    beginPath g
-    ellipse g (-r * 0.38) (-r * 0.45) (r * 0.22) (r * 0.13) (-0.6)
-    fill g
-  when (not o.noFace) do
-    fillStyle g "#24122e"
-    strokeStyle g "#24122e"
-    lineWidth g (r * 0.06)
-    roundCaps g
-    if c == garb then do
-      for_ [ -0.27, 0.27 ] \ex -> do
-        beginPath g
-        moveTo g (ex * r - r * 0.1) (-r * 0.08)
-        lineTo g (ex * r + r * 0.1) (r * 0.04)
-        moveTo g (ex * r + r * 0.1) (-r * 0.08)
-        lineTo g (ex * r - r * 0.1) (r * 0.04)
-        stroke g
-      beginPath g
-      moveTo g (-r * 0.15) (r * 0.32)
-      quadTo g (-r * 0.07) (r * 0.24) 0.0 (r * 0.32)
-      quadTo g (r * 0.07) (r * 0.4) (r * 0.15) (r * 0.32)
-      stroke g
-    else do
-      for_ [ -0.27, 0.27 ] \ex -> do
-        beginPath g
-        ellipse g (ex * r) (-0.02 * r) (r * 0.09) (if blink then r * 0.02 else r * 0.14) 0.0
-        fill g
-      beginPath g
-      if o.worried then arc g 0.0 (r * 0.38) (r * 0.1) 3.6 5.8 else arc g 0.0 (r * 0.2) (r * 0.12) 0.3 2.84
-      stroke g
-      fillStyle g "rgba(255,90,140,.35)"
-      for_ [ -0.5, 0.5 ] \ex -> do
-        beginPath g
-        ellipse g (ex * r) (r * 0.2) (r * 0.12) (r * 0.07) 0.0
-        fill g
-  restore g
 
 -- | A cell can join its neighbours when it is resting, visible and not garbage.
 joinable :: Grid -> Int -> Int -> Maybe Cell
@@ -271,35 +168,40 @@ drawBoard layers g s theme now env b = do
     BG.draw layers.bg theme w h s now boardMarks
     Ref.write keys { bg = bgKey } layers.keys
   clearRect g 0.0 0.0 w h
-  drawCells layers g s now b.grid (if b.phase == Pop then b.popT else 0.0) (isJust (cellAt b.grid 2 2) || isJust (cellAt b.grid 2 3))
-  case b.cur of
-    Just cur | b.phase == Fall -> do
-      let
-        Tuple cx cy = childOf cur
-        land x = landRow b.grid x
-        ghost = opts { noFace = true, scale = 0.55 }
-        px = (toNumber cur.x + 0.5) * s
-      globalAlpha g 0.3
-      if cur.x == cx then do
-        let
-          ly = toNumber (land cur.x)
-          topIsA = cur.r == 0
-        blob g s now px ((ly - 0.5) * s) (if topIsA then cur.a else cur.b) ghost
-        blob g s now px ((ly - 1.5) * s) (if topIsA then cur.b else cur.a) ghost
-      else do
-        blob g s now px ((toNumber (land cur.x) - 0.5) * s) cur.a ghost
-        blob g s now ((toNumber cx + 0.5) * s) ((toNumber (land cx) - 0.5) * s) cur.b ghost
-      globalAlpha g 1.0
-      let
-        f = if grounded b then 0.0 else min 1.0 (b.acc / speed env b)
-        wob = sin (now / 180.0) * 0.04
-      blob g s now ((toNumber cx + 0.5) * s) ((toNumber cy + f - 0.5) * s) cur.b opts { sq = max 0.0 wob }
-      blob g s now px ((toNumber cur.y + f - 0.5) * s) cur.a opts { glow = true }
-    _ -> pure unit
+  drawCells layers g s now b.grid (if b.phase == Pop then b.popT else 0.0) (inDanger b)
+  drawPiece g s now env b
+  drawParticles g s b
+  drawTexts g s w b
+
+-- | The falling pair and, faintly, where it would land.
+drawPiece :: Ctx -> Number -> Number -> Env -> Board -> Effect Unit
+drawPiece g s now env b = case b.cur of
+  Just cur | b.phase == Fall -> do
+    let
+      Tuple cx cy = childOf cur
+      px x = (toNumber x + 0.5) * s
+      py y = (y - 0.5) * s
+      ghost = opts { noFace = true, scale = 0.55 }
+      f = fallOffset env b
+      wob = sin (now / 180.0) * 0.04
+    globalAlpha g 0.3
+    for_ (ghostCells b) \p -> blob g s now (px p.x) (py (toNumber p.y)) p.c ghost
+    globalAlpha g 1.0
+    blob g s now (px cx) (py (toNumber cy + f)) cur.b opts { sq = max 0.0 wob }
+    blob g s now (px cur.x) (py (toNumber cur.y + f)) cur.a opts { glow = true }
+  _ -> pure unit
+
+-- | Sparks left by popped jellies.
+drawParticles :: Ctx -> Number -> Board -> Effect Unit
+drawParticles g s b = do
   for_ b.parts \p -> do
     globalAlpha g (max 0.0 p.l)
     circle g (p.x * s) (p.y * s) (p.r * s * p.l) (palette p.c).b
   globalAlpha g 1.0
+
+-- | Chain words that pop up and fade, kept inside the board's width `w`.
+drawTexts :: Ctx -> Number -> Number -> Board -> Effect Unit
+drawTexts g s w b = do
   font g (show (floor (s * 0.53)) <> "px \"Mochiy Pop One\",sans-serif")
   for_ b.texts \t -> do
     let
@@ -315,10 +217,6 @@ drawBoard layers g s theme now env b = do
     fillStyle g "#ffd23f"
     fillText g t.s 0.0 0.0
     restore g
-  where
-  landRow grid x = go (-1)
-    where
-    go y = if y + 1 < rows && not (isJust (cellAt grid x (y + 1))) then go (y + 1) else y
 
 -- | Grid dots and the cross over the spawn column, painted into the cached background.
 boardMarks :: Ctx -> Number -> Effect Unit

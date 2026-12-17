@@ -37,9 +37,10 @@ P で一時停止。スマホでは画面下のボタン（盤面タップで回
 | `src/Jelly/Input.purs` | キーボード・ゲームパッド・画面ボタン |
 | `src/Jelly/SidePanel.purs` | サイドパネル（背景・BGM・音量・一時停止） |
 | `src/Jelly/Core.purs` | 型、盤面の基本操作、つながり判定 |
-| `src/Jelly/Logic.purs` | ゲームのルール（落下・連鎖・おじゃま・得点） |
+| `src/Jelly/Logic.purs` | ゲームのルール（落下・連鎖・おじゃま・得点・着地予想・危険判定） |
 | `src/Jelly/AI.purs` | CPU（AI） |
-| `src/Jelly/Render.purs` | ゼリーと盤面の描画 |
+| `src/Jelly/Render.purs` | 盤面の描画（つながったゼリー・落下中の組・粒・文字）と次の組 |
+| `src/Jelly/Render/Blob.purs` | ゼリー1個の描画（色・顔・つぶれ・まばたき） |
 | `src/Jelly/Background.purs` | 盤面背景10種類 |
 | `src/Jelly/Music.purs` | BGM の再生（オリジナル5曲、各5〜7分） |
 | `src/Jelly/Music/Songs.purs` | 5曲の楽譜データ（テンポ・調・楽器・コード進行・リズム） |
@@ -50,6 +51,7 @@ P で一時停止。スマホでは画面下のボタン（盤面タップで回
 | `src/Jelly/Gfx.purs` | 描画の道具（canvas ライブラリを使用） |
 | `src/Jelly/Dom.purs` | ページ部品・入力・タイマー・保存の道具（web-dom / web-html などを使用） |
 | `src/Jelly/Sound.purs` | 効果音・楽器音の読み込みと再生・ドラム |
+| `src/Jelly/Base64.purs` | 楽器音データ（base64）の復号 |
 | `src/FFI/WebAudio.*` `src/FFI/Browser.*` | Web Audio とゲームパッドへの1行ずつの窓口 |
 | `js/app.js` | ビルド結果（これを `index.html` が読み込む） |
 | `sounds/*.js` | BGM 用の楽器サンプル |

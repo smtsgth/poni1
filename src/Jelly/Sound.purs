@@ -17,11 +17,9 @@ module Jelly.Sound
 import Prelude
 
 import Control.Monad.Except (runExcept)
-import Control.Monad.ST as ST
-import Data.Array (foldl, length, replicate, sort, (!!))
-import Data.Array.ST as STA
+import Data.Array (foldl, replicate, sort, (!!))
 import Data.ArrayBuffer.Typed as TA
-import Data.ArrayBuffer.Types (ArrayBuffer, Float32Array, Uint8Array)
+import Data.ArrayBuffer.Types (Float32Array)
 import Data.Either (Either(..), either)
 import Data.Float32 as F32
 import Data.Foldable (for_)
@@ -30,11 +28,8 @@ import Data.Map (Map)
 import Data.Map as Map
 import Data.Maybe (Maybe(..), fromMaybe, isJust, maybe)
 import Data.Number (abs, pow)
-import Data.String.CodeUnits (toCharArray)
-import Data.Char (toCharCode)
 import Data.Traversable (for, traverse)
 import Data.Tuple (Tuple(..))
-import Data.UInt as UInt
 import Effect (Effect)
 import Effect.Aff (Aff, Fiber, joinFiber, launchAff, launchAff_, makeAff, nonCanceler, try)
 import Effect.Class (liftEffect)
@@ -45,6 +40,7 @@ import Effect.Ref (Ref)
 import Effect.Ref as Ref
 import Effect.Unsafe (unsafePerformEffect)
 import FFI.WebAudio as W
+import Jelly.Base64 as Base64
 import Foreign (Foreign, readString, unsafeToForeign)
 import Foreign.Index (readProp)
 import Foreign.Keys (keys)
@@ -168,41 +164,6 @@ tone f d ty v slide = withGraph \g -> do
 
 -- ---- sampled instruments ----
 
-b64Value :: Int -> Int
-b64Value c
-  | c >= 65 && c <= 90 = c - 65
-  | c >= 97 && c <= 122 = c - 71
-  | c >= 48 && c <= 57 = c + 4
-  | c == 43 = 62
-  | c == 47 = 63
-  | otherwise = -1
-
--- | Decode base64 text into bytes.
-base64 :: String -> Array Int
-base64 str = STA.run do
-  out <- STA.new
-  let codes = map toCharCode (toCharArray str)
-  let len = length codes
-  ST.for 0 ((len + 3) / 4) \j -> do
-    let
-      i = j * 4
-      at k = fromMaybe (-1) (map b64Value (codes !! (i + k)))
-      a = at 0
-      b = at 1
-      c = at 2
-      d = at 3
-    when (a >= 0 && b >= 0) do
-      void $ STA.push (((a * 4) + (b / 16)) `mod` 256) out
-      when (c >= 0) do
-        void $ STA.push (((b `mod` 16) * 16 + c / 4) `mod` 256) out
-        when (d >= 0) $ void $ STA.push (((c `mod` 4) * 64 + d) `mod` 256) out
-  pure out
-
-toArrayBuffer :: Array Int -> Effect ArrayBuffer
-toArrayBuffer bytes = do
-  u8 :: Uint8Array <- TA.fromArray (map UInt.fromInt bytes)
-  pure (TA.buffer u8)
-
 loadScript :: String -> Aff Unit
 loadScript src = makeAff \cb -> do
   doc <- window >>= document
@@ -233,7 +194,7 @@ loadInst g name = do
   ks <- either (const (pure [])) pure (runExcept (keys raw))
   pairs <- for ks \k -> do
     txt <- either (const (pure "")) pure (runExcept (readProp k raw >>= readString))
-    bytes <- liftEffect (toArrayBuffer (base64 txt))
+    bytes <- liftEffect (Base64.decode txt)
     buf <- toAffE (W.decodeAudioData g.ac bytes)
     pure (Tuple (fromMaybe 0 (fromString k)) buf)
   let inst = { notes: sort (map (\(Tuple k _) -> k) pairs), buf: Map.fromFoldable pairs }

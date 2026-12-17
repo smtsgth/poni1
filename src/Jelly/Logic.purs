@@ -11,6 +11,9 @@ module Jelly.Logic
   , speed
   , childOf
   , grounded
+  , ghostCells
+  , fallOffset
+  , inDanger
   , pairAt
   ) where
 
@@ -68,6 +71,34 @@ grounded :: Board -> Boolean
 grounded b = case b.cur of
   Nothing -> true
   Just c -> not (fits b.grid c { y = c.y + 1 })
+
+-- | The lowest empty row of column `x` (-1 when the column is full).
+landRow :: Grid -> Int -> Int
+landRow g x = go (-1)
+  where
+  go y = if y + 1 < rows && isNothing (cellAt g x (y + 1)) then go (y + 1) else y
+
+-- | Where each jelly of the falling pair would land if dropped now, with its colour.
+ghostCells :: Board -> Array { x :: Int, y :: Int, c :: Int }
+ghostCells b = case b.cur of
+  Nothing -> []
+  Just cur ->
+    let
+      Tuple cx _ = childOf cur
+      ly = landRow b.grid cur.x
+    in
+      if cur.x == cx then
+        let Tuple lower upper = if cur.r == 0 then Tuple cur.a cur.b else Tuple cur.b cur.a
+        in [ { x: cur.x, y: ly, c: lower }, { x: cur.x, y: ly - 1, c: upper } ]
+      else [ { x: cur.x, y: ly, c: cur.a }, { x: cx, y: landRow b.grid cx, c: cur.b } ]
+
+-- | How far, in rows, the falling pair has slid towards the next row.
+fallOffset :: Env -> Board -> Number
+fallOffset env b = if grounded b then 0.0 else min 1.0 (b.acc / speed env b)
+
+-- | The stack has reached just below the spawn point.
+inDanger :: Board -> Boolean
+inDanger b = isJust (cellAt b.grid 2 2) || isJust (cellAt b.grid 2 3)
 
 spawn :: Env -> Board -> Step
 spawn env b =
