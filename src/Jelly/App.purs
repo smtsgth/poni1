@@ -1,0 +1,140 @@
+-- | The running app's state, shared by the game flow, input and screens.
+module Jelly.App
+  ( PadSt
+  , G
+  , App
+  , newApp
+  , padIdle
+  , seatsInPlay
+  , modifyBoard
+  , stopSoftDrop
+  , firstHuman
+  , envOf
+  , ensurePairs
+  , withView
+  , draw
+  , relayout
+  ) where
+
+import Prelude
+
+import Data.Array (find, length, (!!), (..))
+import Data.Array as Array
+import Data.Foldable (for_, maximum)
+import Data.Maybe (Maybe(..), fromMaybe, isNothing)
+import Data.Tuple (Tuple(..))
+import Effect (Effect)
+import Effect.Random (randomInt)
+import Effect.Ref (Ref)
+import Effect.Ref as Ref
+import Jelly.Core (Board, Pair, nColors)
+import Jelly.Dom (Pad, byId, setText)
+import Jelly.Logic (Action, Env)
+import Jelly.Music as Music
+import Jelly.Players (Keys, Seat, defaultSeat)
+import Jelly.Settings (Settings)
+import Jelly.View (BoardView, Sizes, drawView)
+import Jelly.View as View
+
+-- | A controller's buttons last frame, with auto-repeat timers for left and right.
+type PadSt = { buttons :: Pad, repL :: Number, repR :: Number }
+
+type G =
+  { running :: Boolean
+  , paused :: Boolean
+  , elapsed :: Number
+  , theme :: Int
+  , randomTheme :: Boolean
+  , hi :: Int
+  , players :: Int
+  , seats :: Array Seat -- all four, even when fewer play
+  , keys :: Array Keys
+  , last :: Number
+  , sideT :: Number
+  , hold :: Maybe { act :: Action, t :: Number } -- touch button held down
+  }
+
+type App =
+  { g :: Ref G
+  , boards :: Ref (Array Board)
+  , views :: Ref (Array BoardView)
+  , sizes :: Ref Sizes
+  , pairs :: Ref (Array Pair)
+  , pads :: Ref (Array PadSt)
+  , music :: Ref Music.MState
+  , notify :: String -> Effect Unit -- shows what the music is doing
+  }
+
+newApp :: Settings -> Effect App
+newApp set = do
+  g <- Ref.new
+    { running: false, paused: false, elapsed: 0.0
+    , theme: set.theme, randomTheme: set.randomTheme, hi: set.hi
+    , players: set.players, seats: set.seats
+    , keys: [], last: 0.0, sideT: 0.0, hold: Nothing
+    }
+  boards <- Ref.new []
+  views <- Ref.new []
+  sizes <- Ref.new { s: 1.0, h: 1.0, nxw: 1.0, nxh: 1.0 }
+  pairs <- Ref.new []
+  pads <- Ref.new []
+  music <- Music.newMusic set.bgm
+  nowEl <- byId "now"
+  pure { g, boards, views, sizes, pairs, pads, music, notify: setText nowEl }
+
+padIdle :: PadSt
+padIdle =
+  { buttons: { ok: false, l: false, r: false, d: false, h: false, rr: false, rl: false }
+  , repL: 0.0
+  , repR: 0.0
+  }
+
+seatsInPlay :: G -> Array Seat
+seatsInPlay g = map (\i -> fromMaybe (defaultSeat i) (g.seats !! i)) (0 .. (g.players - 1))
+
+modifyBoard :: App -> Int -> (Board -> Board) -> Effect Unit
+modifyBoard app i f = Ref.modify_ (map (\b -> if b.idx == i then f b else b)) app.boards
+
+stopSoftDrop :: App -> Int -> Effect Unit
+stopSoftDrop app i = modifyBoard app i (_ { soft = false })
+
+-- | The board of the first person playing, if any (touch controls drive it).
+firstHuman :: App -> Effect (Maybe Int)
+firstHuman app = map _.idx <<< find (\b -> isNothing b.cpu) <$> Ref.read app.boards
+
+envOf :: App -> Effect Env
+envOf app = do
+  g <- Ref.read app.g
+  ps <- Ref.read app.pairs
+  pure { pairs: ps, players: g.players, elapsed: g.elapsed }
+
+-- | Every board draws from the same queue of pairs; keep it ahead of them.
+ensurePairs :: App -> Effect Unit
+ensurePairs app = do
+  bs <- Ref.read app.boards
+  ps <- Ref.read app.pairs
+  let need = fromMaybe 0 (maximum (map _.qi bs)) + 4
+  when (length ps < need) do
+    a <- randomInt 0 (nColors - 1)
+    b <- randomInt 0 (nColors - 1)
+    Ref.write (Array.snoc ps { a, b }) app.pairs
+    ensurePairs app
+
+withView :: App -> Int -> (BoardView -> Effect Unit) -> Effect Unit
+withView app i f = Ref.read app.views >>= \vs -> for_ (vs !! i) f
+
+draw :: App -> Number -> Effect Unit
+draw app now = do
+  g <- Ref.read app.g
+  bs <- Ref.read app.boards
+  vs <- Ref.read app.views
+  z <- Ref.read app.sizes
+  env <- envOf app
+  for_ (Array.zip vs bs) \(Tuple v b) -> drawView v z g.theme now env b
+
+-- | Fit the boards to the window again.
+relayout :: App -> Effect Unit
+relayout app = do
+  Ref.read app.views >>= View.layout >>= flip Ref.write app.sizes
+  -- resizing a canvas blanks it, so repaint now in case frames are not drawing
+  Ref.read app.g >>= \g -> draw app g.last

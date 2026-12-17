@@ -1,0 +1,70 @@
+-- | The side panel: board and page backgrounds, music, volume and pause.
+module Jelly.SidePanel (wireSidePanel) where
+
+import Prelude
+
+import Data.Array (length, mapWithIndex)
+import Data.Foldable (for_)
+import Data.Int (fromString, round)
+import Data.Maybe (Maybe(..))
+import Data.Number as Number
+import Effect (Effect)
+import Effect.Random (randomInt)
+import Effect.Ref as Ref
+import Jelly.App (App)
+import Jelly.Background as BG
+import Jelly.Dom as D
+import Jelly.Game (togglePause)
+import Jelly.Music as Music
+import Jelly.Settings (Settings)
+import Jelly.Settings as S
+import Jelly.Sound as A
+
+-- | Minutes and seconds, as 5:07.
+mmss :: Number -> String
+mmss sec = show (t / 60) <> ":" <> (if t `mod` 60 < 10 then "0" else "") <> show (t `mod` 60)
+  where
+  t = round sec
+
+wireSidePanel :: App -> Settings -> Effect Unit
+wireSidePanel app set = do
+  -- board background
+  bgsel <- D.byId "bgsel"
+  D.setOptions bgsel (mapWithIndex (\i n -> { value: show i, label: n }) BG.names <> [ { value: "rand", label: "ゲームごとにランダム" } ])
+  D.setValue bgsel (if set.randomTheme then "rand" else show set.theme)
+  D.onChange bgsel \v -> case fromString v of
+    Just t -> do
+      Ref.modify_ (_ { theme = t, randomTheme = false }) app.g
+      S.saveTheme t
+    Nothing -> do
+      t <- randomInt 0 (length BG.names - 1)
+      Ref.modify_ (_ { theme = t, randomTheme = true }) app.g
+      S.saveRandomTheme
+  -- page background
+  pagebg <- D.byId "pagebg"
+  D.setValue pagebg set.page
+  D.bodyAttr "data-page" set.page
+  D.onChange pagebg \v -> do
+    D.bodyAttr "data-page" v
+    S.savePage v
+  -- music
+  bgm <- D.byId "bgm"
+  D.setOptions bgm
+    ( [ { value: Music.bgmCode Music.AllSongs, label: "全曲じゅんばん" } ]
+        <> mapWithIndex (\i s -> { value: Music.bgmCode (Music.OneSong i), label: show (i + 1) <> ". " <> s.name <> "（" <> mmss s.seconds <> "）" }) Music.songTitles
+        <> [ { value: Music.bgmCode Music.NoBgm, label: "なし" } ]
+    )
+  D.setValue bgm (Music.bgmCode set.bgm)
+  D.onChange bgm \v -> do
+    let m = Music.parseBgm v
+    S.saveBgm m
+    Music.setMode app.music app.notify m
+  -- volume
+  vol <- D.byId "vol"
+  D.setValue vol (show set.volume)
+  A.setVolume set.volume
+  D.onInput vol \v -> for_ (Number.fromString v) \x -> do
+    A.setVolume x
+    S.saveVolume x
+  -- pause
+  for_ [ "pz", "resume" ] \id -> D.byId id >>= \el -> D.onClick el (togglePause app)

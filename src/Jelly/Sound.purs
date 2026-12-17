@@ -6,6 +6,7 @@ module Jelly.Sound
   , suspend
   , resume
   , setVolume
+  , Wave(..)
   , tone
   , loadInsts
   , note
@@ -141,13 +142,21 @@ setVolume v = do
 
 -- ---- sound effects ----
 
--- | frequency, duration, oscillator type, volume, pitch slide factor (0 = none)
-tone :: Number -> Number -> String -> Number -> Number -> Effect Unit
+data Wave = Sine | Triangle | Square
+
+waveName :: Wave -> String
+waveName = case _ of
+  Sine -> "sine"
+  Triangle -> "triangle"
+  Square -> "square"
+
+-- | frequency, duration, wave shape, volume, pitch slide factor (0 = none)
+tone :: Number -> Number -> Wave -> Number -> Number -> Effect Unit
 tone f d ty v slide = withGraph \g -> do
   o <- W.createOscillator g.ac
   gn <- W.createGain g.ac
   t <- W.currentTime g.ac
-  W.setType o ty
+  W.setType o (waveName ty)
   W.setValueAtTime (W.param "frequency" o) f t
   when (slide > 0.0) $ W.expRamp (W.param "frequency" o) (f * slide) (t + d)
   W.setValueAtTime (W.param "gain" gn) v t
