@@ -4,7 +4,7 @@ module Jelly.Net (Net, init, size, forward, train, toText, fromText) where
 
 import Prelude
 
-import Data.Array (concat, length, mapWithIndex, slice, zipWith, (!!), (..))
+import Data.Array (unsafeIndex, length, mapWithIndex, zipWith, (!!), (..))
 import Data.Foldable (sum)
 import Data.Int (round, toNumber)
 import Data.Maybe (Maybe(..), fromMaybe)
@@ -12,6 +12,7 @@ import Data.Number as Number
 import Data.String (Pattern(..), joinWith, split)
 import Data.Traversable (traverse)
 import Jelly.Core (randoms)
+import Partial.Unsafe (unsafePartial)
 
 -- | `w1` holds `hid` rows of `inp` weights.
 type Net = { inp :: Int, hid :: Int, w1 :: Array Number, b1 :: Array Number, w2 :: Array Number, b2 :: Number }
@@ -38,12 +39,16 @@ dot a b = sum (zipWith (*) a b)
 at :: Array Number -> Int -> Number
 at xs i = fromMaybe 0.0 (xs !! i)
 
--- | Weights of hidden unit j.
-row :: Net -> Int -> Array Number
-row n j = slice (j * n.inp) ((j + 1) * n.inp) n.w1
+-- | Weights of hidden unit j times the inputs, added up.
+rowDot :: Net -> Array Number -> Int -> Number
+rowDot n x j = go 0 0.0
+  where
+  base = j * n.inp
+  -- indexes are in range by construction, so skip the bounds checks
+  go k acc = if k >= n.inp then acc else go (k + 1) (acc + unsafePartial (unsafeIndex n.w1 (base + k)) * unsafePartial (unsafeIndex x k))
 
 hidden :: Net -> Array Number -> Array Number
-hidden n x = mapWithIndex (\j b -> tanh (b + dot (row n j) x)) n.b1
+hidden n x = mapWithIndex (\j b -> tanh (b + rowDot n x j)) n.b1
 
 tanh :: Number -> Number
 tanh z = let e = Number.exp (2.0 * z) in (e - 1.0) / (e + 1.0)
@@ -63,7 +68,7 @@ train lr n x target =
     dz = zipWith (\w hj -> err * w * (1.0 - hj * hj)) n.w2 h
   in
     n
-      { w1 = concat (mapWithIndex (\j d -> map (\k -> at n.w1 (j * n.inp + k) - lr * d * at x k) (0 .. (n.inp - 1))) dz)
+      { w1 = mapWithIndex (\i w -> w - lr * at dz (i / n.inp) * at x (i `mod` n.inp)) n.w1
       , b1 = zipWith (\b d -> b - lr * d) n.b1 dz
       , w2 = zipWith (\w hj -> w - lr * err * hj) n.w2 h
       , b2 = n.b2 - lr * err

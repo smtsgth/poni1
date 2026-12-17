@@ -9,7 +9,7 @@ import Prelude
 import Data.Array (all, concatMap, filter, foldl, length, replicate, updateAt, (!!), (..))
 import Data.Foldable (sum)
 import Data.Maybe (Maybe(..), fromMaybe)
-import Jelly.Core (Cell, Grid, byColumns, clearedBy, colOf, cols, dxOf, findGroups, ix, rowOf, rows)
+import Jelly.Core (Cell, Grid, byColumns, clearedBy, colOf, cols, colourGroups, dxOf, ix, rowOf, rows)
 import Jelly.Score (clearScore)
 
 -- | Where a pair goes: the column of its first jelly and its rotation.
@@ -18,8 +18,9 @@ type Move = { x :: Int, r :: Int }
 -- | Colours only: -1 for an empty cell.
 type IGrid = Array Int
 
--- | What a placement leads to: the grid left, chains made, jellies cleared and points earned.
-type Result = { g :: IGrid, chain :: Int, cleared :: Int, points :: Int }
+-- | What a placement leads to: the grid left, chains made, jellies cleared, points earned
+-- | and the sizes of the groups of one colour left on the grid.
+type Result = { g :: IGrid, chain :: Int, cleared :: Int, points :: Int, sizes :: Array Int }
 
 moves :: Array Move
 moves = concatMap (\r -> concatMap (\x -> let cx = x + dxOf r in if cx >= 0 && cx < cols then [ { x, r } ] else []) (0 .. (cols - 1))) (0 .. 3)
@@ -63,9 +64,10 @@ runChains g0 = go g0 0 0 0
   where
   go g chain cleared points =
     let
-      gs = findGroups (at g)
+      groups = colourGroups (at g)
+      gs = filter (\gp -> length gp >= 4) groups
     in
-      if length gs == 0 then { g, chain, cleared, points }
+      if length gs == 0 then { g, chain, cleared, points, sizes: map length groups }
       else
         let
           g' = collapse (foldl (\a i -> fromMaybe a (updateAt i (-1) a)) g (clearedBy (at g) gs))

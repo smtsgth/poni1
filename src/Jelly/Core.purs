@@ -179,7 +179,11 @@ regions top member joined = run do
 
 -- | Groups of 4 or more same-coloured (non-garbage) cells in the visible rows.
 findGroups :: (Int -> Int -> Int) -> Array (Array Int)
-findGroups col = filter (\g -> length g >= 4) (regions 1 member joined)
+findGroups = filter (\g -> length g >= 4) <<< colourGroups
+
+-- | Groups of any size of same-coloured (non-garbage) cells in the visible rows.
+colourGroups :: (Int -> Int -> Int) -> Array (Array Int)
+colourGroups col = regions 1 member joined
   where
   member x y = let c = col x y in c >= 0 && c /= garb
   joined x y qx qy = col qx qy == col x y

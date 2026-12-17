@@ -19,13 +19,13 @@ module Jelly.AI.Neural
 
 import Prelude
 
-import Data.Array (filter, foldl, length, snoc, sortBy, take, (!!), (..))
+import Data.Array (filter, foldl, length, modifyAt, snoc, sortBy, take, (!!), (..))
 import Data.Foldable (maximum, sum)
 import Data.Int (floor, round, toNumber)
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Tuple (Tuple(..))
 import Jelly.AI.Sim (IGrid, Result, at, heights, moves, place, toI)
-import Jelly.Core (AiPlan, Experience, Grid, Pair, Piece, cols, garb, nColors, nextRand, regions, rows)
+import Jelly.Core (AiPlan, Experience, Grid, Pair, Piece, cols, garb, nColors, nextRand, rows)
 import Jelly.Net (Net)
 import Jelly.Net as Net
 
@@ -72,12 +72,12 @@ newNet seed = Net.init seed nFeatures hiddenUnits
 -- | Numbers describing a board, each roughly between 0 and 1: column heights and
 -- | how uneven they are, same-colour neighbours and small groups (the seeds of
 -- | chains), garbage, danger near the spawn point, and how many of each colour.
-features :: IGrid -> Array Number
-features g =
+features :: IGrid -> Array Int -> Array Number
+features g groupSizes =
   map (\n -> toNumber n / 12.0) hs
     <> map (\x -> toNumber (abs' (h x - h (x + 1))) / 12.0) (0 .. (cols - 2))
     <> [ toNumber (fromMaybe 0 (maximum hs)) / 12.0, toNumber (sum hs) / 72.0, toNumber garbage / 20.0 ]
-    <> [ toNumber (count horizontal) / 12.0, toNumber (count vertical) / 12.0 ]
+    <> [ toNumber tally.horiz / 12.0, toNumber tally.vert / 12.0 ]
     <> [ toNumber (sizes 2) / 8.0, toNumber (sizes 3) / 6.0 ]
     <> [ if h 2 >= 9 then 1.0 else 0.0, let d = toNumber (h 2) / 12.0 in d * d ]
     <> map (\c -> toNumber (colour c) / 16.0) (0 .. (nColors - 1))
@@ -85,19 +85,25 @@ features g =
   hs = heights g
   h x = fromMaybe 0 (hs !! x)
   abs' v = if v < 0 then -v else v
-  cells = do
-    y <- 1 .. (rows - 1)
-    x <- 0 .. (cols - 1)
-    pure (Tuple x y)
-  colourAt (Tuple x y) = at g x y
-  colour c = length (filter (\p -> colourAt p == c) cells)
-  garbage = length (filter (\p -> colourAt p == garb) cells)
-  same (Tuple x y) (Tuple qx qy) = let c = at g x y in c >= 0 && c < garb && at g qx qy == c
-  horizontal (Tuple x y) = x + 1 < cols && same (Tuple x y) (Tuple (x + 1) y)
-  vertical (Tuple x y) = y + 1 < rows && same (Tuple x y) (Tuple x (y + 1))
-  count p = length (filter p cells)
-  groups = regions 1 (\x y -> let c = at g x y in c >= 0 && c < garb) (\x y qx qy -> at g x y == at g qx qy)
-  sizes n = length (filter (\gp -> length gp == n) groups)
+  -- one pass over the visible rows
+  tally = foldl add { colours: [ 0, 0, 0, 0 ], garbage: 0, horiz: 0, vert: 0 } (cols .. (rows * cols - 1))
+  add t i =
+    let
+      x = i `mod` cols
+      y = i / cols
+      c = at g x y
+      live = c >= 0 && c < garb
+    in
+      if c < 0 then t
+      else
+        { colours: if live then fromMaybe t.colours (modifyAt c (_ + 1) t.colours) else t.colours
+        , garbage: if c == garb then t.garbage + 1 else t.garbage
+        , horiz: if live && x + 1 < cols && at g (x + 1) y == c then t.horiz + 1 else t.horiz
+        , vert: if live && y + 1 < rows && at g x (y + 1) == c then t.vert + 1 else t.vert
+        }
+  colour c = fromMaybe 0 (tally.colours !! c)
+  garbage = tally.garbage
+  sizes n = length (filter (_ == n) groupSizes)
 
 -- | A rough sense of how good a board is, from the numbers in `features`: neighbours of
 -- | the same colour are good, tall or uneven stacks (above all in the middle) are bad.
@@ -127,7 +133,7 @@ bestAfter net g p = foldl (\best m -> case place g m p.a p.b of
 outcome :: Net -> Result -> Number
 outcome net r
   | at r.g 2 1 >= 0 = deathReward
-  | otherwise = rewardOf r.points + discount * worth net (features r.g)
+  | otherwise = rewardOf r.points + discount * worth net (features r.g r.sizes)
 
 -- | Choose a placement for the pair `cur` (`nx` follows it). With `deep`, the few
 -- | best-looking placements are also tried against every placement of `nx`.
@@ -138,7 +144,7 @@ plan brain grid cur nx seed =
     options = foldl (\acc m -> case place g0 m cur.a cur.b of
       Nothing -> acc
       Just r ->
-        let f = features r.g
+        let f = features r.g r.sizes
         in snoc acc { m, v: outcome brain.net r, f, r }) [] moves
     candidates = if brain.deep then take 4 (sortBy (comparing (negate <<< _.v)) options) else options
     looked o
@@ -146,7 +152,7 @@ plan brain grid cur nx seed =
       | otherwise =
           rewardOf o.r.points + discount * (0.5 * worth brain.net o.f + 0.5 * bestAfter brain.net o.r.g nx)
     scored = if brain.deep then map (\o -> o { v = looked o }) candidates else candidates
-    best = foldl (\b o -> if o.v > b.v then o else b) { m: { x: cur.x, r: cur.r }, v: -1.0e9, f: [], r: { g: [], chain: 0, cleared: 0, points: 0 } } scored
+    best = foldl (\b o -> if o.v > b.v then o else b) { m: { x: cur.x, r: cur.r }, v: -1.0e9, f: [], r: { g: [], chain: 0, cleared: 0, points: 0, sizes: [] } } scored
     Tuple s1 roll = nextRand seed
     Tuple _ pick = nextRand s1
     chosen =

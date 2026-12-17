@@ -21,6 +21,7 @@ package:
     - now
     - numbers
     - ordered-collections
+    - partial
     - prelude
     - random
     - refs

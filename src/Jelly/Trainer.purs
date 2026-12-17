@@ -21,7 +21,7 @@ batch = 50
 
 -- | Practice runs in slices of about this many milliseconds so the page stays alive.
 sliceMs :: Number
-sliceMs = 30.0
+sliceMs = 50.0
 
 -- | Exploration and step size while practising.
 practiceExplore :: Number
