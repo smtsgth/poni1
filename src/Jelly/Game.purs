@@ -23,9 +23,7 @@ import Effect.Random (randomInt)
 import Effect.Ref as Ref
 import Jelly.App (App, ensurePairs, envOf, firstHuman, modifyBoard, padIdle, relayout, seatsInPlay, withView)
 import Jelly.Background as BG
-import Jelly.AI (neuralLevel)
-import Jelly.AI.Neural (learn, learnRate)
-import Jelly.Core (Board, Experience, Phase(..))
+import Jelly.Core (Board, Phase(..))
 import Jelly.Dom as D
 import Jelly.Logic (Action(..), Ev(..), Step, input, newBoard, resetBoard, update)
 import Jelly.Music as Music
@@ -33,6 +31,7 @@ import Jelly.Players (assignKeys, boardLabel, cpuLevel, cpuName)
 import Jelly.Settings as S
 import Jelly.Sound (Wave(..))
 import Jelly.Sound as A
+import Jelly.Trainer (learnFrom, rememberGame)
 import Jelly.View (Panel(..), banner, clearBoards, makeBoard, showPanel)
 
 -- ---- events ----
@@ -64,19 +63,6 @@ applyStep app i st = do
         when (g.players > 1) $ withView app i (_ `banner` "まけ…")
         checkEnd app
       _ -> pure unit
-
--- | The neural CPU learns from its play while the setting is on.
-learnFrom :: App -> Experience -> Effect Unit
-learnFrom app e = Ref.modify_ (\m -> if m.learn then m { net = learn learnRate e m.net } else m) app.brain
-
--- | A finished game counts for every neural CPU that played it; what they learned is kept.
-rememberGame :: App -> Effect Unit
-rememberGame app = do
-  bs <- Ref.read app.boards
-  let played = length (filter (\b -> b.cpu == Just neuralLevel) bs)
-  when (played > 0) do
-    m <- Ref.modify (\x -> if x.learn then x { games = x.games + 1 } else x) app.brain
-    S.saveBrain m
 
 -- | Send garbage to the current target while a chain lasts, else to a random rival.
 attack :: App -> Int -> Int -> Effect Unit

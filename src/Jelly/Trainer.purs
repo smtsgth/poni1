@@ -1,15 +1,17 @@
 -- | The neural CPU's box on the setup screen: what it has learned, whether play
 -- | teaches it more, and practice games against itself in the background.
-module Jelly.Trainer (wireTrainer, renderBrain) where
+module Jelly.Trainer (wireTrainer, renderBrain, learnFrom, rememberGame) where
 
 import Prelude
 
-import Data.Array ((!!))
-import Data.Maybe (fromMaybe)
+import Data.Array (filter, length, (!!))
+import Data.Maybe (Maybe(..), fromMaybe)
 import Effect (Effect)
 import Effect.Random (randomInt)
 import Effect.Ref as Ref
-import Jelly.AI.Neural (Memory, fresh)
+import Jelly.AI (neuralLevel)
+import Jelly.AI.Neural (Memory, fresh, learn, learnRate)
+import Jelly.Core (Experience)
 import Jelly.App (App)
 import Jelly.Dom as D
 import Jelly.Settings as S
@@ -51,6 +53,19 @@ keep app f = do
   m <- Ref.modify f app.brain
   S.saveBrain m
   renderBrain app
+
+-- | The neural CPU learns from its play while the setting is on.
+learnFrom :: App -> Experience -> Effect Unit
+learnFrom app e = Ref.modify_ (\m -> if m.learn then m { net = learn learnRate e m.net } else m) app.brain
+
+-- | A finished game counts for every neural CPU that played it; what they learned is kept.
+rememberGame :: App -> Effect Unit
+rememberGame app = do
+  bs <- Ref.read app.boards
+  let played = length (filter (\b -> b.cpu == Just neuralLevel) bs)
+  when (played > 0) do
+    m <- Ref.modify (\x -> if x.learn then x { games = x.games + 1 } else x) app.brain
+    S.saveBrain m
 
 -- | Play `total` practice games, a slice at a time, learning from each.
 practice :: App -> Int -> Effect Unit
