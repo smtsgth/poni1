@@ -16,49 +16,31 @@ module Jelly.Sound
 
 import Prelude
 
-import Control.Monad.Except (runExcept)
-import Data.Array (foldl, replicate, sort, (!!))
+import Data.Array (foldl, replicate, (!!))
 import Data.ArrayBuffer.Typed as TA
 import Data.ArrayBuffer.Types (Float32Array)
-import Data.Either (Either(..), either)
+import Data.Either (either)
 import Data.Float32 as F32
 import Data.Foldable (for_)
-import Data.Int (floor, fromString, toNumber)
+import Data.Int (floor, toNumber)
 import Data.Map (Map)
 import Data.Map as Map
-import Data.Maybe (Maybe(..), fromMaybe, isJust, maybe)
+import Data.Maybe (Maybe(..), isJust, maybe)
 import Data.Number (abs, pow)
 import Data.Traversable (for, traverse)
-import Data.Tuple (Tuple(..))
 import Effect (Effect)
-import Effect.Aff (Aff, Fiber, joinFiber, launchAff, launchAff_, makeAff, nonCanceler, try)
+import Effect.Aff (Aff, Fiber, joinFiber, launchAff, launchAff_, try)
 import Effect.Class (liftEffect)
-import Effect.Exception (error)
 import Effect.Exception as Ex
 import Effect.Random (random)
 import Effect.Ref (Ref)
 import Effect.Ref as Ref
 import Effect.Unsafe (unsafePerformEffect)
 import FFI.WebAudio as W
-import Jelly.Base64 as Base64
-import Foreign (Foreign, readString, unsafeToForeign)
-import Foreign.Index (readProp)
-import Foreign.Keys (keys)
-import Promise.Aff (toAffE)
-import Web.DOM.Document (createElement)
-import Web.DOM.Element (setAttribute)
-import Web.DOM.Element as El
-import Web.DOM.Node (appendChild)
-import Web.Event.Event (EventType(..))
-import Web.Event.EventTarget (addEventListener, eventListener)
-import Web.HTML (window)
-import Web.HTML.HTMLDocument (head, toDocument)
-import Web.HTML.HTMLElement as HE
-import Web.HTML.Window (document)
+import Jelly.Sound.Font (Inst)
+import Jelly.Sound.Font as Font
 
 type Graph = { ac :: W.AudioContext, sfx :: W.Node, out :: W.Node }
-
-type Inst = { notes :: Array Int, buf :: Map Int W.Buffer }
 
 type State =
   { graph :: Maybe Graph
@@ -164,45 +146,10 @@ tone f d ty v slide = withGraph \g -> do
 
 -- ---- sampled instruments ----
 
-loadScript :: String -> Aff Unit
-loadScript src = makeAff \cb -> do
-  doc <- window >>= document
-  el <- createElement "script" (toDocument doc)
-  setAttribute "src" src el
-  let tgt = El.toEventTarget el
-  ok <- eventListener \_ -> cb (Right unit)
-  bad <- eventListener \_ -> cb (Left (error ("cannot load " <> src)))
-  addEventListener (EventType "load") ok false tgt
-  addEventListener (EventType "error") bad false tgt
-  mh <- head doc
-  for_ mh \h -> appendChild (El.toNode el) (HE.toNode h)
-  pure nonCanceler
-
--- | window.JELLY_SF[name], an object of midi note -> base64 mp3
-soundFont :: String -> Effect (Maybe Foreign)
-soundFont name = do
-  w <- window
-  pure $ either (const Nothing) Just $ runExcept do
-    sf <- readProp "JELLY_SF" (unsafeToForeign w)
-    readProp name sf >>= \o -> keys o $> o
-
 loadInst :: Graph -> String -> Aff Unit
 loadInst g name = do
-  have <- liftEffect (soundFont name)
-  when (not (isJust have)) (loadScript ("sounds/" <> name <> ".js"))
-  raw <- liftEffect (soundFont name) >>= maybe' (error ("no samples for " <> name))
-  ks <- either (const (pure [])) pure (runExcept (keys raw))
-  pairs <- for ks \k -> do
-    txt <- either (const (pure "")) pure (runExcept (readProp k raw >>= readString))
-    bytes <- liftEffect (Base64.decode txt)
-    buf <- toAffE (W.decodeAudioData g.ac bytes)
-    pure (Tuple (fromMaybe 0 (fromString k)) buf)
-  let inst = { notes: sort (map (\(Tuple k _) -> k) pairs), buf: Map.fromFoldable pairs }
+  inst <- Font.load g.ac name
   liftEffect $ Ref.modify_ (\s -> s { insts = Map.insert name inst s.insts }) state
-  where
-  maybe' e = case _ of
-    Just x -> pure x
-    Nothing -> liftEffect (Ex.throwException e)
 
 -- | Load instruments, then run one of the two callbacks.
 loadInsts :: Array String -> Effect Unit -> Effect Unit -> Effect Unit

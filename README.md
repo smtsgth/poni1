@@ -44,6 +44,7 @@ P で一時停止。スマホでは画面下のボタン（盤面タップで回
 | `src/Jelly/Render.purs` | 盤面の描画（つながったゼリー・落下中の組・粒・文字）と次の組 |
 | `src/Jelly/Render/Blob.purs` | ゼリー1個の描画（色・顔・つぶれ・まばたき） |
 | `src/Jelly/Background.purs` | 盤面背景10種類 |
+| `src/Jelly/Background/Paint.purs` | 背景の部品（グラデーション・雲・花・泡）と動きの乱数表 |
 | `src/Jelly/Music.purs` | BGM の再生（オリジナル5曲、各5〜7分） |
 | `src/Jelly/Music/Songs.purs` | 5曲の楽譜データ（テンポ・調・楽器・コード進行・リズム） |
 | `src/Jelly/Music/Compose.purs` | 作曲（音階と和音、メロディの自動生成、曲の構成） |
@@ -53,6 +54,7 @@ P で一時停止。スマホでは画面下のボタン（盤面タップで回
 | `src/Jelly/Gfx.purs` | 描画の道具（canvas ライブラリを使用） |
 | `src/Jelly/Dom.purs` | ページ部品・入力・タイマー・保存の道具（web-dom / web-html などを使用） |
 | `src/Jelly/Sound.purs` | 効果音・楽器音の読み込みと再生・ドラム |
+| `src/Jelly/Sound/Font.purs` | 楽器サンプルの取得と復号 |
 | `src/Jelly/Base64.purs` | 楽器音データ（base64）の復号 |
 | `src/FFI/WebAudio.*` `src/FFI/Browser.*` | Web Audio とゲームパッドへの1行ずつの窓口 |
 | `js/app.js` | ビルド結果（これを `index.html` が読み込む） |
