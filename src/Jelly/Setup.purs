@@ -15,6 +15,7 @@ import Jelly.Game (build, start)
 import Jelly.Players (Seat, controlsHelp, parseSeat, seatChoices, seatCode)
 import Jelly.Settings as S
 import Jelly.Sound as A
+import Jelly.Trainer (renderBrain, wireTrainer)
 import Jelly.View (Panel(..), showPanel)
 
 setPlayers :: App -> Int -> Effect Unit
@@ -49,6 +50,7 @@ renderSetup app = do
     D.appendTo lab sel
     D.appendTo host lab
   D.byId "ctl" >>= (_ `D.setText` controlsHelp seats)
+  renderBrain app
 
 -- | Leave a game for the setup screen.
 showSetup :: App -> Effect Unit
@@ -62,6 +64,7 @@ showSetup app = do
 wireSetup :: App -> Effect Unit
 wireSetup app = do
   for_ (1 .. 4) \n -> D.byId ("np" <> show n) >>= \b -> D.onClick b (setPlayers app n)
+  wireTrainer app
   let button id f = D.byId id >>= \el -> D.onClick el f
   button "go" (start app)
   button "again" (start app)

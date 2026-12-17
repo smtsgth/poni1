@@ -59,6 +59,11 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-o
 #slots{display:flex;flex-direction:column;gap:6px;width:100%}
 .slot{display:grid;grid-template-columns:3em 1fr;align-items:center;gap:8px;font-weight:800}
 #ctl{font-size:13px;opacity:.85}
+.nnbox{display:flex;flex-direction:column;align-items:center;gap:6px;width:100%;background:rgba(255,255,255,.75);border-radius:14px;padding:8px 10px;font-size:13px}
+.nnbox button{min-height:36px!important;font-size:13px!important;padding:0 12px!important;background:#fff!important;color:#2a1638!important;border:2px solid #ffc2d3!important}
+.nnbox button[aria-pressed=true]{background:#ffd23f!important;border-color:#2a1638!important}
+.nnbox button[hidden]{display:none}
+.nnbox p{min-height:1.4em}
 .row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
 .pad{display:grid;grid-template-columns:repeat(5,minmax(0,64px));gap:8px;margin-top:16px;justify-content:center;width:100%}
 .pad button{height:58px;border:0;border-radius:18px;background:var(--panel);color:var(--ink);font:22px "Mochiy Pop One",sans-serif;box-shadow:0 5px 0 rgba(0,0,0,.25);touch-action:none;cursor:pointer}
@@ -81,6 +86,11 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-o
         <div id="np"><button id="np1" data-n="1">1</button><button id="np2" data-n="2">2</button><button id="np3" data-n="3">3</button><button id="np4" data-n="4">4</button></div>
         <div id="slots"></div>
         <p id="ctl"></p>
+        <div class="nnbox">
+          <b id="nnstat"></b>
+          <div class="row"><button id="nnlearn" aria-pressed="true"></button><button id="nntrain">自己対戦で練習（50試合）</button><button id="nnstop" hidden>とめる</button><button id="nnreset">学習をリセット</button></div>
+          <p id="nnprog"></p>
+        </div>
         <button class="big" id="go">スタート</button>
       </div>
       <div class="ovb" id="result" hidden>

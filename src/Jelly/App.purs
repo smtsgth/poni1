@@ -27,6 +27,7 @@ import Effect (Effect)
 import Effect.Random (randomInt)
 import Effect.Ref (Ref)
 import Effect.Ref as Ref
+import Jelly.AI.Neural (Memory, brainOf)
 import Jelly.Core (Board, Pair, nColors)
 import Jelly.Dom (Pad, byId, setText)
 import Jelly.Logic (Action, Env)
@@ -52,6 +53,7 @@ type G =
   , last :: Number
   , sideT :: Number
   , hold :: Maybe { act :: Action, t :: Number } -- touch button held down
+  , training :: Boolean -- the neural CPU is practising in the background
   }
 
 type App =
@@ -62,6 +64,7 @@ type App =
   , pairs :: Ref (Array Pair)
   , pads :: Ref (Array PadSt)
   , music :: Ref Music.MState
+  , brain :: Ref Memory
   , notify :: String -> Effect Unit -- shows what the music is doing
   }
 
@@ -71,7 +74,7 @@ newApp set = do
     { running: false, paused: false, elapsed: 0.0
     , theme: set.theme, randomTheme: set.randomTheme, hi: set.hi
     , players: set.players, seats: set.seats
-    , keys: [], last: 0.0, sideT: 0.0, hold: Nothing
+    , keys: [], last: 0.0, sideT: 0.0, hold: Nothing, training: false
     }
   boards <- Ref.new []
   views <- Ref.new []
@@ -79,8 +82,9 @@ newApp set = do
   pairs <- Ref.new []
   pads <- Ref.new []
   music <- Music.newMusic set.bgm
+  brain <- Ref.new set.brain
   nowEl <- byId "now"
-  pure { g, boards, views, sizes, pairs, pads, music, notify: setText nowEl }
+  pure { g, boards, views, sizes, pairs, pads, music, brain, notify: setText nowEl }
 
 padIdle :: PadSt
 padIdle =
@@ -106,7 +110,8 @@ envOf :: App -> Effect Env
 envOf app = do
   g <- Ref.read app.g
   ps <- Ref.read app.pairs
-  pure { pairs: ps, players: g.players, elapsed: g.elapsed }
+  m <- Ref.read app.brain
+  pure { pairs: ps, players: g.players, elapsed: g.elapsed, brain: Just (brainOf m) }
 
 -- | Every board draws from the same queue of pairs; keep it ahead of them.
 ensurePairs :: App -> Effect Unit

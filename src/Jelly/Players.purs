@@ -38,6 +38,7 @@ parseSeat = case _ of
   "c0" -> Just (Cpu 0)
   "c1" -> Just (Cpu 1)
   "c2" -> Just (Cpu 2)
+  "c3" -> Just (Cpu 3)
   _ -> Nothing
 
 defaultSeat :: Int -> Seat
@@ -49,6 +50,7 @@ seatChoices =
   , { seat: Cpu 0, label: "CPU " <> cpuName 0 }
   , { seat: Cpu 1, label: "CPU " <> cpuName 1 }
   , { seat: Cpu 2, label: "CPU " <> cpuName 2 }
+  , { seat: Cpu 3, label: "CPU " <> cpuName 3 }
   ]
 
 -- | CPU strength as boards store it: Nothing for a person.
@@ -61,6 +63,7 @@ cpuName :: Int -> String
 cpuName = case _ of
   0 -> "よわい"
   1 -> "ふつう"
+  3 -> "ニューラル"
   _ -> "つよい"
 
 -- | Keys for each seat. A lone person may use every key; with several,

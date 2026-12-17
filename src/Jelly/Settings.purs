@@ -9,6 +9,7 @@ module Jelly.Settings
   , savePlayers
   , saveSeats
   , saveBgm
+  , saveBrain
   , saveVolume
   , savePage
   , pageBgs
@@ -18,12 +19,14 @@ import Prelude
 
 import Data.Array (all, length, mapMaybe)
 import Data.Int (fromString)
-import Data.Maybe (fromMaybe)
+import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Number as Number
 import Data.String (Pattern(..), joinWith, split)
 import Effect (Effect)
 import Jelly.Dom (storeGet, storeSet)
+import Jelly.AI.Neural (Memory, fresh)
 import Jelly.Music (Bgm, bgmCode, parseBgm)
+import Jelly.Net as Net
 import Jelly.Players (Seat, defaultSeat, parseSeat, seatCode)
 
 type PageBg = String
@@ -37,6 +40,7 @@ type Settings =
   , bgm :: Bgm
   , volume :: Number
   , page :: PageBg
+  , brain :: Memory
   }
 
 -- | Whole-page backgrounds, as named by the stylesheet's data-page rules.
@@ -53,6 +57,8 @@ load = do
   bgm <- storeGet "jelly-bgm" "seq"
   vol <- storeGet "jelly-vol" "0.6"
   page <- storeGet "jelly-page" "lemon"
+  nn <- storeGet "jelly-nn" ""
+  nnLearn <- storeGet "jelly-nnlearn" "1"
   let
     codes = split (Pattern ",") seats
     parsed = mapMaybe parseSeat codes
@@ -65,6 +71,9 @@ load = do
     , bgm: parseBgm bgm
     , volume: fromMaybe 0.6 (Number.fromString vol)
     , page: if all (_ /= page) pageBgs then "lemon" else page
+    , brain: case split (Pattern ";") nn of
+        [ games, text ] | Just net <- Net.fromText text -> { net, games: fromMaybe 0 (fromString games), learn: nnLearn == "1" }
+        _ -> fresh { learn = nnLearn == "1" }
     }
 
 saveHi :: Int -> Effect Unit
@@ -89,6 +98,12 @@ saveBgm = storeSet "jelly-bgm" <<< bgmCode
 
 saveVolume :: Number -> Effect Unit
 saveVolume = storeSet "jelly-vol" <<< show
+
+-- | What the neural CPU has learned, and whether it keeps learning in play.
+saveBrain :: Memory -> Effect Unit
+saveBrain m = do
+  storeSet "jelly-nn" (show m.games <> ";" <> Net.toText m.net)
+  storeSet "jelly-nnlearn" (if m.learn then "1" else "0")
 
 savePage :: PageBg -> Effect Unit
 savePage = storeSet "jelly-page"

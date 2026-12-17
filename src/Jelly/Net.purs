@@ -1,0 +1,86 @@
+-- | A small neural network: inputs, one tanh hidden layer, one number out.
+-- | It is trained by plain gradient descent, one example at a time.
+module Jelly.Net (Net, init, size, forward, train, toText, fromText) where
+
+import Prelude
+
+import Data.Array (concat, length, mapWithIndex, slice, zipWith, (!!), (..))
+import Data.Foldable (sum)
+import Data.Int (round, toNumber)
+import Data.Maybe (Maybe(..), fromMaybe)
+import Data.Number as Number
+import Data.String (Pattern(..), joinWith, split)
+import Data.Traversable (traverse)
+import Jelly.Core (randoms)
+
+-- | `w1` holds `hid` rows of `inp` weights.
+type Net = { inp :: Int, hid :: Int, w1 :: Array Number, b1 :: Array Number, w2 :: Array Number, b2 :: Number }
+
+-- | A network with small random weights.
+init :: Int -> Int -> Int -> Net
+init seed inp hid =
+  { inp, hid
+  , w1: map (\r -> (r - 0.5) * 0.2) (randoms seed (inp * hid))
+  , b1: replicateN hid 0.0
+  , w2: map (\r -> (r - 0.5) * 0.2) (randoms (seed + 1) hid)
+  , b2: 0.0
+  }
+  where
+  replicateN n v = map (const v) (0 .. (n - 1))
+
+-- | How many numbers the network is made of.
+size :: Net -> Int
+size n = n.inp * n.hid + n.hid + n.hid + 1
+
+dot :: Array Number -> Array Number -> Number
+dot a b = sum (zipWith (*) a b)
+
+at :: Array Number -> Int -> Number
+at xs i = fromMaybe 0.0 (xs !! i)
+
+-- | Weights of hidden unit j.
+row :: Net -> Int -> Array Number
+row n j = slice (j * n.inp) ((j + 1) * n.inp) n.w1
+
+hidden :: Net -> Array Number -> Array Number
+hidden n x = mapWithIndex (\j b -> tanh (b + dot (row n j) x)) n.b1
+
+tanh :: Number -> Number
+tanh z = let e = Number.exp (2.0 * z) in (e - 1.0) / (e + 1.0)
+
+-- | The network's answer for inputs `x`.
+forward :: Net -> Array Number -> Number
+forward n x = n.b2 + dot n.w2 (hidden n x)
+
+-- | One gradient step of size `lr` towards `target` (the error is limited to ±2).
+train :: Number -> Net -> Array Number -> Number -> Net
+train lr n x target =
+  let
+    h = hidden n x
+    out = n.b2 + dot n.w2 h
+    err = max (-2.0) (min 2.0 (out - target))
+    -- gradient at each hidden unit's input
+    dz = zipWith (\w hj -> err * w * (1.0 - hj * hj)) n.w2 h
+  in
+    n
+      { w1 = concat (mapWithIndex (\j d -> map (\k -> at n.w1 (j * n.inp + k) - lr * d * at x k) (0 .. (n.inp - 1))) dz)
+      , b1 = zipWith (\b d -> b - lr * d) n.b1 dz
+      , w2 = zipWith (\w hj -> w - lr * err * hj) n.w2 h
+      , b2 = n.b2 - lr * err
+      }
+
+-- | All numbers in one line, for storage.
+toText :: Net -> String
+toText n = joinWith "," (map show ([ toNumber n.inp, toNumber n.hid ] <> n.w1 <> n.b1 <> n.w2 <> [ n.b2 ]))
+
+fromText :: String -> Maybe Net
+fromText s = do
+  xs <- traverse Number.fromString (split (Pattern ",") s)
+  inp <- map round (xs !! 0)
+  hid <- map round (xs !! 1)
+  let
+    a = inp * hid
+    part from len = map (\k -> at xs (from + k)) (0 .. (len - 1))
+  if length xs == 2 + a + hid + hid + 1 && inp > 0 && hid > 0 then
+    Just { inp, hid, w1: part 2 a, b1: part (2 + a) hid, w2: part (2 + a + hid) hid, b2: at xs (2 + a + hid + hid) }
+  else Nothing

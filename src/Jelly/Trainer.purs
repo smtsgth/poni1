@@ -1,0 +1,100 @@
+-- | The neural CPU's box on the setup screen: what it has learned, whether play
+-- | teaches it more, and practice games against itself in the background.
+module Jelly.Trainer (wireTrainer, renderBrain) where
+
+import Prelude
+
+import Data.Array ((!!))
+import Data.Maybe (fromMaybe)
+import Effect (Effect)
+import Effect.Random (randomInt)
+import Effect.Ref as Ref
+import Jelly.AI.Neural (Memory, fresh)
+import Jelly.App (App)
+import Jelly.Dom as D
+import Jelly.Settings as S
+import Jelly.Train (SelfPlay, finished, newSelfPlay, scores, tick)
+
+-- | How many practice games one press of the button plays.
+batch :: Int
+batch = 50
+
+-- | Practice runs in slices of about this many milliseconds so the page stays alive.
+sliceMs :: Number
+sliceMs = 30.0
+
+-- | Exploration and step size while practising.
+practiceExplore :: Number
+practiceExplore = 0.05
+
+practiceRate :: Number
+practiceRate = 0.005
+
+text :: String -> String -> Effect Unit
+text id s = D.byId id >>= (_ `D.setText` s)
+
+-- | Show what the neural CPU has learned and the state of the buttons.
+renderBrain :: App -> Effect Unit
+renderBrain app = do
+  m <- Ref.read app.brain
+  g <- Ref.read app.g
+  text "nnstat" ("ニューラルCPU：学習ずみ " <> show m.games <> " 試合")
+  D.byId "nnlearn" >>= \b -> do
+    D.setAttr b "aria-pressed" (show m.learn)
+    D.setText b ("対戦しながら学習：" <> (if m.learn then "する" else "しない"))
+  D.byId "nntrain" >>= (_ `D.setHidden` g.training)
+  D.byId "nnstop" >>= (_ `D.setHidden` not g.training)
+  D.byId "nnreset" >>= (_ `D.setHidden` g.training)
+
+keep :: App -> (Memory -> Memory) -> Effect Unit
+keep app f = do
+  m <- Ref.modify f app.brain
+  S.saveBrain m
+  renderBrain app
+
+-- | Play `total` practice games, a slice at a time, learning from each.
+practice :: App -> Int -> Effect Unit
+practice app total = do
+  Ref.modify_ (_ { training = true }) app.g
+  renderBrain app
+  game 1
+  where
+  game k = do
+    m <- Ref.read app.brain
+    seed <- randomInt 1 2000000000
+    play k (newSelfPlay m.net practiceExplore practiceRate seed)
+  play k sp = do
+    g <- Ref.read app.g
+    if not g.training then do
+      text "nnprog" "練習をとめました"
+      renderBrain app
+    else do
+      t0 <- D.nowMs
+      sp' <- slice t0 sp
+      if finished sp' then do
+        keep app (\m -> m { net = sp'.net, games = m.games + 1 })
+        text "nnprog" ("練習中… " <> show k <> "/" <> show total <> " 試合（直前の対戦 " <> show (fromMaybe 0 (scores sp' !! 0)) <> " 対 " <> show (fromMaybe 0 (scores sp' !! 1)) <> "）")
+        if k >= total then do
+          Ref.modify_ (_ { training = false }) app.g
+          text "nnprog" ("練習おわり：" <> show total <> " 試合ぶん学習しました")
+          renderBrain app
+        else D.after 0 (game (k + 1))
+      else D.after 0 (play k sp')
+  slice t0 sp
+    | finished sp = pure sp
+    | otherwise = do
+        let sp' = ticks 20 sp
+        t <- D.nowMs
+        if t - t0 > sliceMs then pure sp' else slice t0 sp'
+  ticks :: Int -> SelfPlay -> SelfPlay
+  ticks n sp = if n <= 0 || finished sp then sp else ticks (n - 1) (tick sp)
+
+wireTrainer :: App -> Effect Unit
+wireTrainer app = do
+  let button id f = D.byId id >>= \el -> D.onClick el f
+  button "nnlearn" (keep app (\m -> m { learn = not m.learn }))
+  button "nntrain" (text "nnprog" "" *> practice app batch)
+  button "nnstop" (Ref.modify_ (_ { training = false }) app.g)
+  button "nnreset" do
+    keep app (\m -> fresh { learn = m.learn })
+    text "nnprog" "学習をリセットしました"

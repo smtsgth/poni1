@@ -23,7 +23,9 @@ import Effect.Random (randomInt)
 import Effect.Ref as Ref
 import Jelly.App (App, ensurePairs, envOf, firstHuman, modifyBoard, padIdle, relayout, seatsInPlay, withView)
 import Jelly.Background as BG
-import Jelly.Core (Board, Phase(..))
+import Jelly.AI (neuralLevel)
+import Jelly.AI.Neural (learn, learnRate)
+import Jelly.Core (Board, Experience, Phase(..))
 import Jelly.Dom as D
 import Jelly.Logic (Action(..), Ev(..), Step, input, newBoard, resetBoard, update)
 import Jelly.Music as Music
@@ -45,6 +47,7 @@ sfx = case _ of
   EvGarbage -> A.tone 120.0 0.25 Square 0.05 0.5
   EvLose -> A.tone 300.0 0.5 Triangle 0.08 0.3
   EvAttack _ -> pure unit
+  EvLearn _ -> pure unit
 
 -- | Store a board's new state and act on its events.
 applyStep :: App -> Int -> Step -> Effect Unit
@@ -56,10 +59,24 @@ applyStep app i st = do
     when (isNothing st.b.cpu || g.players == 1) (sfx ev)
     case ev of
       EvAttack n -> attack app i n
+      EvLearn e -> learnFrom app e
       EvLose -> do
         when (g.players > 1) $ withView app i (_ `banner` "まけ…")
         checkEnd app
       _ -> pure unit
+
+-- | The neural CPU learns from its play while the setting is on.
+learnFrom :: App -> Experience -> Effect Unit
+learnFrom app e = Ref.modify_ (\m -> if m.learn then m { net = learn learnRate e m.net } else m) app.brain
+
+-- | A finished game counts for every neural CPU that played it; what they learned is kept.
+rememberGame :: App -> Effect Unit
+rememberGame app = do
+  bs <- Ref.read app.boards
+  let played = length (filter (\b -> b.cpu == Just neuralLevel) bs)
+  when (played > 0) do
+    m <- Ref.modify (\x -> if x.learn then x { games = x.games + 1 } else x) app.brain
+    S.saveBrain m
 
 -- | Send garbage to the current target while a chain lasts, else to a random rival.
 attack :: App -> Int -> Int -> Effect Unit
@@ -122,7 +139,7 @@ start app = do
   build app
   g <- Ref.read app.g
   th <- if g.randomTheme then randomInt 0 (length BG.names - 1) else pure g.theme
-  Ref.write g { theme = th, running = true, paused = false, elapsed = 0.0 } app.g
+  Ref.write g { theme = th, running = true, paused = false, elapsed = 0.0, training = false } app.g
   Ref.write [] app.pairs
   ensurePairs app
   env <- envOf app
@@ -172,15 +189,18 @@ checkEnd app = do
       let hi = if isNothing b.cpu then max g.hi b.score else g.hi
       Ref.write g { running = false, hi = hi } app.g
       S.saveHi hi
+      rememberGame app
       showPanel (ResultPanel "ゲームオーバー" ("スコア " <> show b.score <> "　さいだい " <> show b.maxChain <> " 連鎖"))
     Winner w -> do
       Ref.write g { running = false } app.g
+      rememberGame app
       withView app w.idx (_ `banner` "かち！")
       modifyBoard app w.idx (_ { phase = Idle, cur = Nothing })
       D.after 900 $ showPanel $ ResultPanel ("P" <> show (w.idx + 1) <> " のかち！")
         (maybe "おめでとう！" (\lv -> "CPU " <> cpuName lv <> " のかち") w.cpu)
     Draw -> do
       Ref.write g { running = false } app.g
+      rememberGame app
       showPanel (ResultPanel "ひきわけ" "")
 
 togglePause :: App -> Effect Unit

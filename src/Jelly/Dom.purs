@@ -23,6 +23,7 @@ module Jelly.Dom
   , onResize
   , animate
   , every
+  , nowMs
   , after
   , storeGet
   , storeSet
@@ -206,6 +207,10 @@ animate f = loop
     t <- now
     f (unwrap (unInstant t))
     void (window >>= requestAnimationFrame loop)
+
+-- | The clock, in milliseconds.
+nowMs :: Effect Number
+nowMs = (unwrap <<< unInstant) <$> now
 
 every :: Int -> Effect Unit -> Effect Unit
 every ms f = void (Timer.setInterval ms f)

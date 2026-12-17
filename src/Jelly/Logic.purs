@@ -19,18 +19,21 @@ module Jelly.Logic
 
 import Prelude
 
-import Data.Array (any, concat, elem, filter, foldl, length, mapMaybe, mapWithIndex, replicate, snoc, sortBy, take, updateAt, (!!), (..))
+import Data.Array (any, concat, elem, filter, foldl, length, mapMaybe, mapWithIndex, null, replicate, snoc, sortBy, take, updateAt, (!!), (..))
 import Data.Int (floor, toNumber)
 import Data.Maybe (Maybe(..), fromMaybe, isJust, isNothing, maybe)
 import Data.Tuple (Tuple(..), fst, snd)
 import Jelly.AI as AI
-import Jelly.Core (Board, Cell, Grid, Pair, Phase(..), Piece, allCells, byColumns, cellAt, cellIx, clearedBy, colOf, colorAt, cols, dxOf, dyOf, emptyGrid, findGroups, garb, ix, newCell, nextRand, popMs, randoms, rowOf, rows)
+import Jelly.AI.Neural (Brain, rewardOf, deathReward)
+import Jelly.Core (Board, Cell, Experience, Grid, Pair, Phase(..), Piece, allCells, byColumns, cellAt, cellIx, clearedBy, colOf, colorAt, cols, dxOf, dyOf, emptyGrid, findGroups, garb, ix, newCell, nextRand, popMs, randoms, rowOf, rows)
 import Jelly.Effects (ageParticles, ageTexts, chainText, sparks)
 import Jelly.Score (clearScore, garbageFor)
 
-type Env = { pairs :: Array Pair, players :: Int, elapsed :: Number }
+-- | What a board needs to know about the game around it. `brain` is the neural
+-- | CPU's network, if there is one.
+type Env = { pairs :: Array Pair, players :: Int, elapsed :: Number, brain :: Maybe Brain }
 
-data Ev = EvMove | EvRotate | EvLock | EvChain Int | EvGarbage | EvLose | EvAttack Int
+data Ev = EvMove | EvRotate | EvLock | EvChain Int | EvGarbage | EvLose | EvAttack Int | EvLearn Experience
 
 data Action = ALeft | ARight | ADown | ARotR | ARotL | AHard
 
@@ -49,7 +52,7 @@ newBoard :: Int -> Maybe Int -> Int -> Board
 newBoard idx cpu seed =
   { idx, cpu, grid: emptyGrid, cur: Nothing, phase: Idle, qi: 0, score: 0, chain: 0, maxChain: 0
   , acc: 0.0, lockT: 0.0, lockMoves: 0, soft: false, popT: 0.0, pending: 0, carry: 0
-  , garbDone: false, alive: true, target: -1, parts: [], texts: [], ai: Nothing, seed
+  , garbDone: false, alive: true, target: -1, parts: [], texts: [], ai: Nothing, aim: Nothing, seed
   }
 
 resetBoard :: Env -> Board -> Step
@@ -111,12 +114,23 @@ spawn env b =
     else
       let
         Tuple s' _ = nextRand b1.seed
-        ai = map (\lv -> AI.plan lv b1.grid piece (pairAt env b1.qi) b1.seed) b1.cpu
+        ai = map (\lv -> AI.plan env.brain lv b1.grid piece (pairAt env b1.qi) b1.seed) b1.cpu
+        feat = maybe [] _.feat ai
+        learned = case b.aim of
+          Just m | not (null feat) -> [ EvLearn { feat: m.feat, reward: rewardOf (b.score - m.score), next: Just feat } ]
+          _ -> []
       in
-        quiet (b1 { phase = Fall, ai = ai, seed = s' })
+        { b: b1 { phase = Fall, ai = ai, seed = s', aim = if null feat then Nothing else Just { feat, score: b.score } }
+        , evs: learned
+        }
 
 lose :: Board -> Step
-lose b = { b: b { alive = false, phase = Dead, cur = Nothing, ai = Nothing }, evs: [ EvLose ] }
+lose b =
+  { b: b { alive = false, phase = Dead, cur = Nothing, ai = Nothing, aim = Nothing }
+  , evs: (case b.aim of
+      Just m -> [ EvLearn { feat: m.feat, reward: rewardOf (b.score - m.score) + deathReward, next: Nothing } ]
+      Nothing -> []) <> [ EvLose ]
+  }
 
 touched :: Board -> Board
 touched b = if grounded b && b.lockMoves < 15 then b { lockT = 0.0, lockMoves = b.lockMoves + 1 } else b
