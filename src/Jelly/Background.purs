@@ -1,15 +1,15 @@
 -- | Ten bright board backgrounds: a cached painting plus an optional animated layer.
-module Jelly.Background (names, draw) where
+module Jelly.Background (names, animated, draw) where
 
 import Prelude
 
 import Data.Array (length, mapWithIndex, (!!), (..))
 import Data.Foldable (for_)
-import Data.Int (floor, toNumber)
-import Data.Maybe (Maybe(..), fromMaybe)
+import Data.Int (ceil, floor, toNumber)
+import Data.Maybe (Maybe(..), fromMaybe, isJust)
 import Data.Number (cos, sin)
 import Effect (Effect)
-import Jelly.Gfx (Ctx, beginPath, cached, circle, ellipse, fill, fillRect, fillStyle, lineTo, lineWidth, linearFill, moveTo, quadTo, roundCaps, roundRect, stroke, strokeStyle, arc)
+import Jelly.Gfx (Ctx, beginPath, cached, circle, ellipse, fill, fillRect, fillStyle, lineTo, lineWidth, linearFill, moveTo, quadTo, roundCaps, roundRect, stamp, stroke, strokeStyle, translate, arc)
 import Jelly.Core (randoms)
 
 type Theme =
@@ -48,8 +48,20 @@ flower g x y r c = do
   for_ (0 .. 4) \k -> circle g (x + cos (toNumber k * 1.257) * r) (y + sin (toNumber k * 1.257) * r) (r * 0.75) c
   circle g x y (r * 0.6) "#ffd84a"
 
-bubbles :: Ctx -> Number -> Number -> Number -> Number -> Int -> Int -> Effect Unit
-bubbles g w h s t seed n = do
+-- | A small picture painted once, drawn with its point (ox, oy) at (x, y).
+sprite :: String -> Number -> Number -> Number -> Number -> (Ctx -> Effect Unit) -> Ctx -> Number -> Number -> Effect Unit
+sprite key w h ox oy paint g x y =
+  stamp key (ceil w) (ceil h) (\c -> translate c ox oy *> paint c) g
+    (toNumber (floor (x - ox + 0.5))) (toNumber (floor (y - oy + 0.5)))
+
+-- | A drifting cloud, from a picture painted once per size.
+cloudSprite :: Ctx -> String -> Number -> Number -> Number -> Effect Unit
+cloudSprite g key x y sz =
+  sprite key (sz * 2.2 + 4.0) (sz * 1.25 + 4.0) (sz * 1.1 + 2.0) (sz * 0.8 + 2.0) (\c -> cloud c 0.0 0.0 sz 0.85) g x y
+
+-- | Rising bubble rings in colour `col` with line width `lw`.
+bubbles :: Ctx -> Number -> Number -> Number -> Number -> Int -> Int -> String -> Number -> Effect Unit
+bubbles g w h s t seed n col lw = do
   let rs = randoms seed (n * 4)
   for_ (0 .. (n - 1)) \i -> do
     let
@@ -59,9 +71,16 @@ bubbles g w h s t seed n = do
       rad = s * (0.05 + rv rs (i * 4 + 3) * 0.12)
       y = h - modN (t * sp * s / 60.0 + ph) (h + s)
       x = x0 + sin (t / 700.0 + toNumber i) * s * 0.15
-    beginPath g
-    arc g x y rad 0.0 7.0
-    stroke g
+      half = rad + lw + 2.0
+    sprite ("bub" <> show seed <> "/" <> show i <> "/" <> show s) (half * 2.0) (half * 2.0) half half
+      ( \c -> do
+          strokeStyle c col
+          lineWidth c lw
+          beginPath c
+          arc c 0.0 0.0 rad 0.0 7.0
+          stroke c
+      )
+      g x y
 
 themes :: Array Theme
 themes =
@@ -72,13 +91,13 @@ themes =
         circle g (w * 0.82) (h * 0.08) (s * 0.55) "#fff6b8"
     , anim: Just \g w h s t -> do
         let rs = randoms 4 24
-        for_ (0 .. 5) \i -> do
+        for_ (0 .. 3) \i -> do
           let
             sp = 0.004 + rv rs (i * 4) * 0.006
             y = h * (0.12 + rv rs (i * 4 + 1) * 0.8)
             sz = s * (0.6 + rv rs (i * 4 + 2) * 0.7)
             x = modN (t * sp * s / 60.0 + rv rs (i * 4 + 3) * w * 2.0) (w + sz * 4.0) - sz * 2.0
-          cloud g x y sz 0.85
+          cloudSprite g ("cloud" <> show i <> "/" <> show s) x y sz
     }
   , { name: "ソーダ"
     , paint: \g w h s -> do
@@ -86,9 +105,7 @@ themes =
         fillStyle g "rgba(255,255,255,.5)"
         fillRect g 0.0 0.0 w (s * 0.3)
     , anim: Just \g w h s t -> do
-        strokeStyle g "rgba(255,255,255,.9)"
-        lineWidth g (s * 0.03)
-        bubbles g w h s t 11 26
+        bubbles g w h s t 11 16 "rgba(255,255,255,.9)" (s * 0.03)
     }
   , { name: "いちごミルク"
     , paint: \g w h s -> do
@@ -210,9 +227,7 @@ themes =
             let kk = toNumber k
             lineTo g (bx + sin (t / 800.0 + kk * 0.8 + sw.x * 9.0) * s * 0.18 * kk / 3.0) (h * 0.95 - kk * s * sw.l / 6.0)
           stroke g
-        strokeStyle g "rgba(255,255,255,.8)"
-        lineWidth g (s * 0.025)
-        bubbles g w h s t 29 10
+        bubbles g w h s t 29 7 "rgba(255,255,255,.8)" (s * 0.025)
     }
   , { name: "しましま"
     , paint: \g w h s -> do
@@ -258,7 +273,7 @@ themes =
         fill g
     , anim: Just \g w h s t -> do
         let rs = randoms 19 160
-        for_ (0 .. 39) \i -> do
+        for_ (0 .. 23) \i -> do
           let
             sp = 0.015 + rv rs (i * 4) * 0.03
             x0 = rv rs (i * 4 + 1) * w
@@ -266,8 +281,13 @@ themes =
             y = modN (t * sp * s / 60.0 + ph) h
             x = x0 + sin (t / 900.0 + toNumber i) * s * 0.3
             rad = s * (0.03 + rv rs (i * 4 + 3) * 0.04)
-          circle g x y (rad * 1.25) "rgba(120,160,210,.35)"
-          circle g x y rad "#fff"
+            half = rad * 1.25 + 2.0
+          sprite ("snow" <> show i <> "/" <> show s) (half * 2.0) (half * 2.0) half half
+            ( \c -> do
+                circle c 0.0 0.0 (rad * 1.25) "rgba(120,160,210,.35)"
+                circle c 0.0 0.0 rad "#fff"
+            )
+            g x y
     }
   , { name: "レモン"
     , paint: \g w h s -> do
@@ -292,6 +312,12 @@ themes =
     , anim: Nothing
     }
   ]
+
+-- | Whether theme i moves (and so must be painted every frame).
+animated :: Int -> Boolean
+animated i = case themes !! i of
+  Just th -> isJust th.anim
+  Nothing -> false
 
 -- | Paint theme i; `marks` adds fixed board details to the cached still layer.
 draw :: Ctx -> Int -> Number -> Number -> Number -> Number -> (Ctx -> Number -> Effect Unit) -> Effect Unit

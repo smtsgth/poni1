@@ -22,9 +22,9 @@ import Effect.Ref (Ref)
 import Effect.Ref as Ref
 import Jelly.Core (Board)
 import Jelly.Dom (Element, appendTo, byId, clear, create, setHidden, setStyle, setText, windowSize)
-import Jelly.Gfx (CanvasEl, Ctx, getContext, setSize)
+import Jelly.Gfx (CanvasEl, Ctx, getContext, newCanvas, setSize)
 import Jelly.Logic (Env)
-import Jelly.Render (drawBoard, drawNext, nextKey)
+import Jelly.Render (Layers, drawBoard, drawNext, nextKey)
 import Unsafe.Coerce (unsafeCoerce)
 
 type BoardView =
@@ -35,6 +35,9 @@ type BoardView =
   , nx :: CanvasEl
   , ctx :: Ctx
   , nctx :: Ctx
+  , bgEl :: Element
+  , bgCv :: CanvasEl
+  , layers :: Layers
   , sc :: Element
   , gar :: Element
   , ov :: Element
@@ -63,11 +66,12 @@ makeBoard label = do
   gar <- el "div" "gar" ""
   pb <- el "div" "pb" ""
   well <- el "div" "well" ""
+  bgEl <- el "canvas" "bgl" ""
   cvEl <- el "canvas" "cv" ""
   ov <- create "div" [ Tuple "class" "bov", Tuple "hidden" "" ] ""
   nxEl <- el "canvas" "nx" ""
   for_ [ nm, sc ] (appendTo ph)
-  for_ [ cvEl, ov ] (appendTo well)
+  for_ [ bgEl, cvEl, ov ] (appendTo well)
   for_ [ well, nxEl ] (appendTo pb)
   for_ [ ph, gar, pb ] (appendTo root)
   appendTo host root
@@ -76,9 +80,15 @@ makeBoard label = do
     -- the canvas library has its own type for the same <canvas> element
     cv = unsafeCoerce cvEl
     nx = unsafeCoerce nxEl
+    bgCv = unsafeCoerce bgEl
   ctx <- getContext cv
   nctx <- getContext nx
-  pure { root, cvEl, nxEl, cv, nx, ctx, nctx, sc, gar, ov, nm, shown }
+  bg <- getContext bgCv
+  pileEl <- newCanvas 1 1
+  pile <- getContext pileEl
+  keys <- Ref.new { bg: "", pile: "" }
+  let layers = { bg, pile, pileEl, keys }
+  pure { root, cvEl, nxEl, cv, nx, ctx, nctx, bgEl, bgCv, layers, sc, gar, ov, nm, shown }
 
 -- | Fit the boards to the window and return the sizes to draw at.
 layout :: Array BoardView -> Effect Sizes
@@ -96,15 +106,19 @@ layout vs = do
     capH = (win.h - reserve) / toNumber rows - (if n > 1 then 54.0 else 44.0)
     h0 = min capH ((perW - 8.0) / 0.72)
     h = max 150.0 (toNumber (floor (h0 / 12.0) * 12))
-    s = toNumber (round (h * win.dpr / 12.0))
-    nxw = toNumber (round (h * 0.2 * win.dpr))
-    nxh = toNumber (round (h * 0.54 * win.dpr))
+    -- with three or four boards, draw at most 1.5 device pixels per CSS pixel
+    dpr = if n >= 3 then min 1.5 win.dpr else win.dpr
+    s = toNumber (round (h * dpr / 12.0))
+    nxw = toNumber (round (h * 0.2 * dpr))
+    nxh = toNumber (round (h * 0.54 * dpr))
   host <- boardsHost
   setStyle host ("grid-template-columns:repeat(" <> show cols <> ",auto)")
   for_ vs \v -> do
     setStyle v.cvEl (px "width" (h / 2.0) <> px "height" h)
+    setStyle v.bgEl (px "width" (h / 2.0) <> px "height" h)
     setStyle v.nxEl (px "width" (toNumber (round (h * 0.2))) <> px "height" (toNumber (round (h * 0.54))))
-    setSize v.cv (round (6.0 * s)) (round (12.0 * s))
+    for_ [ v.cv, v.bgCv, v.layers.pileEl ] \c -> setSize c (round (6.0 * s)) (round (12.0 * s))
+    Ref.write { bg: "", pile: "" } v.layers.keys -- resized canvases are blank
     setSize v.nx (round nxw) (round nxh)
     Ref.modify_ (_ { next = "?" }) v.shown -- a resized canvas is blank
     setStyle v.root (px "width" (h / 2.0 + h * 0.2 + 8.0))
@@ -115,7 +129,7 @@ layout vs = do
 -- | Draw one board and its preview; touch the score and garbage icons only when they change.
 drawView :: BoardView -> Sizes -> Int -> Number -> Env -> Board -> Effect Unit
 drawView v z theme now env b = do
-  drawBoard v.ctx z.s theme now env b
+  drawBoard v.layers v.ctx z.s theme now env b
   shown <- Ref.read v.shown
   let next = nextKey now env b
   when (shown.next /= next) $ drawNext v.nctx z.nxw z.nxh now env b

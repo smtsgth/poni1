@@ -30,12 +30,13 @@ h1{font:32px/1.05 "Mochiy Pop One","M PLUS Rounded 1c",sans-serif;margin:4px 0 1
 body:not(.multi) .gar{display:none}
 .pb{display:flex;gap:8px;align-items:flex-start}
 .well{position:relative;border-radius:14px;overflow:hidden;background:var(--well);box-shadow:inset 0 0 0 4px #10142c}
-.cv{display:block;touch-action:none}
+.cv{display:block;position:relative;touch-action:none}
+.bgl{position:absolute;left:0;top:0}
 .nx{display:block;background:var(--panel);border-radius:12px}
 .bov{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:28px "Mochiy Pop One",sans-serif;color:#fff;background:rgba(16,20,44,.55);text-shadow:0 3px 0 #1b2142}
 .bov[hidden]{display:none}
-.side{display:flex;flex-direction:column;gap:10px;width:176px}
-.main{position:relative;min-width:min(440px,100%);min-height:540px;display:flex;justify-content:center}
+.side{display:flex;flex-direction:column;gap:10px;width:176px;flex-shrink:0}
+.main{position:relative;min-width:min(440px,calc(100vw - 48px));min-height:540px;display:flex;justify-content:center}
 .box{background:var(--panel);border-radius:16px;padding:8px 10px;text-align:center}
 .box b{display:block;font-size:13px;font-weight:800;opacity:.7}
 .box span{font:22px/1.2 "Mochiy Pop One",sans-serif;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}

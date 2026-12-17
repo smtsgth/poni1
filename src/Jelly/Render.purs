@@ -1,5 +1,5 @@
 -- | Drawing of boards, jellies and the next-pair preview.
-module Jelly.Render (drawBoard, drawNext, nextKey) where
+module Jelly.Render (Layers, drawBoard, drawNext, nextKey) where
 
 import Prelude
 
@@ -13,10 +13,22 @@ import Data.Maybe (Maybe(..), fromMaybe, isJust)
 import Data.Number (pi, sin)
 import Data.Tuple (Tuple(..))
 import Effect (Effect)
-import Jelly.Gfx (Ctx, arc, beginPath, circle, clearRect, closePath, fill, fillStyle, fillText, font, globalAlpha, lineTo, lineWidth, linearFill, moveTo, quadTo, radialFill, restore, roundCaps, roundRect, save, scale, shadow, stamp, stroke, strokeStyle, strokeText, translate, ellipse)
+import Data.String.CodeUnits (charAt, fromCharArray)
+import Effect.Ref (Ref)
+import Effect.Ref as Ref
+import Jelly.Gfx (CanvasEl, Ctx, arc, beginPath, circle, clearRect, closePath, drawCanvas, fill, fillStyle, fillText, font, globalAlpha, lineTo, lineWidth, linearFill, moveTo, quadTo, radialFill, restore, roundCaps, roundRect, save, scale, stamp, stroke, strokeStyle, strokeText, translate, ellipse)
 import Jelly.Background as BG
 import Jelly.Core (Board, Cell, Grid, Pair, Phase(..), cellAt, cols, dirs, garb, ix, rows)
 import Jelly.Logic (Env, childOf, grounded, pairAt, speed)
+
+-- | Extra canvases behind and for one board, and what each one shows now.
+-- | `bg` lies under the board on the page; `pile` is off-screen.
+type Layers =
+  { bg :: Ctx
+  , pile :: Ctx
+  , pileEl :: CanvasEl
+  , keys :: Ref { bg :: String, pile :: String }
+  }
 
 type Palette = { b :: String, l :: String, d :: String }
 
@@ -41,12 +53,12 @@ opts = { scale: 1.0, sq: 0.0, glow: false, flash: false, faceOnly: false, gloss:
 -- | picture painted once; squashed, glowing or popping ones are drawn afresh.
 blob :: Ctx -> Number -> Number -> Number -> Number -> Int -> BlobOpts -> Effect Unit
 blob g s now x y c o =
-  if o.sq == 0.0 && not o.glow && not o.flash && (o.scale == 1.0 || o.noFace) then do
+  if o.sq == 0.0 && not o.flash && (o.scale == 1.0 || o.noFace) then do
     let
-      n = ceil (s * o.scale) + 4
+      n = ceil (s * o.scale * 1.06) + 4
       half = toNumber n / 2.0
       key = "blob" <> show c <> "/" <> show s <> "/" <> show o.scale <> "/" <> show blink
-        <> show o.worried <> show o.faceOnly <> show o.gloss <> show o.noFace
+        <> show o.worried <> show o.faceOnly <> show o.gloss <> show o.noFace <> show o.glow
     stamp key n n (\sg -> translate sg half half *> paintBlob sg s c o blink) g
       (toNumber (floor (x - half + 0.5))) (toNumber (floor (y - half + 0.5)))
   else do
@@ -74,13 +86,16 @@ paintBlob g s c o blink = do
   translate g 0.0 (r * (1.0 - sy))
   scale g sx sy
   when (not o.faceOnly) do
-    when o.glow $ shadow g "#fff" (s * 0.2)
     radialFill g (-r * 0.3) (-r * 0.35) (r * 0.1) 0.0 0.0 (r * 1.05)
       [ { o: 0.0, c: if o.flash then "#fff" else k.l }, { o: 0.55, c: if o.flash then "#fff" else k.b }, { o: 1.0, c: k.d } ]
     beginPath g
     ellipse g 0.0 0.0 r (r * 0.96) 0.0
     fill g
-    shadow g "transparent" 0.0
+    -- the piece being moved gets a white rim
+    when o.glow do
+      strokeStyle g "rgba(255,255,255,.9)"
+      lineWidth g (s * 0.05)
+      stroke g
   when (not o.faceOnly || o.gloss) do
     fillStyle g "rgba(255,255,255,.75)"
     beginPath g
@@ -208,10 +223,18 @@ shape g s grid x y e = do
     arc g ((fx + 1.0) * s) (fy * s) (s * 0.3 + e) 0.0 7.0
     fill g
 
-drawCells :: Ctx -> Number -> Number -> Grid -> Number -> Boolean -> Effect Unit
-drawCells g s now grid popT danger = do
-  let cs = components grid
-  for_ cs.groups \members -> when (length members > 1) do
+-- | Which resting jellies can join, and their colours: the joined bodies depend only on this.
+pileKey :: Number -> Grid -> String
+pileKey s grid = show s <> fromCharArray (map key (0 .. (cols * rows - 1)))
+  where
+  key i = case joinable grid (i `mod` cols) (i / cols) of
+    Just c -> fromMaybe '?' (charAt c.c "0123456789")
+    Nothing -> '.'
+
+-- | Bodies of joined jellies, with the pinched necks between them.
+drawBodies :: Ctx -> Number -> Grid -> Array (Array Int) -> Effect Unit
+drawBodies g s grid groups =
+  for_ groups \members -> when (length members > 1) do
     let
       first = fromMaybe 0 (members !! 0)
       k = palette (fromMaybe 0 (map _.c (cellAt grid (first `mod` cols) (first / cols))))
@@ -224,6 +247,18 @@ drawCells g s now grid popT danger = do
     linearFill g 0.0 top 0.0 bot
       [ { o: 0.0, c: k.l }, { o: min 0.45 (s * 0.45 / span), c: k.b }, { o: max 0.55 (1.0 - s * 0.35 / span), c: k.b }, { o: 1.0, c: k.d } ]
     for_ members \i -> shape g s grid (i `mod` cols) (i / cols) 0.0
+
+drawCells :: Layers -> Ctx -> Number -> Number -> Grid -> Number -> Boolean -> Effect Unit
+drawCells layers g s now grid popT danger = do
+  let
+    cs = components grid
+    key = pileKey s grid
+  keys <- Ref.read layers.keys
+  when (keys.pile /= key) do
+    clearRect layers.pile 0.0 0.0 (toNumber cols * s) (12.0 * s)
+    drawBodies layers.pile s grid cs.groups
+    Ref.write keys { pile = key } layers.keys
+  drawCanvas g layers.pileEl 0.0 0.0
   for_ (0 .. (rows - 1)) \y -> for_ (0 .. (cols - 1)) \x -> case cellAt grid x y of
     Nothing -> pure unit
     Just c -> do
@@ -248,13 +283,20 @@ drawCells g s now grid popT danger = do
   where
   maybe0 = fromMaybe 0
 
-drawBoard :: Ctx -> Number -> Int -> Number -> Env -> Board -> Effect Unit
-drawBoard g s theme now env b = do
+-- | Draw a board on `g`; its background goes on the layer underneath, and
+-- | is painted again only when it moves or changes.
+drawBoard :: Layers -> Ctx -> Number -> Int -> Number -> Env -> Board -> Effect Unit
+drawBoard layers g s theme now env b = do
   let
     w = toNumber cols * s
     h = 12.0 * s
-  BG.draw g theme w h s now boardMarks
-  drawCells g s now b.grid (if b.phase == Pop then b.popT else 0.0) (isJust (cellAt b.grid 2 2) || isJust (cellAt b.grid 2 3))
+    bgKey = show theme <> "/" <> show s <> (if BG.animated theme then "/" <> show now else "")
+  keys <- Ref.read layers.keys
+  when (keys.bg /= bgKey) do
+    BG.draw layers.bg theme w h s now boardMarks
+    Ref.write keys { bg = bgKey } layers.keys
+  clearRect g 0.0 0.0 w h
+  drawCells layers g s now b.grid (if b.phase == Pop then b.popT else 0.0) (isJust (cellAt b.grid 2 2) || isJust (cellAt b.grid 2 3))
   case b.cur of
     Just cur | b.phase == Fall -> do
       let

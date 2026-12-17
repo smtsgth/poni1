@@ -34,6 +34,8 @@ module Jelly.Gfx
   , strokeText
   , cached
   , stamp
+  , newCanvas
+  , drawCanvas
   , circle
   , setSize
   ) where
@@ -203,6 +205,21 @@ circle c x y r col = do
 cache :: Ref (M.Map String CanvasElement)
 cache = unsafePerformEffect (Ref.new M.empty)
 
+-- | A canvas that is not on the page.
+newCanvas :: Int -> Int -> Effect CanvasElement
+newCanvas w h = do
+  doc <- window >>= document
+  el <- createElement "canvas" (toDocument doc)
+  -- the canvas library has its own type for the same <canvas> element
+  let cv = (unsafeCoerce el :: CanvasElement)
+  G.setCanvasWidth cv (toNumber w)
+  G.setCanvasHeight cv (toNumber h)
+  pure cv
+
+-- | Copy a whole canvas onto another with its top-left corner at (x, y).
+drawCanvas :: Ctx -> CanvasElement -> Number -> Number -> Effect Unit
+drawCanvas c cv x y = G.drawImage c (G.canvasElementToImageSource cv) x y
+
 offscreen :: String -> Int -> Int -> (Ctx -> Effect Unit) -> Effect CanvasElement
 offscreen key w h paint = do
   let k = key <> ":" <> show w <> "x" <> show h
@@ -210,12 +227,7 @@ offscreen key w h paint = do
   case M.lookup k m of
     Just cv -> pure cv
     Nothing -> do
-      doc <- window >>= document
-      el <- createElement "canvas" (toDocument doc)
-      -- the canvas library has its own type for the same <canvas> element
-      let cv = (unsafeCoerce el :: CanvasElement)
-      G.setCanvasWidth cv (toNumber w)
-      G.setCanvasHeight cv (toNumber h)
+      cv <- newCanvas w h
       ctx <- G.getContext2D cv
       paint ctx
       Ref.write (M.insert k cv (if M.size m > 400 then M.empty else m)) cache
@@ -229,4 +241,4 @@ cached key w h paint c = stamp key w h paint c 0.0 0.0
 stamp :: String -> Int -> Int -> (Ctx -> Effect Unit) -> Ctx -> Number -> Number -> Effect Unit
 stamp key w h paint c x y = do
   cv <- offscreen key w h paint
-  G.drawImage c (G.canvasElementToImageSource cv) x y
+  drawCanvas c cv x y
