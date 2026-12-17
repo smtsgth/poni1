@@ -48,6 +48,7 @@ P で一時停止。スマホでは画面下のボタン（盤面タップで回
 | `src/Jelly/SidePanel.purs` | サイドパネル（背景・BGM・音量・一時停止） |
 | `src/Jelly/Core.purs` | 型、盤面の基本操作、つながり判定、消える範囲 |
 | `src/Jelly/Logic.purs` | ゲームのルール（落下・連鎖・おじゃま・着地予想・危険判定） |
+| `src/Jelly/Logic/Piece.purs` | 落ちてくる組の動き（移動・回転・着地位置） |
 | `src/Jelly/Score.purs` | 得点の計算と、対戦で送るおじゃまの数 |
 | `src/Jelly/Effects.purs` | はじけた粒と連鎖の文字の動き |
 | `src/Jelly/AI.purs` | CPU（AI）と強さごとの性格 |
