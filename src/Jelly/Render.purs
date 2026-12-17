@@ -3,9 +3,8 @@ module Jelly.Render (Layers, drawBoard, drawNext, nextKey) where
 
 import Prelude
 
-import Control.Monad.ST (run, while)
-import Control.Monad.ST.Ref as STRef
-import Data.Array (foldl, length, replicate, snoc, (!!), (..))
+import Data.FoldableWithIndex (forWithIndex_)
+import Data.Array (foldl, length, replicate, (!!), (..))
 import Data.Array.ST as STA
 import Data.Foldable (for_)
 import Data.Int (ceil, floor, toNumber)
@@ -18,7 +17,7 @@ import Effect.Ref (Ref)
 import Effect.Ref as Ref
 import Jelly.Gfx (CanvasEl, Ctx, arc, beginPath, circle, clearRect, closePath, drawCanvas, fill, fillStyle, fillText, font, globalAlpha, lineTo, lineWidth, linearFill, moveTo, quadTo, radialFill, restore, roundCaps, roundRect, save, scale, stamp, stroke, strokeStyle, strokeText, translate, ellipse)
 import Jelly.Background as BG
-import Jelly.Core (Board, Cell, Grid, Pair, Phase(..), cellAt, cols, dirs, garb, ix, rows)
+import Jelly.Core (Board, Cell, Grid, Pair, Phase(..), cellAt, cols, garb, ix, regions, rows)
 import Jelly.Logic (Env, childOf, grounded, pairAt, speed)
 
 -- | Extra canvases behind and for one board, and what each one shows now.
@@ -145,39 +144,15 @@ linked grid x y dx dy = case joinable grid x y, joinable grid (x + dx) (y + dy) 
   Just a, Just b -> a.c == b.c
   _, _ -> false
 
--- | Connected components of linked cells: component id per cell index and the member lists.
+-- | Groups of linked cells, and the group number of every cell (-1 for none).
 components :: Grid -> { comp :: Array Int, groups :: Array (Array Int) }
-components grid = run do
-  comp <- STA.unsafeThaw (replicate (cols * rows) (-1))
-  groups <- STRef.new []
-  for_ (1 .. (rows - 1)) \y -> for_ (0 .. (cols - 1)) \x -> do
-    cur <- STA.peek (ix x y) comp
-    when (cur == Just (-1) && isJust (joinable grid x y)) do
-      gid <- map length (STRef.read groups)
-      _ <- STA.poke (ix x y) gid comp
-      stack <- STA.unsafeThaw [ ix x y ]
-      members <- STRef.new []
-      while (map (_ > 0) (STA.length stack)) do
-        mi <- STA.pop stack
-        case mi of
-          Nothing -> pure unit
-          Just i -> do
-            _ <- STRef.modify (_ `snoc` i) members
-            let px = i `mod` cols
-            let py = i / cols
-            for_ dirs \(Tuple dx dy) -> do
-              let qx = px + dx
-              let qy = py + dy
-              when (qx >= 0 && qx < cols && qy >= 0 && qy < rows && linked grid px py dx dy) do
-                q <- STA.peek (ix qx qy) comp
-                when (q == Just (-1)) do
-                  _ <- STA.poke (ix qx qy) gid comp
-                  void $ STA.push (ix qx qy) stack
-      ms <- STRef.read members
-      void $ STRef.modify (_ `snoc` ms) groups
-  c <- STA.unsafeFreeze comp
-  gs <- STRef.read groups
-  pure { comp: c, groups: gs }
+components grid = { comp, groups }
+  where
+  groups = regions 1 (\x y -> isJust (joinable grid x y)) (\x y qx qy -> linked grid x y (qx - x) (qy - y))
+  comp = STA.run do
+    arr <- STA.unsafeThaw (replicate (cols * rows) (-1))
+    forWithIndex_ groups \gid members -> for_ members \i -> STA.poke i gid arr
+    pure arr
 
 -- | One jelly's body plus the pinched necks towards linked neighbours.
 shape :: Ctx -> Number -> Grid -> Int -> Int -> Number -> Effect Unit

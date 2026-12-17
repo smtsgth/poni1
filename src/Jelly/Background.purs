@@ -60,9 +60,8 @@ cloudSprite g key x y sz =
   sprite key (sz * 2.2 + 4.0) (sz * 1.25 + 4.0) (sz * 1.1 + 2.0) (sz * 0.8 + 2.0) (\c -> cloud c 0.0 0.0 sz 0.85) g x y
 
 -- | Rising bubble rings in colour `col` with line width `lw`.
-bubbles :: Ctx -> Number -> Number -> Number -> Number -> Int -> Int -> String -> Number -> Effect Unit
-bubbles g w h s t seed n col lw = do
-  let rs = randoms seed (n * 4)
+bubbles :: Ctx -> Number -> Number -> Number -> Number -> Int -> Array Number -> Int -> String -> Number -> Effect Unit
+bubbles g w h s t seed rs n col lw = do
   for_ (0 .. (n - 1)) \i -> do
     let
       sp = 0.02 + rv rs (i * 4) * 0.05
@@ -82,6 +81,19 @@ bubbles g w h s t seed n col lw = do
       )
       g x y
 
+-- Random tables for the moving layers, made once rather than every frame.
+cloudRs :: Array Number
+cloudRs = randoms 4 24
+
+sodaRs :: Array Number
+sodaRs = randoms 11 (16 * 4)
+
+seaRs :: Array Number
+seaRs = randoms 29 (7 * 4)
+
+snowRs :: Array Number
+snowRs = randoms 19 160
+
 themes :: Array Theme
 themes =
   [ { name: "あおぞら"
@@ -90,7 +102,7 @@ themes =
         circle g (w * 0.82) (h * 0.08) (s * 0.9) "rgba(255,250,200,.55)"
         circle g (w * 0.82) (h * 0.08) (s * 0.55) "#fff6b8"
     , anim: Just \g w h s t -> do
-        let rs = randoms 4 24
+        let rs = cloudRs
         for_ (0 .. 3) \i -> do
           let
             sp = 0.004 + rv rs (i * 4) * 0.006
@@ -105,7 +117,7 @@ themes =
         fillStyle g "rgba(255,255,255,.5)"
         fillRect g 0.0 0.0 w (s * 0.3)
     , anim: Just \g w h s t -> do
-        bubbles g w h s t 11 16 "rgba(255,255,255,.9)" (s * 0.03)
+        bubbles g w h s t 11 sodaRs 16 "rgba(255,255,255,.9)" (s * 0.03)
     }
   , { name: "いちごミルク"
     , paint: \g w h s -> do
@@ -227,7 +239,7 @@ themes =
             let kk = toNumber k
             lineTo g (bx + sin (t / 800.0 + kk * 0.8 + sw.x * 9.0) * s * 0.18 * kk / 3.0) (h * 0.95 - kk * s * sw.l / 6.0)
           stroke g
-        bubbles g w h s t 29 7 "rgba(255,255,255,.8)" (s * 0.025)
+        bubbles g w h s t 29 seaRs 7 "rgba(255,255,255,.8)" (s * 0.025)
     }
   , { name: "しましま"
     , paint: \g w h s -> do
@@ -272,7 +284,7 @@ themes =
         lineTo g w (h * 0.75)
         fill g
     , anim: Just \g w h s t -> do
-        let rs = randoms 19 160
+        let rs = snowRs
         for_ (0 .. 23) \i -> do
           let
             sp = 0.015 + rv rs (i * 4) * 0.03

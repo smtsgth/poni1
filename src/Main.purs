@@ -7,7 +7,7 @@ import Data.Array (filter, find, length, mapWithIndex, replicate, updateAt, zip,
 import Data.Array as Array
 import Data.Foldable (for_, maximum)
 import Data.Int (fromString, round, toNumber)
-import Data.Maybe (Maybe(..), fromMaybe)
+import Data.Maybe (Maybe(..), fromMaybe, isNothing, maybe)
 import Data.Number as Number
 import Data.Traversable (for)
 import Data.Tuple (Tuple(..))
@@ -70,7 +70,7 @@ stopSoftDrop :: App -> Int -> Effect Unit
 stopSoftDrop app i = modifyBoard app i (_ { soft = false })
 
 firstHuman :: App -> Effect (Maybe Int)
-firstHuman app = map _.idx <<< find (\b -> b.cpu < 0) <$> Ref.read app.boards
+firstHuman app = map _.idx <<< find (\b -> isNothing b.cpu) <$> Ref.read app.boards
 
 envOf :: App -> Effect Env
 envOf app = do
@@ -109,7 +109,7 @@ applyStep app i st = do
   Ref.modify_ (\bs -> fromMaybe bs (updateAt i st.b bs)) app.boards
   g <- Ref.read app.g
   for_ st.evs \ev -> do
-    when (st.b.cpu < 0 || g.players == 1) (sfx ev)
+    when (isNothing st.b.cpu || g.players == 1) (sfx ev)
     case ev of
       EvAttack n -> attack app i n
       EvLose -> do
@@ -202,7 +202,7 @@ checkEnd app = do
   when g.running $
     if g.players == 1 then
       for_ (bs !! 0) \b -> when (not b.alive) do
-        let hi = if b.cpu < 0 then max g.hi b.score else g.hi
+        let hi = if isNothing b.cpu then max g.hi b.score else g.hi
         Ref.write g { running = false, hi = hi } app.g
         S.saveHi hi
         showPanel (ResultPanel "ゲームオーバー" ("スコア " <> show b.score <> "　さいだい " <> show b.maxChain <> " 連鎖"))
@@ -213,7 +213,7 @@ checkEnd app = do
           withView app w.idx (_ `banner` "かち！")
           modifyBoard app w.idx (_ { phase = Idle, cur = Nothing })
           D.after 900 $ showPanel $ ResultPanel ("P" <> show (w.idx + 1) <> " のかち！")
-            (if w.cpu < 0 then "おめでとう！" else "CPU " <> cpuName w.cpu <> " のかち")
+            (maybe "おめでとう！" (\lv -> "CPU " <> cpuName lv <> " のかち") w.cpu)
         Nothing -> showPanel (ResultPanel "ひきわけ" "")
 
 showSetup :: App -> Effect Unit

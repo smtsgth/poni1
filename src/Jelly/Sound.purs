@@ -9,6 +9,7 @@ module Jelly.Sound
   , tone
   , loadInsts
   , note
+  , Drum(..)
   , drum
   ) where
 
@@ -74,40 +75,23 @@ state :: Ref State
 state = unsafePerformEffect $ Ref.new
   { graph: Nothing, vol: 0.6, noise: Nothing, insts: Map.empty, loading: Map.empty }
 
--- release time and level per instrument
-instRel :: String -> Number
-instRel = case _ of
-  "marimba" -> 0.15
-  "glockenspiel" -> 0.5
-  "flute" -> 0.12
-  "vibraphone" -> 0.6
-  "music_box" -> 0.6
-  "steel_drums" -> 0.25
-  "trumpet" -> 0.1
-  "pizzicato_strings" -> 0.12
-  "electric_piano_1" -> 0.35
-  "acoustic_guitar_nylon" -> 0.3
-  "string_ensemble_1" -> 0.5
-  "acoustic_bass" -> 0.08
-  "slap_bass_1" -> 0.06
-  _ -> 0.15
-
-instLv :: String -> Number
-instLv = case _ of
-  "marimba" -> 0.9
-  "glockenspiel" -> 0.35
-  "flute" -> 0.75
-  "vibraphone" -> 0.7
-  "music_box" -> 0.55
-  "steel_drums" -> 0.75
-  "trumpet" -> 0.55
-  "pizzicato_strings" -> 0.6
-  "electric_piano_1" -> 0.5
-  "acoustic_guitar_nylon" -> 0.6
-  "string_ensemble_1" -> 0.3
-  "acoustic_bass" -> 1.0
-  "slap_bass_1" -> 0.75
-  _ -> 1.0
+-- | Release time (seconds) and loudness of each instrument.
+instrument :: String -> { rel :: Number, lv :: Number }
+instrument = case _ of
+  "marimba" -> { rel: 0.15, lv: 0.9 }
+  "glockenspiel" -> { rel: 0.5, lv: 0.35 }
+  "flute" -> { rel: 0.12, lv: 0.75 }
+  "vibraphone" -> { rel: 0.6, lv: 0.7 }
+  "music_box" -> { rel: 0.6, lv: 0.55 }
+  "steel_drums" -> { rel: 0.25, lv: 0.75 }
+  "trumpet" -> { rel: 0.1, lv: 0.55 }
+  "pizzicato_strings" -> { rel: 0.12, lv: 0.6 }
+  "electric_piano_1" -> { rel: 0.35, lv: 0.5 }
+  "acoustic_guitar_nylon" -> { rel: 0.3, lv: 0.6 }
+  "string_ensemble_1" -> { rel: 0.5, lv: 0.3 }
+  "acoustic_bass" -> { rel: 0.08, lv: 1.0 }
+  "slap_bass_1" -> { rel: 0.06, lv: 0.75 }
+  _ -> { rel: 0.15, lv: 1.0 }
 
 withGraph :: (Graph -> Effect Unit) -> Effect Unit
 withGraph f = Ref.read state >>= \s -> for_ s.graph f
@@ -285,8 +269,8 @@ note name m t dur vel pan = do
           W.setValue (W.param "playbackRate" src) (pow 2.0 (toNumber (m - base) / 12.0))
           gn <- W.createGain g.ac
           let
-            rel = instRel name
-            lv = vel * instLv name
+            rel = (instrument name).rel
+            lv = vel * (instrument name).lv
           W.setValueAtTime (W.param "gain" gn) lv t
           W.setValueAtTime (W.param "gain" gn) lv (t + dur)
           W.linearRamp (W.param "gain" gn) 0.0 (t + dur + rel)
@@ -317,10 +301,14 @@ noiseBuffer g = do
       Ref.modify_ (_ { noise = Just b }) state
       pure b
 
--- | "k" kick, "s" snare, "h" hat
-drum :: String -> Number -> Number -> Effect Unit
+data Drum = Kick | Snare | Hat
+
+derive instance eqDrum :: Eq Drum
+
+-- | Play a drum at time t with volume v.
+drum :: Drum -> Number -> Number -> Effect Unit
 drum ty t v = withGraph \g ->
-  if ty == "k" then do
+  if ty == Kick then do
     o <- W.createOscillator g.ac
     gn <- W.createGain g.ac
     W.setValueAtTime (W.param "frequency" o) 140.0 t
@@ -334,7 +322,7 @@ drum ty t v = withGraph \g ->
   else do
     nb <- noiseBuffer g
     let
-      sn = ty == "s"
+      sn = ty == Snare
       d = if sn then 0.16 else 0.045
     src <- W.createBufferSource g.ac
     f <- W.createBiquadFilter g.ac

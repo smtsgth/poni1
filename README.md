@@ -36,7 +36,9 @@ P で一時停止。スマホでは画面下のボタン（盤面タップで回
 | `src/Jelly/AI.purs` | CPU（AI） |
 | `src/Jelly/Render.purs` | ゼリーと盤面の描画 |
 | `src/Jelly/Background.purs` | 盤面背景10種類 |
-| `src/Jelly/Music.purs` | BGM（オリジナル5曲、各5〜7分）の作曲と演奏 |
+| `src/Jelly/Music.purs` | BGM の再生（オリジナル5曲、各5〜7分） |
+| `src/Jelly/Music/Songs.purs` | 5曲の楽譜データ（テンポ・調・楽器・コード進行・リズム） |
+| `src/Jelly/Music/Compose.purs` | 作曲（音階と和音、メロディの自動生成、曲の構成） |
 | `src/Jelly/Players.purs` | 席（にんげん／CPU）とキー割り当て |
 | `src/Jelly/Settings.purs` | 次回も残る設定の読み書き |
 | `src/Jelly/View.purs` | 盤面の部品・大きさ合わせ・画面の重ね表示 |

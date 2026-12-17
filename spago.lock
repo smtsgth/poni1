@@ -32,6 +32,7 @@
             "strings",
             "tuples",
             "uint",
+            "unfoldable",
             "unsafe-coerce",
             "web-dom",
             "web-events",

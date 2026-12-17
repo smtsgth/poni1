@@ -5,7 +5,8 @@ import Prelude
 
 import Control.Monad.ST (run, while)
 import Control.Monad.ST.Ref as STRef
-import Data.Array (length, replicate, snoc, (!!), (..))
+import Data.Array (filter, length, replicate, snoc, (!!), (..))
+import Data.Unfoldable (unfoldr)
 import Data.Array.ST as STA
 import Data.Foldable (for_)
 import Data.Int (toNumber)
@@ -46,7 +47,7 @@ type AiPlan = { x :: Int, r :: Int, t :: Number, tries :: Int }
 
 type Board =
   { idx :: Int
-  , cpu :: Int -- -1 = human, 0..2 = CPU strength
+  , cpu :: Maybe Int -- CPU strength 0..2, or Nothing for a person
   , grid :: Grid
   , cur :: Maybe Piece
   , phase :: Phase
@@ -107,38 +108,42 @@ dyOf r = case r of
 dirs :: Array (Tuple Int Int)
 dirs = [ Tuple 1 0, Tuple (-1) 0, Tuple 0 1, Tuple 0 (-1) ]
 
--- | Groups of 4 or more same-coloured (non-garbage) cells in the visible rows,
--- | as lists of cell indices.
-findGroups :: (Int -> Int -> Int) -> Array (Array Int)
-findGroups col = run do
+-- | Connected regions of the grid from row `top` down: a region grows from any
+-- | `member` cell to the neighbours `joined` to it. Cells are listed by cell index.
+regions :: Int -> (Int -> Int -> Boolean) -> (Int -> Int -> Int -> Int -> Boolean) -> Array (Array Int)
+regions top member joined = run do
   seen <- STA.unsafeThaw (replicate (cols * rows) false)
   res <- STRef.new []
-  for_ (1 .. (rows - 1)) \y -> for_ (0 .. (cols - 1)) \x -> do
-    let c0 = col x y
+  for_ (top .. (rows - 1)) \y -> for_ (0 .. (cols - 1)) \x -> do
     s <- STA.peek (ix x y) seen
-    when (c0 >= 0 && c0 /= garb && s /= Just true) do
+    when (s /= Just true && member x y) do
       _ <- STA.poke (ix x y) true seen
       stack <- STA.unsafeThaw [ ix x y ]
       grp <- STRef.new []
       while (map (_ > 0) (STA.length stack)) do
         mi <- STA.pop stack
-        case mi of
-          Nothing -> pure unit
-          Just i -> do
-            _ <- STRef.modify (_ `snoc` i) grp
-            let px = i `mod` cols
-            let py = i / cols
-            for_ dirs \(Tuple ddx ddy) -> do
-              let qx = px + ddx
-              let qy = py + ddy
-              when (qx >= 0 && qx < cols && qy >= 1 && qy < rows && col qx qy == c0) do
-                sq <- STA.peek (ix qx qy) seen
-                when (sq /= Just true) do
-                  _ <- STA.poke (ix qx qy) true seen
-                  void $ STA.push (ix qx qy) stack
+        for_ mi \i -> do
+          _ <- STRef.modify (_ `snoc` i) grp
+          let px = i `mod` cols
+          let py = i / cols
+          for_ dirs \(Tuple ddx ddy) -> do
+            let qx = px + ddx
+            let qy = py + ddy
+            when (qx >= 0 && qx < cols && qy >= top && qy < rows && joined px py qx qy) do
+              sq <- STA.peek (ix qx qy) seen
+              when (sq /= Just true) do
+                _ <- STA.poke (ix qx qy) true seen
+                void $ STA.push (ix qx qy) stack
       g <- STRef.read grp
-      when (length g >= 4) $ void $ STRef.modify (_ `snoc` g) res
+      void $ STRef.modify (_ `snoc` g) res
   STRef.read res
+
+-- | Groups of 4 or more same-coloured (non-garbage) cells in the visible rows.
+findGroups :: (Int -> Int -> Int) -> Array (Array Int)
+findGroups col = filter (\g -> length g >= 4) (regions 1 member joined)
+  where
+  member x y = let c = col x y in c >= 0 && c /= garb
+  joined x y qx qy = col qx qy == col x y
 
 -- | Small deterministic random generator: returns the next seed and a number in [0,1).
 nextRand :: Int -> Tuple Int Number
@@ -148,8 +153,10 @@ nextRand s =
   in
     Tuple s' (toNumber s' / 2147483648.0)
 
+-- | The first n numbers from `nextRand` starting at `seed`.
 randoms :: Int -> Int -> Array Number
-randoms seed n = go seed n []
+randoms seed n = unfoldr next (Tuple seed n)
   where
-  go _ 0 acc = acc
-  go s k acc = let Tuple s' v = nextRand s in go s' (k - 1) (snoc acc v)
+  next (Tuple s k)
+    | k <= 0 = Nothing
+    | otherwise = let Tuple s' v = nextRand s in Just (Tuple v (Tuple s' (k - 1)))

@@ -1,0 +1,189 @@
+-- | Composition: scales and chords, generated melodies, and the song form.
+module Jelly.Music.Compose
+  ( Part(..)
+  , Sec
+  , MNote
+  , scaleOf
+  , fdiv
+  , semi
+  , chordSemis
+  , chordAt
+  , ch
+  , arrange
+  , songSeconds
+  ) where
+
+import Prelude
+
+import Data.Array (filter, foldl, length, mapWithIndex, snoc, (!!), (..))
+import Data.Int (floor, round, toNumber)
+import Data.Map as M
+import Data.Maybe (fromMaybe)
+import Data.String.CodeUnits (charAt)
+import Data.Tuple (Tuple(..))
+import Jelly.Core (nextRand)
+import Jelly.Music.Songs (Song, p1)
+
+-- ---- music theory ----
+
+scaleOf :: Boolean -> Array Int
+scaleOf minor = if minor then [ 0, 2, 3, 5, 7, 8, 10 ] else [ 0, 2, 4, 5, 7, 9, 11 ]
+
+fdiv :: Int -> Int -> Int
+fdiv a b = floor (toNumber a / toNumber b)
+
+semi :: Array Int -> Int -> Int
+semi sc d = fromMaybe 0 (sc !! (d - 7 * fdiv d 7)) + 12 * fdiv d 7
+
+chordSemis :: Song -> Int -> Array Int
+chordSemis s deg =
+  let
+    r = deg - 1
+    ds = if s.seventh then [ r, r + 2, r + 4, r + 6 ] else [ r, r + 2, r + 4 ]
+    v = map (semi (scaleOf s.minor)) ds
+  in
+    mapWithIndex (\i n -> if s.minor && deg == 5 && i == 1 then n + 1 else n) v
+
+chordAt :: Array (Array Int) -> Int -> Int -> Int
+chordAt prog bar st =
+  let
+    a = fromMaybe [ 1 ] (prog !! (bar `mod` max 1 (length prog)))
+    n = length a
+  in
+    fromMaybe 1 (a !! min (n - 1) (st * n / 16))
+
+ch :: String -> Int -> Char
+ch s i = fromMaybe '.' (charAt i s)
+
+cellEv :: String -> Array (Tuple Int Int)
+cellEv cell =
+  let
+    on = filter (\i -> ch cell i == 'x') (0 .. 15)
+  in
+    map (\k -> let s = fromMaybe 0 (on !! k) in Tuple s (min 8 (fromMaybe 16 (on !! (k + 1)) - s))) (0 .. (length on - 1))
+
+type MNote = { len :: Int, d :: Int }
+
+type GenSt = { seed :: Int, d :: Int, motif :: Array Int, shift :: Int, k :: Int, notes :: M.Map Int MNote }
+
+pick :: forall a. a -> Array a -> Int -> Tuple a Int
+pick dflt xs seed =
+  let
+    Tuple s' v = nextRand seed
+  in
+    Tuple (fromMaybe dflt (xs !! floor (v * toNumber (length xs)))) s'
+
+near :: Int -> Array Int -> Int
+near v ts =
+  let
+    cands = filter (\c -> c >= -3 && c <= 11) (foldl (\a t -> a <> map (_ + t) [ -14, -7, 0, 7, 14 ]) [] ts)
+  in
+    foldl (\b c -> if absI (c - v) < absI (b - v) then c else b) (fromMaybe v (cands !! 0)) cands
+  where
+  absI n = if n < 0 then -n else n
+
+clampD :: Int -> Int
+clampD v
+  | v < -3 = -3 + (-3 - v)
+  | v > 11 = 11 - (v - 11)
+  | otherwise = v
+
+-- | 8-bar melody: motif (bars 1-2), sequence (3-4), restatement (5-6), cadence (7-8).
+genMelody :: Song -> Array (Array Int) -> Int -> Int -> Boolean -> M.Map Int MNote
+genMelody s prog seed endDeg alt =
+  let
+    Tuple c0 s1 = pick "x..............." s.cells seed
+    Tuple c1 s2 = pick "x..............." s.cells s1
+    Tuple c6 s3 = pick "x..............." s.cells s2
+    Tuple d0 s4 = pick 4 [ 2, 4, 4, 7 ] s3
+    rh = [ c0, c1, c0, c1, c0, c1, c6, s.cad ]
+    tones deg = [ deg - 1, deg + 1, deg + 3 ]
+    doBar st0 bar =
+      let
+        st1 = if bar == 6 && alt then st0 { seed = seed * 7 + 99 } else st0
+        st2 =
+          if bar == 2 then st1 { shift = near (fromMaybe 0 (st1.motif !! 0)) (tones (chordAt prog 2 0)) - fromMaybe 0 (st1.motif !! 0), k = 0 }
+          else if bar == 4 then st1 { k = 0 }
+          else st1
+        evs = cellEv (fromMaybe s.cad (rh !! bar))
+        nEv = length evs
+        doEv st (Tuple i (Tuple step len)) =
+          let
+            ts = tones (chordAt prog bar step)
+            strong = step `mod` 4 == 0
+          in
+            if bar == 7 && i == nEv - 1 then
+              let nd = near st.d [ endDeg ] in add st step (max len 8) nd
+            else if bar < 2 || bar >= 6 then
+              if strong then
+                let Tuple j s' = pick 0 [ -2, -1, 0, 1, 2 ] st.seed
+                    nd = near (st.d + j) ts
+                in add (st { seed = s', motif = if bar < 2 then snoc st.motif nd else st.motif }) step len nd
+              else
+                let Tuple j s' = pick 0 [ -1, 1, -1, 1, 2, -2, 0 ] st.seed
+                    nd = clampD (st.d + j)
+                in add (st { seed = s', motif = if bar < 2 then snoc st.motif nd else st.motif }) step len nd
+            else if bar < 4 then
+              let
+                base = clampD (fromMaybe 0 (st.motif !! st.k) + st.shift)
+                nd = if strong then near base ts else base
+              in
+                add (st { k = st.k + 1 }) step len nd
+            else
+              add (st { k = st.k + 1 }) step len (fromMaybe st.d (st.motif !! st.k))
+          where
+          add stt stp ln nd = stt { d = nd, notes = M.insert (bar * 16 + stp) { len: ln, d: nd } stt.notes }
+      in
+        foldl doEv st2 (map (\i -> Tuple i (fromMaybe (Tuple 0 4) (evs !! i))) (0 .. (nEv - 1)))
+    final = foldl doBar { seed: s4, d: d0, motif: [], shift: 0, k: 0, notes: M.empty } (0 .. 7)
+  in
+    final.notes
+
+-- ---- arrangement ----
+
+-- | Parts of the form: intro, main theme, second theme, bridge, ending.
+data Part = Intro | PartA | PartB | PartC | Outro
+
+derive instance eqPart :: Eq Part
+derive instance ordPart :: Ord Part
+
+-- | One section: its part, length in bars, how many times the part came before,
+-- | transposition, chords per bar and melody notes by step.
+type Sec = { t :: Part, bars :: Int, n :: Int, tr :: Int, prog :: Array (Array Int), mel :: M.Map Int MNote }
+
+arrange :: Song -> Array Sec
+arrange s =
+  let
+    barSec = 240.0 / s.bpm
+    total = round (s.len / barSec)
+    form = [ PartA, PartA, PartB, PartA, PartC, PartB, PartA, PartA ]
+    blank t b = { t, bars: b, n: 0, tr: 0, prog: [], mel: M.empty }
+    go acc bars cnt k =
+      let
+        t = fromMaybe PartA (form !! (k `mod` 8))
+      in
+        if bars + 8 + 4 > total then acc
+        else
+          let
+            n = fromMaybe 0 (M.lookup t cnt)
+          in
+            go (snoc acc (blank t 8) { n = n }) (bars + 8) (M.insert t (n + 1) cnt) (k + 1)
+    body = go [ blank Intro 4 ] 4 M.empty 0
+    secs = snoc body (blank Outro 4)
+    withTr = (foldl (\a x -> { out: snoc a.out x { tr = if s.modu > 0 && toNumber a.pos >= toNumber total * 0.7 then s.modu else 0 }, pos: a.pos + x.bars }) { out: [], pos: 0 } secs).out
+  in
+    map (prepare s) withTr
+
+prepare :: Song -> Sec -> Sec
+prepare s x = case x.t of
+  Intro -> x { prog = map (\i -> fromMaybe [ 1 ] (s.progA !! i)) (0 .. 3) }
+  Outro -> x { prog = p1 [ 4, 5, 1, 1 ], mel = M.singleton 48 { len: 16, d: 7 } }
+  PartB -> theme s.progB 2 4 false
+  PartC -> theme s.progC 3 4 false
+  PartA -> theme s.progA 1 0 (x.n `mod` 2 == 1)
+  where
+  theme prog code endDeg alt = x { prog = prog, mel = genMelody s prog (s.seed * 10 + code) endDeg alt }
+
+songSeconds :: Song -> Number
+songSeconds s = toNumber (foldl (\a x -> a + x.bars) 0 (arrange s)) * 240.0 / s.bpm
+

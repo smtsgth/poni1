@@ -51,11 +51,11 @@ seatChoices =
   , { seat: Cpu 2, label: "CPU " <> cpuName 2 }
   ]
 
--- | CPU strength as boards store it: -1 for a person.
-cpuLevel :: Seat -> Int
+-- | CPU strength as boards store it: Nothing for a person.
+cpuLevel :: Seat -> Maybe Int
 cpuLevel = case _ of
-  Human -> -1
-  Cpu lv -> lv
+  Human -> Nothing
+  Cpu lv -> Just lv
 
 cpuName :: Int -> String
 cpuName = case _ of

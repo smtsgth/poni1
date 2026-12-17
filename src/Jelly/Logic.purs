@@ -23,7 +23,7 @@ import Data.Maybe (Maybe(..), fromMaybe, isJust, isNothing, maybe)
 import Data.Number (cos, sin)
 import Data.Tuple (Tuple(..))
 import Jelly.AI as AI
-import Jelly.Core (Board, Cell, Grid, Pair, Phase(..), Piece, cellAt, colorAt, cols, dxOf, dyOf, emptyGrid, findGroups, garb, ix, newCell, nextRand, rows)
+import Jelly.Core (Board, Cell, Grid, Pair, Phase(..), Piece, cellAt, colorAt, cols, dxOf, dyOf, emptyGrid, findGroups, garb, ix, newCell, nextRand, randoms, rows)
 
 type Env = { pairs :: Array Pair, players :: Int, elapsed :: Number }
 
@@ -42,7 +42,7 @@ quiet b = { b, evs: [] }
 pairAt :: Env -> Int -> Pair
 pairAt env i = fromMaybe { a: 0, b: 0 } (env.pairs !! i)
 
-newBoard :: Int -> Int -> Int -> Board
+newBoard :: Int -> Maybe Int -> Int -> Board
 newBoard idx cpu seed =
   { idx, cpu, grid: emptyGrid, cur: Nothing, phase: Idle, qi: 0, score: 0, chain: 0, maxChain: 0
   , acc: 0.0, lockT: 0.0, lockMoves: 0, soft: false, popT: 0.0, pending: 0, carry: 0
@@ -80,7 +80,7 @@ spawn env b =
     else
       let
         Tuple s' _ = nextRand b1.seed
-        ai = if b1.cpu >= 0 then Just (AI.plan b1.cpu b1.grid piece (pairAt env b1.qi) b1.seed) else Nothing
+        ai = map (\lv -> AI.plan lv b1.grid piece (pairAt env b1.qi) b1.seed) b1.cpu
       in
         quiet (b1 { phase = Fall, ai = ai, seed = s' })
 
@@ -221,7 +221,7 @@ dropGarbage :: Board -> Step
 dropGarbage b =
   let
     n = min b.pending 30
-    rs = randsFrom b.seed (cols + cols)
+    rs = randoms b.seed (cols + cols)
     order = map (\(Tuple i _) -> i) (sortBy (comparing (\(Tuple _ r) -> r)) (map (\i -> Tuple i (fromMaybe 0.0 (rs !! i))) (0 .. (cols - 1))))
     extra = take (n `mod` cols) order
     count x = n / cols + (if any (_ == x) extra then 1 else 0)
@@ -241,9 +241,6 @@ dropGarbage b =
   in
     { b: b { grid = g', pending = b.pending - n, seed = s' }, evs: [ EvGarbage ] }
 
-randsFrom :: Int -> Int -> Array Number
-randsFrom seed n = (foldl (\a _ -> let Tuple s v = nextRand a.s in { s, out: snoc a.out v }) { s: seed, out: [] } (1 .. n)).out
-
 finishPop :: Board -> Board
 finishPop b =
   let
@@ -255,7 +252,7 @@ finishPop b =
         c = fromMaybe 0 (map _.c (cellAt b.grid (i `mod` cols) (i / cols)))
         x = toNumber (i `mod` cols) + 0.5
         y = toNumber (i / cols) - 0.5
-        rs = randsFrom (acc.s + i * 97) 24
+        rs = randoms (acc.s + i * 97) 24
         ps = map (\k ->
           let
             a = fromMaybe 0.0 (rs !! (k * 3)) * 6.28
@@ -293,7 +290,7 @@ update env dt b0 =
     case b.phase of
       Fall ->
         let
-          st = if b.cpu >= 0 then think dt b else quiet b
+          st = if isJust b.cpu then think dt b else quiet b
         in
           if st.b.phase /= Fall then st else appendEvs st.evs (fallTick env dt st.b)
       Settle ->
@@ -347,8 +344,8 @@ think dt b = case b.ai, b.cur of
     let
       t = a.t + dt
       stepMs = case b.cpu of
-        0 -> 260.0
-        1 -> 130.0
+        Just 0 -> 260.0
+        Just 1 -> 130.0
         _ -> 55.0
     in
       if t < stepMs then quiet (b { ai = Just a { t = t } })
@@ -367,6 +364,6 @@ think dt b = case b.ai, b.cur of
             case move (if a.x > c.x then 1 else -1) b of
               Just b' -> quiet (b' { ai = Just a0 })
               Nothing -> quiet (b { ai = Just a0 { tries = 6 } })
-          else if b.cpu == 2 then hardDrop (b { ai = Nothing })
+          else if b.cpu == Just 2 then hardDrop (b { ai = Nothing })
           else quiet (b { ai = Nothing, soft = true })
   _, _ -> quiet b
