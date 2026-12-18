@@ -4,8 +4,9 @@ module Jelly.Trainer (wireTrainer, renderBrain, learnFrom, rememberGame) where
 
 import Prelude
 
-import Data.Array (filter, length, (!!))
+import Data.Array (filter, length)
 import Data.Int (fromString)
+import Data.String (joinWith)
 import Data.Maybe (Maybe(..), fromMaybe)
 import Effect (Effect)
 import Effect.Random (randomInt)
@@ -52,6 +53,7 @@ renderBrain app = do
   D.byId "nnstop" >>= (_ `D.setHidden` not g.training)
   D.byId "nnreset" >>= (_ `D.setHidden` g.training)
   D.byId "nncount" >>= (_ `D.setHidden` g.training)
+  D.byId "nnplayers" >>= (_ `D.setHidden` g.training)
 
 keep :: App -> (Memory -> Memory) -> Effect Unit
 keep app f = do
@@ -73,8 +75,8 @@ rememberGame app = do
     S.saveBrain m
 
 -- | Play `total` practice games, a slice at a time, learning from each.
-practice :: App -> Int -> Effect Unit
-practice app total = do
+practice :: App -> Int -> Int -> Effect Unit
+practice app total players = do
   Ref.modify_ (_ { training = true }) app.g
   renderBrain app
   game 1
@@ -82,7 +84,7 @@ practice app total = do
   game k = do
     m <- Ref.read app.brain
     seed <- randomInt 1 2000000000
-    play k (newSelfPlay m.net practiceExplore practiceRate seed)
+    play k (newSelfPlay m.net practiceExplore practiceRate players seed)
   play k sp = do
     g <- Ref.read app.g
     if not g.training then do
@@ -93,7 +95,7 @@ practice app total = do
       sp' <- slice t0 sp
       if finished sp' then do
         keep app (\m -> m { net = sp'.net, games = m.games + 1 })
-        text "nnprog" ("練習中… " <> show k <> "/" <> show total <> " 試合（直前の対戦 " <> show (fromMaybe 0 (scores sp' !! 0)) <> " 対 " <> show (fromMaybe 0 (scores sp' !! 1)) <> "）")
+        text "nnprog" ("練習中… " <> show k <> "/" <> show total <> " 試合（直前の対戦 " <> joinWith " 対 " (map show (scores sp')) <> "）")
         if k >= total then do
           Ref.modify_ (_ { training = false }) app.g
           text "nnprog" ("練習おわり：" <> show total <> " 試合ぶん学習しました")
@@ -116,10 +118,13 @@ wireTrainer app = do
   sel <- D.byId "nncount"
   D.setOptions sel (map (\n -> { value: show n, label: show n <> " 試合" }) counts)
   D.setValue sel (show defaultCount)
+  pl <- D.byId "nnplayers"
+  D.setOptions pl (map (\n -> { value: show n, label: show n <> " 人対戦" }) [ 2, 3, 4 ])
   button "nntrain" do
     n <- D.getValue sel
+    ps <- D.getValue pl
     text "nnprog" ""
-    practice app (fromMaybe defaultCount (fromString n))
+    practice app (fromMaybe defaultCount (fromString n)) (fromMaybe 2 (fromString ps))
   button "nnstop" (Ref.modify_ (_ { training = false }) app.g)
   button "nnreset" do
     keep app (\m -> fresh { learn = m.learn })

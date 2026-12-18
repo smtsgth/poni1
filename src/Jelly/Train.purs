@@ -14,7 +14,7 @@ module Jelly.Train
 
 import Prelude
 
-import Data.Array (all, filter, foldl, length, mapMaybe, mapWithIndex, snoc, updateAt, (!!))
+import Data.Array (filter, find, foldl, length, mapMaybe, mapWithIndex, replicate, snoc, updateAt, (!!), (..))
 import Data.Int (floor)
 import Data.Maybe (Maybe(..), fromMaybe)
 import Jelly.AI as AI
@@ -47,10 +47,10 @@ type SelfPlay =
   , seen :: Int
   }
 
--- | Two neural CPUs, ready to play; `explore` is how often they try an odd move
+-- | `players` neural CPUs (2 to 4), ready to play; `explore` is how often they try an odd move
 -- | and `rate` the size of each learning step.
-newSelfPlay :: Net -> Number -> Number -> Int -> SelfPlay
-newSelfPlay net explore rate = newBattle net explore rate false [ AI.neuralLevel, AI.neuralLevel ]
+newSelfPlay :: Net -> Number -> Number -> Int -> Int -> SelfPlay
+newSelfPlay net explore rate players = newBattle net explore rate false (replicate players AI.neuralLevel)
 
 -- | A battle between CPUs of the given levels (the neural ones share the network).
 -- | `deep` lets the neural ones look a pair ahead, as they do when playing for real.
@@ -58,11 +58,11 @@ newBattle :: Net -> Number -> Number -> Boolean -> Array Int -> Int -> SelfPlay
 newBattle net explore rate deep levels seed = { boards, net, pairs, elapsed: 0.0, explore, deep, rate, memory: [], seen: 0 }
   where
   pairs = pairsFrom seed 3000
-  env0 = { pairs, players: 2, elapsed: 0.0, brain: Just { net, explore, deep } }
+  env0 = { pairs, players: length levels, elapsed: 0.0, brain: Just { net, explore, deep } }
   boards = mapWithIndex (\i lv -> (resetBoard env0 (newBoard i (Just lv) (seed + 977 * (i + 1)))).b) levels
 
 finished :: SelfPlay -> Boolean
-finished s = s.elapsed >= limitMs || not (all _.alive s.boards)
+finished s = s.elapsed >= limitMs || length (filter _.alive s.boards) <= 1
 
 scores :: SelfPlay -> Array Int
 scores s = map _.score s.boards
@@ -71,28 +71,44 @@ scores s = map _.score s.boards
 winner :: SelfPlay -> Int
 winner s = case filter _.alive s.boards of
   [ w ] -> w.idx
-  _ -> if (fromMaybe 0 (scores s !! 0)) >= (fromMaybe 0 (scores s !! 1)) then 0 else 1
+  _ -> fromMaybe 0 (map _.idx (foldl (\best b -> case best of
+    Just w | w.score >= b.score -> best
+    _ -> Just b) Nothing s.boards))
 
--- | Advance both boards by one step, learning from what they report.
--- | (The first spawn happens in `newSelfPlay`, whose events are not needed.)
+-- | Advance every board by one step, learning from what they report.
+-- | (The first spawn happens in `newBattle`, whose events are not needed.)
 tick :: SelfPlay -> SelfPlay
-tick s0 = (foldl one s0 [ 0, 1 ]) { elapsed = s0.elapsed + stepMs }
+tick s0 = (foldl stepBoard s0 (0 .. (length s0.boards - 1))) { elapsed = s0.elapsed + stepMs }
+
+stepBoard :: SelfPlay -> Int -> SelfPlay
+stepBoard s i = case s.boards !! i of
+  Just b | b.alive ->
+    let
+      env = { pairs: s.pairs, players: length s.boards, elapsed: s.elapsed, brain: Just { net: s.net, explore: s.explore, deep: s.deep } }
+      st = update env stepMs b
+    in
+      foldl (react i) (s { boards = map (\o -> if o.idx == i then st.b else o) s.boards }) st.evs
+  _ -> s
+
+-- | What an event from board `i` does: teaches the network or sends garbage.
+react :: Int -> SelfPlay -> Ev -> SelfPlay
+react i s = case _ of
+  EvLearn e -> remember e s
+  EvAttack n -> case pickTarget i s of
+    Just t -> s { boards = map (\o -> if o.idx == t then o { pending = o.pending + n } else if o.idx == i then o { target = t } else o) s.boards }
+    Nothing -> s
+  _ -> s
+
+-- | Keep hitting the same rival while a chain lasts, else take turns among them.
+pickTarget :: Int -> SelfPlay -> Maybe Int
+pickTarget i s = case kept of
+  Just t | chain > 1 -> Just t.idx
+  _ -> map _.idx (rivals !! (floor (s.elapsed / stepMs) `mod` max 1 (length rivals)))
   where
-  one s i = case s.boards !! i of
-    Just b | b.alive ->
-      let
-        env = { pairs: s.pairs, players: 2, elapsed: s.elapsed, brain: Just { net: s.net, explore: s.explore, deep: s.deep } }
-        st = update env stepMs b
-        s1 = s { boards = replaceAt i st.b s.boards }
-      in
-        foldl react s1 st.evs
-    _ -> s
-    where
-    react acc = case _ of
-      EvLearn e -> remember e acc
-      EvAttack n -> acc { boards = map (\o -> if o.idx /= i && o.alive then o { pending = o.pending + n } else o) acc.boards }
-      _ -> acc
-  replaceAt k v xs = map (\o -> if o.idx == k then v else o) xs
+  me = s.boards !! i
+  chain = fromMaybe 0 (map _.chain me)
+  rivals = filter (\o -> o.idx /= i && o.alive) s.boards
+  kept = find (\o -> Just o.idx == map _.target me) rivals
 
 -- | Learn from a new step and from a few remembered ones.
 remember :: Experience -> SelfPlay -> SelfPlay
