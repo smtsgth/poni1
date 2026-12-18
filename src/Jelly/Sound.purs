@@ -6,6 +6,7 @@ module Jelly.Sound
   , suspend
   , resume
   , setVolume
+  , setSfxVolume
   , Wave(..)
   , tone
   , loadInsts
@@ -45,6 +46,7 @@ type Graph = { ac :: W.AudioContext, sfx :: W.Node, out :: W.Node }
 type State =
   { graph :: Maybe Graph
   , vol :: Number
+  , sfxVol :: Number
   , noise :: Maybe W.Buffer
   , insts :: Map String Inst
   , loading :: Map String (Fiber Unit)
@@ -52,7 +54,7 @@ type State =
 
 state :: Ref State
 state = unsafePerformEffect $ Ref.new
-  { graph: Nothing, vol: 0.6, noise: Nothing, insts: Map.empty, loading: Map.empty }
+  { graph: Nothing, vol: 0.6, sfxVol: 1.0, noise: Nothing, insts: Map.empty, loading: Map.empty }
 
 withGraph :: (Graph -> Effect Unit) -> Effect Unit
 withGraph f = Ref.read state >>= \s -> for_ s.graph f
@@ -70,6 +72,7 @@ init = quiet do
     Nothing -> do
       ac <- W.newContext
       sfx <- W.createGain ac
+      W.setValue (W.param "gain" sfx) s.sfxVol
       W.connect sfx (W.destination ac)
       out <- W.createGain ac
       W.setValue (W.param "gain" out) s.vol
@@ -99,6 +102,12 @@ setVolume :: Number -> Effect Unit
 setVolume v = do
   Ref.modify_ (_ { vol = v }) state
   withGraph \g -> W.setValue (W.param "gain" g.out) v
+
+-- | The loudness of the sound effects (the music has its own, `setVolume`).
+setSfxVolume :: Number -> Effect Unit
+setSfxVolume v = do
+  Ref.modify_ (_ { sfxVol = v }) state
+  withGraph \g -> W.setValue (W.param "gain" g.sfx) v
 
 -- ---- sound effects ----
 

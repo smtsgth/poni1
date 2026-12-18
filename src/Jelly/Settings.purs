@@ -10,6 +10,7 @@ module Jelly.Settings
   , saveSeats
   , saveBgm
   , saveVolume
+  , saveSfxVolume
   , savePage
   , saveQuick
   , saveGrid
@@ -40,6 +41,7 @@ type Settings =
   , seats :: Array Seat
   , bgm :: Bgm
   , volume :: Number
+  , sfxVolume :: Number
   , page :: PageBg
   , brain :: Memory
   , quick :: Boolean
@@ -48,7 +50,7 @@ type Settings =
 
 -- | Whole-page backgrounds, as named by the stylesheet's data-page rules.
 pageBgs :: Array PageBg
-pageBgs = [ "lemon", "strawberry", "soda", "melon", "sky" ]
+pageBgs = [ "lemon", "strawberry", "soda", "melon", "sky", "candy", "gingham", "heart", "star", "flower", "clover", "wave", "rainbow", "note", "scale" ]
 
 load :: Effect Settings
 load = do
@@ -59,6 +61,7 @@ load = do
   seats <- storeGet "jelly-slots2" ""
   bgm <- storeGet "jelly-bgm" "seq"
   vol <- storeGet "jelly-vol" "0.6"
+  sfxVol <- storeGet "jelly-sfxvol" "1"
   page <- storeGet "jelly-page" "lemon"
   brain <- loadBrain
   quick <- storeGet "jelly-quick" "0"
@@ -74,6 +77,7 @@ load = do
     , seats: if length codes == 4 && length parsed == 4 then parsed else map defaultSeat [ 0, 1, 2, 3 ]
     , bgm: parseBgm bgm
     , volume: fromMaybe 0.6 (Number.fromString vol)
+    , sfxVolume: fromMaybe 1.0 (Number.fromString sfxVol)
     , page: if all (_ /= page) pageBgs then "lemon" else page
     , brain
     , quick: quick == "1"
@@ -99,6 +103,9 @@ saveSeats = storeSet "jelly-slots2" <<< joinWith "," <<< map seatCode
 
 saveBgm :: Bgm -> Effect Unit
 saveBgm = storeSet "jelly-bgm" <<< bgmCode
+
+saveSfxVolume :: Number -> Effect Unit
+saveSfxVolume = storeSet "jelly-sfxvol" <<< show
 
 saveVolume :: Number -> Effect Unit
 saveVolume = storeSet "jelly-vol" <<< show

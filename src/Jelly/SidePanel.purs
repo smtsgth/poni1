@@ -1,4 +1,4 @@
--- | The side panel: board and page backgrounds, music, volume and pause.
+-- | The side panel: backgrounds, music and sound volumes, and pause.
 module Jelly.SidePanel (wireSidePanel) where
 
 import Prelude
@@ -66,5 +66,12 @@ wireSidePanel app set = do
   D.onInput vol \v -> for_ (Number.fromString v) \x -> do
     A.setVolume x
     S.saveVolume x
+  sfx <- D.byId "sfxvol"
+  D.setValue sfx (show set.sfxVolume)
+  A.setSfxVolume set.sfxVolume
+  D.onInput sfx \v -> for_ (Number.fromString v) \x -> do
+    A.setSfxVolume x
+    S.saveSfxVolume x
+    A.tone 660.0 0.12 A.Sine 0.2 1.5
   -- pause
   for_ [ "pz", "resume" ] \id -> D.byId id >>= \el -> D.onClick el (togglePause app)

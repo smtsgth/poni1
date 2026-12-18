@@ -17,6 +17,16 @@ body[data-page=strawberry]{background:radial-gradient(ellipse 4px 6px,#ff8fb0 98
 body[data-page=soda]{background:radial-gradient(circle,transparent 9px,rgba(255,255,255,.75) 10px 12px,transparent 13px) 0 0/80px 80px,radial-gradient(circle,transparent 5px,rgba(255,255,255,.6) 6px 7px,transparent 8px) 40px 50px/80px 80px,linear-gradient(#d8fbff,#86dcef)}
 body[data-page=melon]{background:conic-gradient(#e2f7cf 25%,#cdeeb3 0 50%,#e2f7cf 0 75%,#cdeeb3 0) 0 0/56px 56px}
 body[data-page=sky]{background:radial-gradient(ellipse 70px 26px at 50% 50%,#fff 96%,transparent) 30px 60px/420px 300px,radial-gradient(ellipse 46px 20px at 50% 50%,#fff 96%,transparent) 250px 190px/420px 300px,radial-gradient(ellipse 36px 16px at 50% 50%,rgba(255,255,255,.9) 96%,transparent) 330px 20px/420px 300px,linear-gradient(#7fcbff,#d9f2ff 70%,#f2fbff)}
+body[data-page=candy]{background:repeating-linear-gradient(45deg,#ffd6e4 0 18px,#fff5f8 18px 36px)}
+body[data-page=gingham]{background:linear-gradient(90deg,rgba(255,130,150,.4) 50%,transparent 50%) 0 0/48px 48px,linear-gradient(rgba(255,130,150,.4) 50%,transparent 50%) 0 0/48px 48px,#fff}
+body[data-page=heart]{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'%3E%3Cpath d='M20 34C6 24 4 14 10 9c5-4 10 0 10 4 0-4 5-8 10-4 6 5 4 15-10 25z' fill='%23ffb3c6'/%3E%3C/svg%3E") 0 0/40px 40px,#ffe3ea}
+body[data-page=star]{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'%3E%3Cpolygon points='20,6 24,16 35,16 26,23 30,34 20,27 10,34 14,23 5,16 16,16' fill='%23ffd84a'/%3E%3C/svg%3E") 0 0/40px 40px,#fff3b8}
+body[data-page=flower]{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'%3E%3Cg fill='%23ffc2d6'%3E%3Ccircle cx='20' cy='11' r='7'/%3E%3Ccircle cx='29' cy='18' r='7'/%3E%3Ccircle cx='25' cy='29' r='7'/%3E%3Ccircle cx='15' cy='29' r='7'/%3E%3Ccircle cx='11' cy='18' r='7'/%3E%3C/g%3E%3Ccircle cx='20' cy='20' r='5' fill='%23ffd84a'/%3E%3C/svg%3E") 0 0/40px 40px,#e6f7d4}
+body[data-page=clover]{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'%3E%3Cg fill='%237fd68a'%3E%3Ccircle cx='15' cy='15' r='7'/%3E%3Ccircle cx='25' cy='15' r='7'/%3E%3Ccircle cx='15' cy='25' r='7'/%3E%3Ccircle cx='25' cy='25' r='7'/%3E%3C/g%3E%3Crect x='19' y='28' width='3' height='10' fill='%235fb86a'/%3E%3C/svg%3E") 0 0/40px 40px,#d8f5c8}
+body[data-page=wave]{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'%3E%3Cpath d='M0 14q10-10 20 0t20 0M0 32q10-10 20 0t20 0' fill='none' stroke='%238fd4f5' stroke-width='3'/%3E%3C/svg%3E") 0 0/40px 40px,#cdeeff}
+body[data-page=rainbow]{background:linear-gradient(#ffc9c9,#ffe0b8,#fff4b8,#d4f5c4,#c4e6ff,#dccbff)}
+body[data-page=note]{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'%3E%3Cg fill='%23b9a6ff'%3E%3Cellipse cx='14' cy='30' rx='6' ry='4.5'/%3E%3Crect x='18' y='9' width='3' height='21'/%3E%3Cpath d='M21 9q8 2 8 10q-4-5-8-5z'/%3E%3C/g%3E%3C/svg%3E") 0 0/40px 40px,#e8e1ff}
+body[data-page=scale]{background:radial-gradient(circle at 50% 0,transparent 17px,#9fdcf2 18px 20px,transparent 21px) 0 0/40px 40px,radial-gradient(circle at 0 50%,transparent 17px,#9fdcf2 18px 20px,transparent 21px) 0 0/40px 40px,#dff4fb}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "M PLUS Rounded 1c",system-ui,sans-serif;overflow-x:clip;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:12px 12px 24px;-webkit-user-select:none;user-select:none}
 h1{font:32px/1.05 "Mochiy Pop One","M PLUS Rounded 1c",sans-serif;margin:4px 0 10px}
@@ -42,6 +52,7 @@ body:not(.multi) .gar{display:none}
 .box b{display:block;font-size:13px;font-weight:800;opacity:.7}
 .box span{font:22px/1.2 "Mochiy Pop One",sans-serif;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 body.multi .solo{display:none}
+.side label+label,.side #now+label{margin-top:8px}
 .side label{display:block;font-size:13px;font-weight:800;text-align:start}
 select,input[type=range]{width:100%;font:500 16px "M PLUS Rounded 1c",sans-serif;min-height:40px;border-radius:10px;border:2px solid var(--well);background:#fff;color:#2a1638;margin-top:2px}
 #nnlivetxt{font-size:12px;margin:4px 0;overflow-wrap:anywhere}
@@ -116,12 +127,10 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-o
     <div class="box solo"><b>最大連鎖</b><span id="mc">0</span></div>
     <div class="box solo"><b>ハイスコア</b><span id="hs">0</span></div>
     <div class="box" id="nnlive" hidden><b>ニューラル練習</b><div id="nnlivetxt"></div><button id="nnstop2">とめる</button></div>
-    <div class="box"><label>BGM<select id="bgm"></select></label><div id="now">スタートで再生</div></div>
     <div class="box"><b>盤面の点</b><div class="seg"><button id="gon" aria-pressed="true">あり</button><button id="goff" aria-pressed="false">なし</button></div></div>
     <div class="box"><b>CPUの操作遅延</b><div class="seg"><button id="qon" aria-pressed="true">あり</button><button id="qoff" aria-pressed="false">なし</button></div></div>
-    <div class="box"><label>おんりょう<input type="range" id="vol" min="0" max="1" step="0.05"></label></div>
-    <div class="box"><label>盤面の背景<select id="bgsel"></select></label></div>
-    <div class="box"><label>全体の背景<select id="pagebg"><option value="lemon">レモン</option><option value="strawberry">いちご</option><option value="soda">ソーダ</option><option value="melon">メロン</option><option value="sky">そら</option></select></label></div>
+    <div class="box"><label>BGM<select id="bgm"></select></label><div id="now">スタートで再生</div><label>BGMの音量<input type="range" id="vol" min="0" max="1" step="0.05"></label><label>効果音の音量<input type="range" id="sfxvol" min="0" max="1" step="0.05"></label></div>
+    <div class="box"><label>盤面の背景<select id="bgsel"></select></label><label>全体の背景<select id="pagebg"><option value="lemon">レモン</option><option value="strawberry">いちご</option><option value="soda">ソーダ</option><option value="melon">メロン</option><option value="sky">そら</option><option value="candy">キャンディ</option><option value="gingham">ギンガム</option><option value="heart">ハート</option><option value="star">ほし</option><option value="flower">おはな</option><option value="clover">クローバー</option><option value="wave">なみ</option><option value="rainbow">にじ</option><option value="note">おんぷ</option><option value="scale">うろこ</option></select></label></div>
     <button id="pz">一時停止</button>
     <button id="menu">設定にもどる</button>
   </div>

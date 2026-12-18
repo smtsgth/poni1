@@ -45,7 +45,7 @@ P で一時停止。スマホでは画面下のボタン（盤面タップで回
 | `src/Jelly/Game.purs` | 対戦の進行（盤づくり・開始・操作・攻撃・勝ち負け・一時停止） |
 | `src/Jelly/Setup.purs` | 始まりの画面（人数・席の選択） |
 | `src/Jelly/Input.purs` | キーボード・ゲームパッド・画面ボタン |
-| `src/Jelly/SidePanel.purs` | サイドパネル（背景・BGM・音量・一時停止） |
+| `src/Jelly/SidePanel.purs` | サイドパネル（背景・BGMとBGM/効果音の音量・一時停止） |
 | `src/Jelly/Core.purs` | 型、盤面の基本操作、つながり判定、消える範囲 |
 | `src/Jelly/Logic.purs` | ゲームのルール（落下・連鎖・おじゃま・着地予想・危険判定） |
 | `src/Jelly/Logic/Piece.purs` | 落ちてくる組の動き（移動・回転・着地位置） |
