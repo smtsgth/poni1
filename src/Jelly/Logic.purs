@@ -72,9 +72,7 @@ spawn env b =
         Tuple s' _ = nextRand b1.seed
         ai = map (\lv -> AI.plan env.brain lv b1.grid piece (pairAt env b1.qi) b1.seed) b1.cpu
         feat = maybe [] _.feat ai
-        learned = case b.aim of
-          Just m | not (null feat) -> [ EvLearn { feat: m.feat, reward: rewardOf (b.score - m.score), next: Just feat } ]
-          _ -> []
+        learned = lesson b 0.0 (if null feat then Nothing else Just feat)
       in
         { b: b1 { phase = Fall, ai = ai, seed = s', aim = if null feat then Nothing else Just { feat, score: b.score } }
         , evs: learned
@@ -83,10 +81,15 @@ spawn env b =
 lose :: Board -> Step
 lose b =
   { b: b { alive = false, phase = Dead, cur = Nothing, ai = Nothing, aim = Nothing }
-  , evs: (case b.aim of
-      Just m -> [ EvLearn { feat: m.feat, reward: rewardOf (b.score - m.score) + deathReward, next: Nothing } ]
-      Nothing -> []) <> [ EvLose ]
+  , evs: lesson b deathReward Nothing <> [ EvLose ]
   }
+
+-- | What the neural CPU learns from its last placement: the points it earned
+-- | (plus `extra`), and the features of the position that followed, if any.
+lesson :: Board -> Number -> Maybe (Array Number) -> Array Ev
+lesson b extra next = case b.aim of
+  Just m | isJust next || extra /= 0.0 -> [ EvLearn { feat: m.feat, reward: rewardOf (b.score - m.score) + extra, next } ]
+  _ -> []
 
 hardDrop :: Board -> Step
 hardDrop b = case b.cur of
