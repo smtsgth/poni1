@@ -167,6 +167,12 @@ outcome players bs
       [ w ] -> Winner w
       _ -> Going
 
+-- | Stop the game and remember what the neural CPU saw; `hi` is the high score to keep.
+finish :: App -> Int -> Effect Unit
+finish app hi = do
+  Ref.modify_ (_ { running = false, hi = hi }) app.g
+  rememberGame app
+
 checkEnd :: App -> Effect Unit
 checkEnd app = do
   g <- Ref.read app.g
@@ -175,20 +181,17 @@ checkEnd app = do
     Going -> pure unit
     SoloOver b -> do
       let hi = if isNothing b.cpu then max g.hi b.score else g.hi
-      Ref.write g { running = false, hi = hi } app.g
+      finish app hi
       S.saveHi hi
-      rememberGame app
-      showPanel (ResultPanel "ゲームオーバー" ("スコア " <> show b.score <> "　さいだい " <> show b.maxChain <> " 連鎖"))
+      showPanel (ResultPanel "ゲームオーバー" ("スコア " <> show b.score <> "　最大 " <> show b.maxChain <> " 連鎖"))
     Winner w -> do
-      Ref.write g { running = false } app.g
-      rememberGame app
+      finish app g.hi
       withView app w.idx (_ `banner` "かち！")
       modifyBoard app w.idx (_ { phase = Idle, cur = Nothing })
       D.after 900 $ showPanel $ ResultPanel ("P" <> show (w.idx + 1) <> " のかち！")
         (maybe "おめでとう！" (\lv -> "CPU " <> cpuName lv <> " のかち") w.cpu)
     Draw -> do
-      Ref.write g { running = false } app.g
-      rememberGame app
+      finish app g.hi
       showPanel (ResultPanel "ひきわけ" "")
 
 togglePause :: App -> Effect Unit
