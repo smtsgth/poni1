@@ -22,14 +22,14 @@ import Data.Maybe (Maybe(..), fromMaybe, isJust, maybe)
 import Data.Tuple (Tuple(..), fst, snd)
 import Jelly.AI as AI
 import Jelly.AI.Neural (Brain, rewardOf, deathReward)
-import Jelly.Core (Board, Cell, Experience, Grid, Pair, Phase(..), allCells, byColumns, cellAt, cellIx, clearedBy, colOf, colorAt, cols, emptyGrid, findGroups, garb, newCell, nextRand, popMs, randoms, rowOf, rows)
+import Jelly.Core (AiPlan, Board, Cell, Experience, Grid, Pair, Phase(..), allCells, byColumns, cellAt, cellIx, clearedBy, colOf, colorAt, cols, emptyGrid, findGroups, garb, newCell, nextRand, popMs, randoms, rowOf, rows)
 import Jelly.Logic.Piece
 import Jelly.Effects (ageParticles, ageTexts, chainText, sparks)
 import Jelly.Score (clearScore, garbageFor)
 
 -- | What a board needs to know about the game around it. `brain` is the neural
--- | CPU's network, if there is one.
-type Env = { pairs :: Array Pair, players :: Int, elapsed :: Number, brain :: Maybe Brain }
+-- | CPU's network, if there is one; `quick` means CPUs act without any delay.
+type Env = { pairs :: Array Pair, players :: Int, elapsed :: Number, brain :: Maybe Brain, quick :: Boolean }
 
 data Ev = EvMove | EvRotate | EvLock | EvChain Int | EvGarbage | EvLose | EvAttack Int | EvLearn Experience
 
@@ -70,13 +70,17 @@ spawn env b =
     else
       let
         Tuple s' _ = nextRand b1.seed
-        ai = map (\lv -> AI.plan env.brain lv b1.grid piece (pairAt env b1.qi) b1.seed) b1.cpu
+        ai = map (\lv -> noWait env (AI.plan env.brain lv b1.grid piece (pairAt env b1.qi) b1.seed)) b1.cpu
         feat = maybe [] _.feat ai
         learned = lesson b 0.0 (if null feat then Nothing else Just feat)
       in
         { b: b1 { phase = Fall, ai = ai, seed = s', aim = if null feat then Nothing else Just { feat, score: b.score } }
         , evs: learned
         }
+
+-- | With `quick`, a CPU starts moving the moment its pair appears.
+noWait :: Env -> AiPlan -> AiPlan
+noWait env a = if env.quick then a { t = 0.0 } else a
 
 lose :: Board -> Step
 lose b =
@@ -230,7 +234,7 @@ update env dt b0 =
     case b.phase of
       Fall ->
         let
-          st = if isJust b.cpu then think dt b else quiet b
+          st = if isJust b.cpu then think env.quick dt b else quiet b
         in
           if st.b.phase /= Fall then st else appendEvs st.evs (fallTick env dt st.b)
       Settle ->
@@ -283,12 +287,12 @@ fallTick env dt b0 =
 
 -- | A CPU board presses one key towards its planned placement every few
 -- | moments, then drops the pair.
-think :: Number -> Board -> Step
-think dt b = case b.ai, b.cur, b.cpu of
+think :: Boolean -> Number -> Board -> Step
+think quick dt b = case b.ai, b.cur, b.cpu of
   Just a, Just c, Just lv ->
     let
       t = a.t + dt
-      tr = AI.traits lv
+      tr = if quick then (AI.traits lv) { stepMs = 0.0 } else AI.traits lv
     in
       if t < tr.stepMs then quiet (b { ai = Just a { t = t } })
       else

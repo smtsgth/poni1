@@ -11,6 +11,7 @@ module Jelly.Settings
   , saveBgm
   , saveVolume
   , savePage
+  , saveQuick
   , pageBgs
   ) where
 
@@ -40,6 +41,7 @@ type Settings =
   , volume :: Number
   , page :: PageBg
   , brain :: Memory
+  , quick :: Boolean
   }
 
 -- | Whole-page backgrounds, as named by the stylesheet's data-page rules.
@@ -57,6 +59,7 @@ load = do
   vol <- storeGet "jelly-vol" "0.6"
   page <- storeGet "jelly-page" "lemon"
   brain <- loadBrain
+  quick <- storeGet "jelly-quick" "0"
   let
     codes = split (Pattern ",") seats
     parsed = mapMaybe parseSeat codes
@@ -70,6 +73,7 @@ load = do
     , volume: fromMaybe 0.6 (Number.fromString vol)
     , page: if all (_ /= page) pageBgs then "lemon" else page
     , brain
+    , quick: quick == "1"
     }
 
 saveHi :: Int -> Effect Unit
@@ -94,6 +98,9 @@ saveBgm = storeSet "jelly-bgm" <<< bgmCode
 
 saveVolume :: Number -> Effect Unit
 saveVolume = storeSet "jelly-vol" <<< show
+
+saveQuick :: Boolean -> Effect Unit
+saveQuick q = storeSet "jelly-quick" (if q then "1" else "0")
 
 savePage :: PageBg -> Effect Unit
 savePage = storeSet "jelly-page"

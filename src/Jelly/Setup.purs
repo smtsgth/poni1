@@ -62,11 +62,24 @@ showSetup app = do
   showPanel SetupPanel
   renderSetup app
 
+-- | Show whether CPUs act with a delay.
+renderQuick :: App -> Effect Unit
+renderQuick app = do
+  g <- Ref.read app.g
+  D.byId "quick" >>= \b -> do
+    D.setAttr b "aria-pressed" (show g.quick)
+    D.setText b (if g.quick then "CPUの操作遅延：なし" else "CPUの操作遅延：あり")
+
 wireSetup :: App -> Effect Unit
 wireSetup app = do
   for_ (1 .. 4) \n -> D.byId ("np" <> show n) >>= \b -> D.onClick b (setPlayers app n)
   wireTrainer app
   let button id f = D.byId id >>= \el -> D.onClick el f
+  button "quick" do
+    g <- Ref.modify (\x -> x { quick = not x.quick }) app.g
+    S.saveQuick g.quick
+    renderQuick app
+  renderQuick app
   button "go" (start app)
   button "again" (start app)
   button "back" (showSetup app)
