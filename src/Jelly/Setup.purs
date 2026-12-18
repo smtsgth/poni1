@@ -68,9 +68,8 @@ renderQuick app = do
   g <- Ref.read app.g
   D.byId "qon" >>= \b -> D.setAttr b "aria-pressed" (show (not g.quick))
   D.byId "qoff" >>= \b -> D.setAttr b "aria-pressed" (show g.quick)
-  D.byId "grid" >>= \b -> do
-    D.setAttr b "aria-pressed" (show g.grid)
-    D.setText b (if g.grid then "盤面の点：あり" else "盤面の点：なし")
+  D.byId "gon" >>= \b -> D.setAttr b "aria-pressed" (show g.grid)
+  D.byId "goff" >>= \b -> D.setAttr b "aria-pressed" (show (not g.grid))
 
 wireSetup :: App -> Effect Unit
 wireSetup app = do
@@ -80,9 +79,9 @@ wireSetup app = do
     Ref.modify_ (_ { quick = q }) app.g
     S.saveQuick q
     renderQuick app
-  D.onClickId "grid" do
-    g <- Ref.modify (\x -> x { grid = not x.grid }) app.g
-    S.saveGrid g.grid
+  for_ [ Tuple "gon" true, Tuple "goff" false ] \(Tuple id on) -> D.onClickId id do
+    Ref.modify_ (_ { grid = on }) app.g
+    S.saveGrid on
     renderQuick app
   renderQuick app
   D.onClickId "go" (start app)

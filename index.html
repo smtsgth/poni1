@@ -72,7 +72,6 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-o
 .row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
 .pad{display:grid;grid-template-columns:repeat(5,minmax(0,64px));gap:8px;margin-top:16px;justify-content:center;width:100%}
 .pad button{height:58px;border:0;border-radius:18px;background:var(--panel);color:var(--ink);font:32px "Mochiy Pop One",sans-serif;box-shadow:0 5px 0 rgba(0,0,0,.25);touch-action:none;cursor:pointer}
-#grid{font-size:13px;padding:0 6px;width:100%}
 .seg{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}.seg button{padding:0 4px}
 .side .seg button[aria-pressed=true]{background:#ffd23f;color:#2a1638}
 .pad button:active{transform:translateY(3px);box-shadow:0 2px 0 rgba(0,0,0,.25)}
@@ -117,7 +116,7 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-o
     <div class="box solo"><b>ハイスコア</b><span id="hs">0</span></div>
     <div class="box" id="nnlive" hidden><b>ニューラル練習</b><div id="nnlivetxt"></div><button id="nnstop2">とめる</button></div>
     <div class="box"><label>BGM<select id="bgm"></select></label><div id="now">スタートで再生</div></div>
-    <div class="box"><button id="grid" aria-pressed="true">盤面の点：あり</button></div>
+    <div class="box"><b>盤面の点</b><div class="seg"><button id="gon" aria-pressed="true">あり</button><button id="goff" aria-pressed="false">なし</button></div></div>
     <div class="box"><b>CPUの操作遅延</b><div class="seg"><button id="qon" aria-pressed="true">あり</button><button id="qoff" aria-pressed="false">なし</button></div></div>
     <div class="box"><label>おんりょう<input type="range" id="vol" min="0" max="1" step="0.05"></label></div>
     <div class="box"><label>盤面の背景<select id="bgsel"></select></label></div>
