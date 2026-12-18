@@ -9,7 +9,7 @@ import Data.Maybe (fromMaybe)
 import Data.Tuple (Tuple(..))
 import Effect (Effect)
 import Effect.Ref as Ref
-import Jelly.App (App, seatsInPlay)
+import Jelly.App (App, draw, seatsInPlay)
 import Jelly.Dom as D
 import Jelly.Game (build, start)
 import Jelly.Players (Seat, controlsHelp, parseSeat, seatChoices, seatCode)
@@ -83,6 +83,8 @@ wireSetup app = do
     Ref.modify_ (_ { grid = on }) app.g
     S.saveGrid on
     renderQuick app
+    -- a paused game is not drawn each frame, so show the change now
+    D.nowMs >>= draw app
   renderQuick app
   D.onClickId "go" (start app)
   D.onClickId "again" (start app)
