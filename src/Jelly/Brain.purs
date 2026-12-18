@@ -2,13 +2,14 @@
 -- | the counter and buttons, learning from play, and the progress of practice.
 module Jelly.Brain
   ( renderBrain, keep, learnFrom, rememberGame, progress
+  , useBrain, useNew, freshId
   ) where
 
 import Prelude
 
 import Data.Array (filter, length)
-import Data.Foldable (for_)
-import Data.Maybe (Maybe(..))
+import Data.Foldable (for_, maximum)
+import Data.Maybe (Maybe(..), fromMaybe)
 import Effect (Effect)
 import Effect.Ref as Ref
 import Jelly.AI (neuralLevel)
@@ -16,7 +17,7 @@ import Jelly.AI.Neural (Memory, learn, learnRate)
 import Jelly.App (App)
 import Jelly.Core (Experience)
 import Jelly.Dom as D
-import Jelly.Brains (saveSlot, slots)
+import Jelly.Brains (loadSlot, saveSlot, setCurrent, slots)
 
 text :: String -> String -> Effect Unit
 text id s = D.byId id >>= (_ `D.setText` s)
@@ -67,3 +68,27 @@ rememberGame app = do
 -- | Practice progress, on the setup screen and in the side panel.
 progress :: String -> Effect Unit
 progress s = text "nnprog" s *> text "nnlivetxt" s
+
+-- | The next unused slot number.
+freshId :: Effect Int
+freshId = do
+  all' <- slots
+  pure (1 + fromMaybe 0 (maximum (map _.id all')))
+
+-- | Switch to a saved brain.
+useBrain :: App -> Int -> Effect Unit
+useBrain app id = do
+  cur <- Ref.read app.brain
+  loaded <- loadSlot id
+  for_ loaded \s -> do
+    setCurrent id
+    Ref.write { id, name: s.name, net: s.net, games: s.games, learn: cur.learn } app.brain
+    renderBrain app
+
+-- | Save a new brain and switch to it.
+useNew :: App -> Memory -> Effect Unit
+useNew app m = do
+  saveSlot m
+  setCurrent m.id
+  Ref.write m app.brain
+  renderBrain app

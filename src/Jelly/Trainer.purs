@@ -5,15 +5,14 @@ module Jelly.Trainer (wireTrainer) where
 import Prelude
 
 import Data.Array (head)
-import Data.Foldable (for_, maximum)
+import Data.Foldable (for_)
 import Data.Int (fromString)
 import Data.Maybe (fromMaybe)
 import Effect (Effect)
 import Effect.Ref as Ref
-import Jelly.AI.Neural (Memory)
 import Jelly.App (App)
-import Jelly.Brain (keep, progress, renderBrain)
-import Jelly.Brains (deleteSlot, loadSlot, newBrain, saveSlot, setCurrent, slots)
+import Jelly.Brain (freshId, keep, progress, useBrain, useNew)
+import Jelly.Brains (deleteSlot, newBrain, slots)
 import Jelly.Dom as D
 import Jelly.Practice (endPractice, practice)
 
@@ -46,35 +45,16 @@ wireTrainer app = do
   D.byId "nnslot" >>= \slotSel -> D.onChange slotSel \v -> for_ (fromString v) (useBrain app)
   D.byId "nnname" >>= \el -> D.onChange el \v -> keep app (_ { name = if v == "" then "ニューラル" else v })
   button "nnnew" do
-    all' <- slots
-    let id = 1 + fromMaybe 0 (maximum (map _.id all'))
+    id <- freshId
     m <- Ref.read app.brain
     useNew app ((newBrain id ("ニューラル" <> show id)) { learn = m.learn })
   button "nncopy" do
     m <- Ref.read app.brain
-    all' <- slots
-    useNew app m { id = 1 + fromMaybe 0 (maximum (map _.id all')), name = m.name <> "のコピー" }
+    id <- freshId
+    useNew app m { id = id, name = m.name <> "のコピー" }
   button "nndel" do
     m <- Ref.read app.brain
     deleteSlot m.id
     rest <- slots
     for_ (head rest) \s -> useBrain app s.id
     progress "削除しました"
-
--- | Switch to a saved brain.
-useBrain :: App -> Int -> Effect Unit
-useBrain app id = do
-  cur <- Ref.read app.brain
-  loaded <- loadSlot id
-  for_ loaded \s -> do
-    setCurrent id
-    Ref.write { id, name: s.name, net: s.net, games: s.games, learn: cur.learn } app.brain
-    renderBrain app
-
--- | Save a new brain and switch to it.
-useNew :: App -> Memory -> Effect Unit
-useNew app m = do
-  saveSlot m
-  setCurrent m.id
-  Ref.write m app.brain
-  renderBrain app
