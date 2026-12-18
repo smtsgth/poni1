@@ -5,7 +5,6 @@
 module Jelly.AI.Neural
   ( Brain
   , Memory
-  , fresh
   , brainOf
   , learnRate
   , nFeatures
@@ -34,11 +33,7 @@ import Jelly.Net as Net
 type Brain = { net :: Net, explore :: Number, deep :: Boolean }
 
 -- | What the neural CPU has learned so far and whether play teaches it more.
-type Memory = { net :: Net, games :: Int, learn :: Boolean }
-
--- | A CPU that has learned nothing yet.
-fresh :: Memory
-fresh = { net: newNet 2024, games: 0, learn: true }
+type Memory = { id :: Int, name :: String, net :: Net, games :: Int, learn :: Boolean }
 
 -- | The brain to play a game with: it tries odd moves now and then only while learning.
 brainOf :: Memory -> Brain

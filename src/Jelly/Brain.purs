@@ -7,6 +7,7 @@ module Jelly.Brain
 import Prelude
 
 import Data.Array (filter, length)
+import Data.Foldable (for_)
 import Data.Maybe (Maybe(..))
 import Effect (Effect)
 import Effect.Ref as Ref
@@ -15,7 +16,7 @@ import Jelly.AI.Neural (Memory, learn, learnRate)
 import Jelly.App (App)
 import Jelly.Core (Experience)
 import Jelly.Dom as D
-import Jelly.Settings as S
+import Jelly.Brains (saveSlot, slots)
 
 text :: String -> String -> Effect Unit
 text id s = D.byId id >>= (_ `D.setText` s)
@@ -29,6 +30,14 @@ renderBrain app = do
   D.byId "nnlearn" >>= \b -> do
     D.setAttr b "aria-pressed" (show m.learn)
     D.setText b ("対戦しながら学習：" <> (if m.learn then "する" else "しない"))
+  -- the saved brains, the one in use, and its name
+  saved <- slots
+  sel <- D.byId "nnslot"
+  D.setOptions sel (map (\s -> { value: show s.id, label: s.name <> "（" <> show s.games <> "試合）" }) saved)
+  D.setValue sel (show m.id)
+  D.byId "nnname" >>= (_ `D.setValue` m.name)
+  D.byId "nndel" >>= (_ `D.setHidden` (g.training || length saved <= 1))
+  for_ [ "nnslot", "nnname", "nnnew", "nncopy" ] \id -> D.byId id >>= (_ `D.setHidden` g.training)
   D.byId "nnlive" >>= (_ `D.setHidden` not g.training)
   D.byId "nntrain" >>= (_ `D.setHidden` g.training)
   D.byId "nnstop" >>= (_ `D.setHidden` not g.training)
@@ -39,7 +48,7 @@ renderBrain app = do
 keep :: App -> (Memory -> Memory) -> Effect Unit
 keep app f = do
   m <- Ref.modify f app.brain
-  S.saveBrain m
+  saveSlot m
   renderBrain app
 
 -- | The neural CPU learns from its play while the setting is on.
@@ -53,7 +62,7 @@ rememberGame app = do
   let played = length (filter (\b -> b.cpu == Just neuralLevel) bs)
   when (played > 0) do
     m <- Ref.modify (\x -> if x.learn then x { games = x.games + 1 } else x) app.brain
-    S.saveBrain m
+    saveSlot m
 
 -- | Practice progress, on the setup screen and in the side panel.
 progress :: String -> Effect Unit

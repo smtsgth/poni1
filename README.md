@@ -58,6 +58,7 @@ P で一時停止。スマホでは画面下のボタン（盤面タップで回
 | `src/Jelly/Train.purs` | 画面なしの自己対戦と、強さの測定 |
 | `src/Worker.purs` `src/FFI/Worker.*` | 練習用の Web Worker（`js/worker.js`）。1試合ぶんの自己対戦を受け持つ |
 | `src/Jelly/Brain.purs` | 学習の記録（対戦中の学習・試合数の保存）と、設定画面の表示 |
+| `src/Jelly/Brains.purs` | 重みの保存場所（複数のスロットを localStorage に保存。新規・複製・削除・名前変更・切り替え） |
 | `src/Jelly/Practice.purs` | 自己対戦の練習の進め方（Worker・ページ上） |
 | `src/Jelly/Trainer.purs` | 設定画面の学習ボタンと、試合数・参加数の選択 |
 | `src/Jelly/Render.purs` | 盤面の描画（つながったゼリー・落下中の組・粒・文字）と次の組 |
