@@ -15,7 +15,8 @@ import Jelly.Game (build, start)
 import Jelly.Players (Seat, controlsHelp, parseSeat, seatChoices, seatCode)
 import Jelly.Settings as S
 import Jelly.Sound as A
-import Jelly.Trainer (renderBrain, wireTrainer)
+import Jelly.Brain (renderBrain)
+import Jelly.Trainer (wireTrainer)
 import Jelly.View (Panel(..), showPanel)
 
 setPlayers :: App -> Int -> Effect Unit

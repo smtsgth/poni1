@@ -31,7 +31,8 @@ import Jelly.Players (assignKeys, boardLabel, cpuLevel, cpuName)
 import Jelly.Settings as S
 import Jelly.Sound (Wave(..))
 import Jelly.Sound as A
-import Jelly.Trainer (learnFrom, pausePracticeForPlay, rememberGame)
+import Jelly.Brain (learnFrom, rememberGame)
+import Jelly.Practice (pausePracticeForPlay)
 import Jelly.View (Panel(..), banner, clearBoards, makeBoard, showPanel)
 
 -- ---- events ----

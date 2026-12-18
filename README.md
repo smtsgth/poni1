@@ -57,7 +57,9 @@ P で一時停止。スマホでは画面下のボタン（盤面タップで回
 | `src/Jelly/Net.purs` | 小さなニューラルネットワーク（計算・勾配降下・保存形式） |
 | `src/Jelly/Train.purs` | 画面なしの自己対戦と、強さの測定 |
 | `src/Worker.purs` `src/FFI/Worker.*` | 練習用の Web Worker（`js/worker.js`）。1試合ぶんの自己対戦を受け持つ |
-| `src/Jelly/Trainer.purs` | 学習の記録（対戦中の学習・試合数の保存）、設定画面の学習ボタン、背景での練習 |
+| `src/Jelly/Brain.purs` | 学習の記録（対戦中の学習・試合数の保存）と、設定画面の表示 |
+| `src/Jelly/Practice.purs` | 自己対戦の練習の進め方（Worker・ページ上） |
+| `src/Jelly/Trainer.purs` | 設定画面の学習ボタンと、試合数・参加数の選択 |
 | `src/Jelly/Render.purs` | 盤面の描画（つながったゼリー・落下中の組・粒・文字）と次の組 |
 | `src/Jelly/Render/Pile.purs` | 積み上がったゼリーのつながり判定と、つながった体の描画 |
 | `src/Jelly/Render/Blob.purs` | ゼリー1個の描画（色・顔・つぶれ・まばたき） |
