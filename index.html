@@ -70,7 +70,8 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-o
 .nnbox p{min-height:1.4em}
 .row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
 .pad{display:grid;grid-template-columns:repeat(5,minmax(0,64px));gap:8px;margin-top:16px;justify-content:center;width:100%}
-.pad button{height:58px;border:0;border-radius:18px;background:var(--panel);color:var(--ink);font:22px "Mochiy Pop One",sans-serif;box-shadow:0 5px 0 rgba(0,0,0,.25);touch-action:none;cursor:pointer}
+.pad button{height:58px;border:0;border-radius:18px;background:var(--panel);color:var(--ink);font:32px "Mochiy Pop One",sans-serif;box-shadow:0 5px 0 rgba(0,0,0,.25);touch-action:none;cursor:pointer}
+#quick,#grid{font-size:13px;padding:0 6px;width:100%}
 .pad button:active{transform:translateY(3px);box-shadow:0 2px 0 rgba(0,0,0,.25)}
 .credit{font-size:13px;opacity:.7;margin-top:12px;text-align:center;max-width:640px}
 .credit a{color:inherit}
@@ -108,10 +109,11 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-o
     <div class="ov" id="pov" hidden><div class="ovb"><h2>一時停止中</h2><p>ひと休みしよう</p><button class="big" id="resume">つづける</button></div></div>
   </div>
   <div class="side">
-    <div class="box solo"><b>さいだい連鎖</b><span id="mc">0</span></div>
+    <div class="box solo"><b>最大連鎖</b><span id="mc">0</span></div>
     <div class="box solo"><b>ハイスコア</b><span id="hs">0</span></div>
     <div class="box" id="nnlive" hidden><b>ニューラル練習</b><div id="nnlivetxt"></div><button id="nnstop2">とめる</button></div>
     <div class="box"><label>BGM<select id="bgm"></select></label><div id="now">スタートで再生</div></div>
+    <div class="box"><button id="grid" aria-pressed="true">盤面の点：あり</button></div>
     <div class="box"><button id="quick" aria-pressed="false">CPUの操作遅延：あり</button></div>
     <div class="box"><label>おんりょう<input type="range" id="vol" min="0" max="1" step="0.05"></label></div>
     <div class="box"><label>盤面の背景<select id="bgsel"></select></label></div>

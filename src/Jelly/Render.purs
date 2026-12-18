@@ -71,10 +71,10 @@ drawBoard layers g s theme now env b = do
   let
     w = toNumber cols * s
     h = 12.0 * s
-    bgKey = show theme <> "/" <> show s <> (if BG.animated theme then "/" <> show now else "")
+    bgKey = show theme <> "/" <> show env.grid <> "/" <> show s <> (if BG.animated theme then "/" <> show now else "")
   keys <- Ref.read layers.keys
   when (keys.bg /= bgKey) do
-    BG.draw layers.bg theme w h s now boardMarks
+    BG.draw layers.bg theme (show env.grid) w h s now (boardMarks env.grid)
     Ref.write keys { bg = bgKey } layers.keys
   clearRect g 0.0 0.0 w h
   drawCells layers g s now b.grid (if b.phase == Pop then b.popT else 0.0) (inDanger b)
@@ -127,11 +127,11 @@ drawTexts g s w b = do
     fillText g t.s 0.0 0.0
     restore g
 
--- | Grid dots and the cross over the spawn column, painted into the cached background.
-boardMarks :: Ctx -> Number -> Effect Unit
-boardMarks g s = do
+-- | Grid dots (if `dots`) and the cross over the spawn column, painted into the cached background.
+boardMarks :: Boolean -> Ctx -> Number -> Effect Unit
+boardMarks dots g s = do
   fillStyle g "rgba(40,30,90,.1)"
-  for_ (0 .. 11) \y -> for_ (0 .. (cols - 1)) \x -> do
+  when dots $ for_ (0 .. 11) \y -> for_ (0 .. (cols - 1)) \x -> do
     beginPath g
     arc g ((toNumber x + 0.5) * s) ((toNumber y + 0.5) * s) (s * 0.05) 0.0 7.0
     fill g

@@ -1,7 +1,7 @@
 -- | Pieces the board backgrounds are made of: gradients, clouds, flowers,
 -- | bubbles, and the fixed random tables behind the moving layers.
 module Jelly.Background.Paint
-  ( rv, modN, vgrad, cloud, flower, sprite, cloudSprite, bubbles
+  ( Theme, hill, pine, round, rv, modN, vgrad, cloud, flower, sprite, cloudSprite, bubbles
   , cloudRs, sodaRs, seaRs, snowRs
   ) where
 
@@ -10,11 +10,58 @@ import Prelude
 import Data.Array (length, mapWithIndex, (!!), (..))
 import Data.Foldable (for_)
 import Data.Int (ceil, floor, toNumber)
-import Data.Maybe (fromMaybe)
+import Data.Maybe (Maybe, fromMaybe)
 import Data.Number (cos, sin)
 import Effect (Effect)
 import Jelly.Core (randoms)
-import Jelly.Gfx (Ctx, arc, beginPath, circle, ellipse, fill, fillRect, fillStyle, lineWidth, linearFill, stamp, stroke, strokeStyle, translate)
+import Jelly.Gfx (Ctx, arc, beginPath, circle, closePath, ellipse, fill, fillRect, fillStyle, lineTo, lineWidth, linearFill, moveTo, stamp, stroke, strokeStyle, translate)
+
+-- | A board background: a painting made once, and an optional moving layer
+-- | drawn over it each frame.
+type Theme =
+  { name :: String
+  , paint :: Ctx -> Number -> Number -> Number -> Effect Unit
+  , anim :: Maybe (Ctx -> Number -> Number -> Number -> Number -> Effect Unit)
+  }
+
+-- | A rolling hill: its ridge sits near height y with waves of size amp.
+hill :: Ctx -> Number -> Number -> Number -> Number -> Number -> String -> Effect Unit
+hill g w h y amp ph col = do
+  fillStyle g col
+  beginPath g
+  moveTo g 0.0 h
+  for_ (0 .. 24) \i -> do
+    let x = w * toNumber i / 24.0
+    lineTo g x (y + amp * sin (ph + toNumber i * 0.28))
+  lineTo g w h
+  closePath g
+  fill g
+
+-- | A fir tree with its tip at (x, y), `sz` tall.
+pine :: Ctx -> Number -> Number -> Number -> String -> Effect Unit
+pine g x y sz col = do
+  fillStyle g "#9a6b3f"
+  fillRect g (x - sz * 0.05) (y + sz * 0.75) (sz * 0.1) (sz * 0.25)
+  fillStyle g col
+  for_ (0 .. 2) \k -> do
+    let
+      top = y + toNumber k * sz * 0.22
+      half = sz * (0.2 + toNumber k * 0.09)
+    beginPath g
+    moveTo g x top
+    lineTo g (x + half) (top + sz * 0.38)
+    lineTo g (x - half) (top + sz * 0.38)
+    closePath g
+    fill g
+
+-- | A round-topped tree with its trunk foot at (x, y).
+round :: Ctx -> Number -> Number -> Number -> String -> Effect Unit
+round g x y sz col = do
+  fillStyle g "#a2724a"
+  fillRect g (x - sz * 0.05) (y - sz * 0.5) (sz * 0.1) (sz * 0.5)
+  circle g x (y - sz * 0.75) (sz * 0.4) col
+  circle g (x - sz * 0.25) (y - sz * 0.55) (sz * 0.28) col
+  circle g (x + sz * 0.25) (y - sz * 0.55) (sz * 0.28) col
 
 -- | Pseudo-random value k of a fixed sequence.
 rv :: Array Number -> Int -> Number

@@ -64,7 +64,8 @@ P で一時停止。スマホでは画面下のボタン（盤面タップで回
 | `src/Jelly/Render.purs` | 盤面の描画（つながったゼリー・落下中の組・粒・文字）と次の組 |
 | `src/Jelly/Render/Pile.purs` | 積み上がったゼリーのつながり判定と、つながった体の描画 |
 | `src/Jelly/Render/Blob.purs` | ゼリー1個の描画（色・顔・つぶれ・まばたき） |
-| `src/Jelly/Background.purs` | 盤面背景10種類 |
+| `src/Jelly/Background.purs` | 盤面背景（図案10種類＋風景10種類） |
+| `src/Jelly/Background/Scenes.purs` | 風景の盤面背景（にじ・さくら・ひまわり・もり・ゆうやけ・こうよう・ふじさん・ぼくじょう・くさはら・みかん） |
 | `src/Jelly/Background/Paint.purs` | 背景の部品（グラデーション・雲・花・泡）と動きの乱数表 |
 | `src/Jelly/Music.purs` | BGM の再生（オリジナル5曲、各5〜7分） |
 | `src/Jelly/Music/Songs.purs` | 5曲の楽譜データ（テンポ・調・楽器・コード進行・リズム） |

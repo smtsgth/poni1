@@ -28,8 +28,9 @@ import Jelly.Effects (ageParticles, ageTexts, chainText, sparks)
 import Jelly.Score (clearScore, garbageFor)
 
 -- | What a board needs to know about the game around it. `brain` is the neural
--- | CPU's network, if there is one; `quick` means CPUs act without any delay.
-type Env = { pairs :: Array Pair, players :: Int, elapsed :: Number, brain :: Maybe Brain, quick :: Boolean }
+-- | CPU's network, if there is one; `quick` means CPUs act without any delay and
+-- | `grid` shows the dots on the board.
+type Env = { pairs :: Array Pair, players :: Int, elapsed :: Number, brain :: Maybe Brain, quick :: Boolean, grid :: Boolean }
 
 data Ev = EvMove | EvRotate | EvLock | EvChain Int | EvGarbage | EvLose | EvAttack Int | EvLearn Experience
 
