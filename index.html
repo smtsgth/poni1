@@ -43,6 +43,7 @@ body:not(.multi) .gar{display:none}
 body.multi .solo{display:none}
 .side label{display:block;font-size:13px;font-weight:800;text-align:start}
 select,input[type=range]{width:100%;font:500 16px "M PLUS Rounded 1c",sans-serif;min-height:40px;border-radius:10px;border:2px solid var(--well);background:#fff;color:#2a1638;margin-top:2px}
+#nnlivetxt{font-size:12px;margin:4px 0;overflow-wrap:anywhere}
 #now{font-size:13px;margin-top:4px;opacity:.8;overflow-wrap:anywhere}
 .side button,.ovb button{font:800 15px "M PLUS Rounded 1c",sans-serif;border:0;border-radius:14px;min-height:44px;background:var(--well);color:#fff;cursor:pointer;padding:0 16px}
 button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
@@ -105,6 +106,7 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-o
   <div class="side">
     <div class="box solo"><b>さいだい連鎖</b><span id="mc">0</span></div>
     <div class="box solo"><b>ハイスコア</b><span id="hs">0</span></div>
+    <div class="box" id="nnlive" hidden><b>ニューラル練習</b><div id="nnlivetxt"></div><button id="nnstop2">とめる</button></div>
     <div class="box"><label>BGM<select id="bgm"></select></label><div id="now">スタートで再生</div></div>
     <div class="box"><label>おんりょう<input type="range" id="vol" min="0" max="1" step="0.05"></label></div>
     <div class="box"><label>盤面の背景<select id="bgsel"></select></label></div>

@@ -4,6 +4,7 @@ module Jelly.Train
   ( SelfPlay
   , newSelfPlay
   , newBattle
+  , playGame
   , tick
   , finished
   , scores
@@ -60,6 +61,12 @@ newBattle net explore rate deep levels seed = { boards, net, pairs, elapsed: 0.0
   pairs = pairsFrom seed 3000
   env0 = { pairs, players: length levels, elapsed: 0.0, brain: Just { net, explore, deep } }
   boards = mapWithIndex (\i lv -> (resetBoard env0 (newBoard i (Just lv) (seed + 977 * (i + 1)))).b) levels
+
+-- | Play a whole self-play game and return how it ended.
+playGame :: Net -> Number -> Number -> Int -> Int -> SelfPlay
+playGame net explore rate players seed = go (newSelfPlay net explore rate players seed)
+  where
+  go s = if finished s then s else go (tick s)
 
 finished :: SelfPlay -> Boolean
 finished s = s.elapsed >= limitMs || length (filter _.alive s.boards) <= 1

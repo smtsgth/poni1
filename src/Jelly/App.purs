@@ -27,6 +27,7 @@ import Effect (Effect)
 import Effect.Random (randomInt)
 import Effect.Ref (Ref)
 import Effect.Ref as Ref
+import FFI.Worker (Worker)
 import Jelly.AI.Neural (Memory, brainOf)
 import Jelly.Core (Board, Pair, nColors)
 import Jelly.Dom (Pad, byId, setText)
@@ -65,6 +66,7 @@ type App =
   , pads :: Ref (Array PadSt)
   , music :: Ref Music.MState
   , brain :: Ref Memory
+  , worker :: Ref (Maybe Worker) -- the practice worker, while it runs
   , notify :: String -> Effect Unit -- shows what the music is doing
   }
 
@@ -83,8 +85,9 @@ newApp set = do
   pads <- Ref.new []
   music <- Music.newMusic set.bgm
   brain <- Ref.new set.brain
+  worker <- Ref.new Nothing
   nowEl <- byId "now"
-  pure { g, boards, views, sizes, pairs, pads, music, brain, notify: setText nowEl }
+  pure { g, boards, views, sizes, pairs, pads, music, brain, worker, notify: setText nowEl }
 
 padIdle :: PadSt
 padIdle =

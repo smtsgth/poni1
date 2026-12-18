@@ -20,6 +20,7 @@ package:
     - maybe
     - now
     - numbers
+    - nullable
     - ordered-collections
     - partial
     - prelude

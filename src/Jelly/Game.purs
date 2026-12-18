@@ -31,7 +31,7 @@ import Jelly.Players (assignKeys, boardLabel, cpuLevel, cpuName)
 import Jelly.Settings as S
 import Jelly.Sound (Wave(..))
 import Jelly.Sound as A
-import Jelly.Trainer (learnFrom, rememberGame)
+import Jelly.Trainer (learnFrom, pausePracticeForPlay, rememberGame)
 import Jelly.View (Panel(..), banner, clearBoards, makeBoard, showPanel)
 
 -- ---- events ----
@@ -125,7 +125,8 @@ start app = do
   build app
   g <- Ref.read app.g
   th <- if g.randomTheme then randomInt 0 (length BG.names - 1) else pure g.theme
-  Ref.write g { theme = th, running = true, paused = false, elapsed = 0.0, training = false } app.g
+  Ref.write g { theme = th, running = true, paused = false, elapsed = 0.0 } app.g
+  pausePracticeForPlay app
   Ref.write [] app.pairs
   ensurePairs app
   env <- envOf app
