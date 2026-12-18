@@ -37,7 +37,7 @@ import Effect.Ref (Ref)
 import Effect.Ref as Ref
 import Effect.Unsafe (unsafePerformEffect)
 import FFI.WebAudio as W
-import Jelly.Sound.Font (Inst)
+import Jelly.Sound.Font (Inst, instrument)
 import Jelly.Sound.Font as Font
 
 type Graph = { ac :: W.AudioContext, sfx :: W.Node, out :: W.Node }
@@ -53,24 +53,6 @@ type State =
 state :: Ref State
 state = unsafePerformEffect $ Ref.new
   { graph: Nothing, vol: 0.6, noise: Nothing, insts: Map.empty, loading: Map.empty }
-
--- | Release time (seconds) and loudness of each instrument.
-instrument :: String -> { rel :: Number, lv :: Number }
-instrument = case _ of
-  "marimba" -> { rel: 0.15, lv: 0.9 }
-  "glockenspiel" -> { rel: 0.5, lv: 0.35 }
-  "flute" -> { rel: 0.12, lv: 0.75 }
-  "vibraphone" -> { rel: 0.6, lv: 0.7 }
-  "music_box" -> { rel: 0.6, lv: 0.55 }
-  "steel_drums" -> { rel: 0.25, lv: 0.75 }
-  "trumpet" -> { rel: 0.1, lv: 0.55 }
-  "pizzicato_strings" -> { rel: 0.12, lv: 0.6 }
-  "electric_piano_1" -> { rel: 0.35, lv: 0.5 }
-  "acoustic_guitar_nylon" -> { rel: 0.3, lv: 0.6 }
-  "string_ensemble_1" -> { rel: 0.5, lv: 0.3 }
-  "acoustic_bass" -> { rel: 0.08, lv: 1.0 }
-  "slap_bass_1" -> { rel: 0.06, lv: 0.75 }
-  _ -> { rel: 0.15, lv: 1.0 }
 
 withGraph :: (Graph -> Effect Unit) -> Effect Unit
 withGraph f = Ref.read state >>= \s -> for_ s.graph f
