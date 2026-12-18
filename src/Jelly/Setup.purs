@@ -66,9 +66,8 @@ showSetup app = do
 renderQuick :: App -> Effect Unit
 renderQuick app = do
   g <- Ref.read app.g
-  D.byId "quick" >>= \b -> do
-    D.setAttr b "aria-pressed" (show g.quick)
-    D.setText b (if g.quick then "CPUの操作遅延：なし" else "CPUの操作遅延：あり")
+  D.byId "qon" >>= \b -> D.setAttr b "aria-pressed" (show (not g.quick))
+  D.byId "qoff" >>= \b -> D.setAttr b "aria-pressed" (show g.quick)
   D.byId "grid" >>= \b -> do
     D.setAttr b "aria-pressed" (show g.grid)
     D.setText b (if g.grid then "盤面の点：あり" else "盤面の点：なし")
@@ -77,9 +76,9 @@ wireSetup :: App -> Effect Unit
 wireSetup app = do
   for_ (1 .. 4) \n -> D.byId ("np" <> show n) >>= \b -> D.onClick b (setPlayers app n)
   wireTrainer app
-  D.onClickId "quick" do
-    g <- Ref.modify (\x -> x { quick = not x.quick }) app.g
-    S.saveQuick g.quick
+  for_ [ Tuple "qon" false, Tuple "qoff" true ] \(Tuple id q) -> D.onClickId id do
+    Ref.modify_ (_ { quick = q }) app.g
+    S.saveQuick q
     renderQuick app
   D.onClickId "grid" do
     g <- Ref.modify (\x -> x { grid = not x.grid }) app.g
