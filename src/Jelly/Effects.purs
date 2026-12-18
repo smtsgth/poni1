@@ -29,11 +29,11 @@ sparks seed col row c = map spark (0 .. 7)
     in
       { x, y, vx: cos a * v / 120.0, vy: (sin a * v - 4.0) / 120.0, l: 1.0, r: rr, c }
 
--- | The word shown over column x, row y for chain number `chain`.
+-- | The word shown over column x, row y for chain number `chain` (2 or more).
 chainText :: Int -> Int -> Int -> FText
 chainText chain col row =
   { x: toNumber col + 0.5, y: toNumber row - 0.5, t: 0.0
-  , s: if chain > 1 then show chain <> "れんさ！" else "ぷるん！"
+  , s: show chain <> "れんさ！"
   }
 
 -- | Move sparks on by dt ms under gravity, dropping the ones that have faded.

@@ -165,7 +165,7 @@ checkClear env b = case findGroups (colorAt b.grid) of
       b1 = b
         { grid = foldl markPop b.grid (clearedBy (colorAt b.grid) gs)
         , chain = chain, maxChain = max b.maxChain chain, score = b.score + gained
-        , texts = snoc b.texts (chainText chain (colOf first) (rowOf first))
+        , texts = if chain > 1 then snoc b.texts (chainText chain (colOf first) (rowOf first)) else b.texts
         , phase = Pop, popT = 0.0, carry = garbage.carry, pending = b.pending - off
         }
     in
