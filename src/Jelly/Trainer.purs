@@ -25,34 +25,33 @@ defaultCount = 50
 
 wireTrainer :: App -> Effect Unit
 wireTrainer app = do
-  let button id f = D.byId id >>= \el -> D.onClick el f
-  button "nnlearn" (keep app (\m -> m { learn = not m.learn }))
+  D.onClickId "nnlearn" (keep app (\m -> m { learn = not m.learn }))
   sel <- D.byId "nncount"
   D.setOptions sel (map (\n -> { value: show n, label: show n <> " 試合" }) counts)
   D.setValue sel (show defaultCount)
   pl <- D.byId "nnplayers"
   D.setOptions pl (map (\n -> { value: show n, label: show n <> " 人対戦" }) [ 2, 3, 4 ])
-  button "nntrain" do
+  D.onClickId "nntrain" do
     n <- D.getValue sel
     ps <- D.getValue pl
     progress ""
     practice app (fromMaybe defaultCount (fromString n)) (fromMaybe 2 (fromString ps))
-  for_ [ "nnstop", "nnstop2" ] \id -> button id (endPractice app "練習をとめました")
-  button "nnreset" do
+  for_ [ "nnstop", "nnstop2" ] \id -> D.onClickId id (endPractice app "練習をとめました")
+  D.onClickId "nnreset" do
     keep app (\m -> (newBrain m.id m.name) { learn = m.learn })
     progress "学習をリセットしました"
   -- saved brains
   D.byId "nnslot" >>= \slotSel -> D.onChange slotSel \v -> for_ (fromString v) (useBrain app)
   D.byId "nnname" >>= \el -> D.onChange el \v -> keep app (_ { name = if v == "" then "ニューラル" else v })
-  button "nnnew" do
+  D.onClickId "nnnew" do
     id <- freshId
     m <- Ref.read app.brain
     useNew app ((newBrain id ("ニューラル" <> show id)) { learn = m.learn })
-  button "nncopy" do
+  D.onClickId "nncopy" do
     m <- Ref.read app.brain
     id <- freshId
     useNew app m { id = id, name = m.name <> "のコピー" }
-  button "nndel" do
+  D.onClickId "nndel" do
     m <- Ref.read app.brain
     deleteSlot m.id
     rest <- slots

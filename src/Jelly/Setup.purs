@@ -74,13 +74,12 @@ wireSetup :: App -> Effect Unit
 wireSetup app = do
   for_ (1 .. 4) \n -> D.byId ("np" <> show n) >>= \b -> D.onClick b (setPlayers app n)
   wireTrainer app
-  let button id f = D.byId id >>= \el -> D.onClick el f
-  button "quick" do
+  D.onClickId "quick" do
     g <- Ref.modify (\x -> x { quick = not x.quick }) app.g
     S.saveQuick g.quick
     renderQuick app
   renderQuick app
-  button "go" (start app)
-  button "again" (start app)
-  button "back" (showSetup app)
-  button "menu" (showSetup app)
+  D.onClickId "go" (start app)
+  D.onClickId "again" (start app)
+  D.onClickId "back" (showSetup app)
+  D.onClickId "menu" (showSetup app)

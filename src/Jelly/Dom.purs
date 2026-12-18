@@ -17,6 +17,7 @@ module Jelly.Dom
   , bodyClass
   , bodyAttr
   , onClick
+  , onClickId
   , onChange
   , onInput
   , windowSize
@@ -155,6 +156,10 @@ onWindow ty f = do
 
 onClick :: Element -> Effect Unit -> Effect Unit
 onClick el f = on "click" el (const f)
+
+-- | Run something when the element with this id is clicked.
+onClickId :: String -> Effect Unit -> Effect Unit
+onClickId id f = byId id >>= \el -> onClick el f
 
 onChange :: Element -> (String -> Effect Unit) -> Effect Unit
 onChange el f = on "change" el \_ -> getValue el >>= f
