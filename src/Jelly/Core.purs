@@ -4,8 +4,7 @@ module Jelly.Core where
 import Prelude
 
 import Control.Monad.ST (run, while)
-import Control.Monad.ST.Ref as STRef
-import Data.Array (concat, concatMap, filter, length, mapMaybe, replicate, snoc, (!!), (..))
+import Data.Array (concat, concatMap, filter, length, mapMaybe, replicate, (!!), (..))
 import Data.Unfoldable (unfoldr)
 import Data.Array.ST as STA
 import Data.Foldable (for_)
@@ -152,17 +151,17 @@ byColumns none column = map (\i -> fromMaybe none (columns !! colOf i >>= (_ !! 
 regions :: Int -> (Int -> Int -> Boolean) -> (Int -> Int -> Int -> Int -> Boolean) -> Array (Array Int)
 regions top member joined = run do
   seen <- STA.unsafeThaw (replicate (cols * rows) false)
-  res <- STRef.new []
+  res <- STA.new
   for_ (top .. (rows - 1)) \y -> for_ (0 .. (cols - 1)) \x -> do
     s <- STA.peek (ix x y) seen
     when (s /= Just true && member x y) do
       _ <- STA.poke (ix x y) true seen
       stack <- STA.unsafeThaw [ ix x y ]
-      grp <- STRef.new []
+      grp <- STA.new
       while (map (_ > 0) (STA.length stack)) do
         mi <- STA.pop stack
         for_ mi \i -> do
-          _ <- STRef.modify (_ `snoc` i) grp
+          _ <- STA.push i grp
           let px = colOf i
           let py = rowOf i
           for_ dirs \(Tuple ddx ddy) -> do
@@ -173,9 +172,9 @@ regions top member joined = run do
               when (sq /= Just true) do
                 _ <- STA.poke (ix qx qy) true seen
                 void $ STA.push (ix qx qy) stack
-      g <- STRef.read grp
-      void $ STRef.modify (_ `snoc` g) res
-  STRef.read res
+      g <- STA.unsafeFreeze grp
+      void $ STA.push g res
+  STA.unsafeFreeze res
 
 -- | Groups of 4 or more same-coloured (non-garbage) cells in the visible rows.
 findGroups :: (Int -> Int -> Int) -> Array (Array Int)

@@ -6,10 +6,14 @@ module Jelly.AI.Sim
 
 import Prelude
 
-import Data.Array (all, concatMap, filter, foldl, length, replicate, updateAt, (!!), (..))
-import Data.Foldable (sum)
+import Control.Monad.ST (ST, run, while)
+import Data.Array (all, concatMap, filter, foldl, length, replicate, unsafeIndex, updateAt, (!!), (..))
+import Data.Array.ST as STA
+import Data.Array.ST.Partial as STP
+import Data.Foldable (for_, sum)
 import Data.Maybe (Maybe(..), fromMaybe)
-import Jelly.Core (Cell, Grid, byColumns, clearedBy, colOf, cols, colourGroups, dxOf, ix, rowOf, rows)
+import Jelly.Core (Cell, Grid, byColumns, clearedBy, colOf, cols, dxOf, garb, ix, rowOf, rows)
+import Partial.Unsafe (unsafePartial)
 import Jelly.Score (clearScore)
 
 -- | Where a pair goes: the column of its first jelly and its rotation.
@@ -58,13 +62,59 @@ collapse g = byColumns (-1) column
     let vals = filter (_ >= 0) (map (at g x) (0 .. (rows - 1)))
     in replicate (rows - length vals) (-1) <> vals
 
+-- | Groups of same-coloured (non-garbage) cells in the visible rows, any size, as
+-- | lists of cell indexes. Does what `Core.colourGroups` does, on a plain grid, without
+-- | bounds checks: this runs for every placement the CPU considers.
+groupsOf :: IGrid -> Array (Array Int)
+groupsOf g = run do
+  seen <- STA.unsafeThaw (replicate (cols * rows) false)
+  res <- STA.new
+  for_ (1 .. (rows - 1)) \y -> for_ (0 .. (cols - 1)) \x -> do
+    let i0 = ix x y
+        c = colourAt i0
+    s0 <- seenAt seen i0
+    when (not s0 && c >= 0 && c /= garb) do
+      mark seen i0
+      stack <- STA.unsafeThaw [ i0 ]
+      grp <- STA.new
+      let
+        visit qx qy = when (qx >= 0 && qx < cols && qy >= 1 && qy < rows) do
+          let j = ix qx qy
+          when (colourAt j == c) do
+            sq <- seenAt seen j
+            when (not sq) do
+              mark seen j
+              void $ STA.push j stack
+      while (map (_ > 0) (STA.length stack)) do
+        mi <- STA.pop stack
+        for_ mi \i -> do
+          void $ STA.push i grp
+          let px = colOf i
+          let py = rowOf i
+          visit (px + 1) py
+          visit (px - 1) py
+          visit px (py + 1)
+          visit px (py - 1)
+      members <- STA.unsafeFreeze grp
+      void $ STA.push members res
+  STA.unsafeFreeze res
+  where
+  colourAt :: Int -> Int
+  colourAt i = unsafePartial (unsafeIndex g i)
+
+  seenAt :: forall h. STA.STArray h Boolean -> Int -> ST h Boolean
+  seenAt seen i = unsafePartial (STP.peek i seen)
+
+  mark :: forall h. STA.STArray h Boolean -> Int -> ST h Unit
+  mark seen i = void (unsafePartial (STP.poke i true seen))
+
 -- | Play out the chains on a grid: the grid left, chains made, jellies cleared and points earned.
 runChains :: IGrid -> Result
 runChains g0 = go g0 0 0 0
   where
   go g chain cleared points =
     let
-      groups = colourGroups (at g)
+      groups = groupsOf g
       gs = filter (\gp -> length gp >= 4) groups
     in
       if length gs == 0 then { g, chain, cleared, points, sizes: map length groups }

@@ -68,7 +68,7 @@ train lr n x target =
     dz = zipWith (\w hj -> err * w * (1.0 - hj * hj)) n.w2 h
   in
     n
-      { w1 = mapWithIndex (\i w -> w - lr * at dz (i / n.inp) * at x (i `mod` n.inp)) n.w1
+      { w1 = mapWithIndex (\i w -> w - lr * unsafePartial (unsafeIndex dz (i / n.inp)) * unsafePartial (unsafeIndex x (i `mod` n.inp))) n.w1
       , b1 = zipWith (\b d -> b - lr * d) n.b1 dz
       , w2 = zipWith (\w hj -> w - lr * err * hj) n.w2 h
       , b2 = n.b2 - lr * err

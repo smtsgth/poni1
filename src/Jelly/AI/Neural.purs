@@ -122,13 +122,13 @@ worth net f = prior f + Net.forward net f
 bestAfter :: Net -> IGrid -> Pair -> Number
 bestAfter net g p = foldl (\best m -> case place g m p.a p.b of
   Nothing -> best
-  Just r -> max best (outcome net r)) (-1.0e9) moves
+  Just r -> max best (outcome net r (features r.g r.sizes))) (-1.0e9) moves
 
 -- | The value of ending up at `r`: points now plus the discounted worth of the board, or a loss.
-outcome :: Net -> Result -> Number
-outcome net r
+outcome :: Net -> Result -> Array Number -> Number
+outcome net r f
   | at r.g 2 1 >= 0 = deathReward
-  | otherwise = rewardOf r.points + discount * worth net (features r.g r.sizes)
+  | otherwise = rewardOf r.points + discount * worth net f
 
 -- | Choose a placement for the pair `cur` (`nx` follows it). With `deep`, the few
 -- | best-looking placements are also tried against every placement of `nx`.
@@ -140,7 +140,7 @@ plan brain grid cur nx seed =
       Nothing -> acc
       Just r ->
         let f = features r.g r.sizes
-        in snoc acc { m, v: outcome brain.net r, f, r }) [] moves
+        in snoc acc { m, v: outcome brain.net r f, f, r }) [] moves
     candidates = if brain.deep then take 4 (sortBy (comparing (negate <<< _.v)) options) else options
     looked o
       | at o.r.g 2 1 >= 0 = o.v
