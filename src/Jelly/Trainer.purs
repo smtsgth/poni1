@@ -6,8 +6,9 @@ import Prelude
 
 import Data.Array (head)
 import Data.Foldable (for_)
-import Data.Int (fromString)
+import Data.Int (floor, fromString, round, toNumber)
 import Data.Maybe (fromMaybe)
+import Data.Number (log, log10e, pow)
 import Effect (Effect)
 import Effect.Ref as Ref
 import Jelly.App (App)
@@ -16,26 +17,37 @@ import Jelly.Brains (deleteSlot, newBrain, slots)
 import Jelly.Dom as D
 import Jelly.Practice (endPractice, practice)
 
--- | The numbers of practice games to choose from, and the one shown first.
-counts :: Array Int
-counts = [ 10, 20, 50, 100, 200, 500, 1000 ]
+-- | The slider runs 0..600 in hundredths of a power of ten, so the number of
+-- | practice games goes from 1 up to a million, kept to two significant figures.
+countAt :: Int -> Int
+countAt pos =
+  let
+    x = pow 10.0 (toNumber pos / 100.0)
+    mag = pow 10.0 (toNumber (max 0 (floor (log x * log10e + 1.0e-9) - 1)))
+  in
+    max 1 (round (toNumber (round (x / mag)) * mag))
 
-defaultCount :: Int
-defaultCount = 50
+defaultPos :: Int
+defaultPos = 170
 
 wireTrainer :: App -> Effect Unit
 wireTrainer app = do
   D.onClickId "nnlearn" (keep app (\m -> m { learn = not m.learn }))
-  sel <- D.byId "nncount"
-  D.setOptions sel (map (\n -> { value: show n, label: show n <> " 試合" }) counts)
-  D.setValue sel (show defaultCount)
+  rng <- D.byId "nnrange"
+  num <- D.byId "nnnum"
+  let
+    posOf v = fromMaybe defaultPos (fromString v)
+    showCount v = D.setText num (show (countAt (posOf v)) <> " 試合")
+  D.setValue rng (show defaultPos)
+  showCount (show defaultPos)
+  D.onInput rng showCount
   pl <- D.byId "nnplayers"
   D.setOptions pl (map (\n -> { value: show n, label: show n <> " 人対戦" }) [ 2, 3, 4 ])
   D.onClickId "nntrain" do
-    n <- D.getValue sel
+    n <- D.getValue rng
     ps <- D.getValue pl
     progress ""
-    practice app (fromMaybe defaultCount (fromString n)) (fromMaybe 2 (fromString ps))
+    practice app (countAt (posOf n)) (fromMaybe 2 (fromString ps))
   for_ [ "nnstop", "nnstop2" ] \id -> D.onClickId id (endPractice app "練習をとめました")
   D.onClickId "nnreset" do
     keep app (\m -> (newBrain m.id m.name) { learn = m.learn })

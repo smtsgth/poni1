@@ -65,6 +65,7 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-o
 .nnbox button{min-height:36px!important;font-size:13px!important;padding:0 12px!important;background:#fff!important;color:#2a1638!important;border:2px solid #ffc2d3!important}
 .nnbox button[aria-pressed=true]{background:#ffd23f!important;border-color:#2a1638!important}
 .nnbox button[hidden]{display:none}
+.nncount{display:block;width:100%;font-size:13px;font-weight:800;margin-top:6px;text-align:center}.nncount input{display:block;width:90%;margin:4px auto 0}
 .nnbox input{width:8em;min-height:36px;font:500 14px "M PLUS Rounded 1c",sans-serif;border-radius:10px;border:2px solid var(--well);padding:0 8px}
 .nnbox select{width:auto;min-height:36px;font-size:13px;margin:0}
 .nnbox p{min-height:1.4em}
@@ -97,7 +98,8 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-o
           <b id="nnstat"></b>
           <div class="row"><select id="nnslot" aria-label="使う重み"></select><input id="nnname" maxlength="12" aria-label="重みの名前"></div>
           <div class="row"><button id="nnnew">新規</button><button id="nncopy">複製</button><button id="nndel">削除</button></div>
-          <div class="row"><button id="nnlearn" aria-pressed="true"></button><select id="nnplayers" aria-label="練習に参加する数"></select><select id="nncount" aria-label="練習する試合数"></select><button id="nntrain">自己対戦で練習</button><button id="nnstop" hidden>とめる</button><button id="nnreset">学習をリセット</button></div>
+          <label class="nncount" id="nncount">練習する試合数：<b id="nnnum"></b><input type="range" id="nnrange" min="0" max="600" step="1"></label>
+          <div class="row"><button id="nnlearn" aria-pressed="true"></button><select id="nnplayers" aria-label="練習に参加する数"></select><button id="nntrain">自己対戦で練習</button><button id="nnstop" hidden>とめる</button><button id="nnreset">学習をリセット</button></div>
           <p id="nnprog"></p>
         </div>
         <button class="big" id="go">スタート</button>
