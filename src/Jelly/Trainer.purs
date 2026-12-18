@@ -5,6 +5,7 @@ module Jelly.Trainer (wireTrainer, renderBrain, learnFrom, rememberGame) where
 import Prelude
 
 import Data.Array (filter, length, (!!))
+import Data.Int (fromString)
 import Data.Maybe (Maybe(..), fromMaybe)
 import Effect (Effect)
 import Effect.Random (randomInt)
@@ -17,9 +18,12 @@ import Jelly.Dom as D
 import Jelly.Settings as S
 import Jelly.Train (SelfPlay, finished, newSelfPlay, scores, tick)
 
--- | How many practice games one press of the button plays.
-batch :: Int
-batch = 50
+-- | The numbers of practice games to choose from, and the one shown first.
+counts :: Array Int
+counts = [ 10, 20, 50, 100, 200, 500, 1000 ]
+
+defaultCount :: Int
+defaultCount = 50
 
 -- | Practice runs in slices of about this many milliseconds so the page stays alive.
 sliceMs :: Number
@@ -47,6 +51,7 @@ renderBrain app = do
   D.byId "nntrain" >>= (_ `D.setHidden` g.training)
   D.byId "nnstop" >>= (_ `D.setHidden` not g.training)
   D.byId "nnreset" >>= (_ `D.setHidden` g.training)
+  D.byId "nncount" >>= (_ `D.setHidden` g.training)
 
 keep :: App -> (Memory -> Memory) -> Effect Unit
 keep app f = do
@@ -108,7 +113,13 @@ wireTrainer :: App -> Effect Unit
 wireTrainer app = do
   let button id f = D.byId id >>= \el -> D.onClick el f
   button "nnlearn" (keep app (\m -> m { learn = not m.learn }))
-  button "nntrain" (text "nnprog" "" *> practice app batch)
+  sel <- D.byId "nncount"
+  D.setOptions sel (map (\n -> { value: show n, label: show n <> " 試合" }) counts)
+  D.setValue sel (show defaultCount)
+  button "nntrain" do
+    n <- D.getValue sel
+    text "nnprog" ""
+    practice app (fromMaybe defaultCount (fromString n))
   button "nnstop" (Ref.modify_ (_ { training = false }) app.g)
   button "nnreset" do
     keep app (\m -> fresh { learn = m.learn })
