@@ -43,7 +43,7 @@ P で一時停止。スマホでは画面下のボタン（盤面タップで回
 | `src/Main.purs` | 起動と毎フレームの流れ |
 | `src/Jelly/App.purs` | 動作中の状態（盤・設定・画面の大きさ）と共通の小道具 |
 | `src/Jelly/Game.purs` | 対戦の進行（盤づくり・開始・操作・攻撃・勝ち負け・一時停止） |
-| `src/Jelly/Setup.purs` | 始まりの画面（人数・席の選択） |
+| `src/Jelly/Setup.purs` | 設定画面（人数・席・ニューラルCPUの学習カード） |
 | `src/Jelly/Input.purs` | キーボード・ゲームパッド・画面ボタン |
 | `src/Jelly/SidePanel.purs` | サイドパネル（背景・BGMとBGM/効果音の音量・一時停止） |
 | `src/Jelly/Core.purs` | 型、盤面の基本操作、つながり判定、消える範囲 |
@@ -60,16 +60,13 @@ P で一時停止。スマホでは画面下のボタン（盤面タップで回
 | `src/Jelly/Brain.purs` | 学習の記録（対戦中の学習・試合数の保存）と、設定画面の表示 |
 | `src/Jelly/Brains.purs` | 重みの保存場所（複数のスロットを localStorage に保存。新規・複製・削除・名前変更・切り替え） |
 | `src/Jelly/Practice.purs` | 自己対戦の練習の進め方（Worker・ページ上） |
-| `src/Jelly/Trainer.purs` | 設定画面の学習ボタンと、試合数・参加数の選択 |
 | `src/Jelly/Render.purs` | 盤面の描画（つながったゼリー・落下中の組・粒・文字）と次の組 |
 | `src/Jelly/Render/Pile.purs` | 積み上がったゼリーのつながり判定と、つながった体の描画 |
 | `src/Jelly/Render/Blob.purs` | ゼリー1個の描画（色・顔・つぶれ・まばたき） |
-| `src/Jelly/Background.purs` | 全体の背景に使う絵20種類をまとめる |
 | `src/Jelly/Background/Patterns.purs` | 図案の絵10種類（あおぞら・ソーダ・いちごミルク など） |
 | `src/Jelly/Background/Scenes.purs` | 風景の絵10種類（にじ・さくら・ひまわり・もり・ゆうやけ・こうよう・ふじさん・ぼくじょう・くさはら・みかん） |
 | `src/Jelly/Background/Paint.purs` | 絵の部品（グラデーション・丘・木・雲・花） |
-| `src/Jelly/PageBg.purs` | 全体の背景：選んだ絵を画面の大きさで1度だけ描き、静止画として敷く |
-| `src/Jelly/Tiles.purs` | 盤面の背景に使う15種類の柄（スタイルシートの `[data-tile]` で描く） |
+| `src/Jelly/Backgrounds.purs` | 背景の選択：盤面の柄15種類と、全体の背景に使う絵20種類（静止画として敷く） |
 | `src/Jelly/Music.purs` | BGM の再生（オリジナル5曲、各5〜7分） |
 | `src/Jelly/Music/Songs.purs` | 5曲の楽譜データ（テンポ・調・楽器・コード進行・リズム） |
 | `src/Jelly/Music/Compose.purs` | 作曲（音階と和音、メロディの自動生成、曲の構成） |
@@ -79,8 +76,7 @@ P で一時停止。スマホでは画面下のボタン（盤面タップで回
 | `src/Jelly/Gfx.purs` | 描画の道具（canvas ライブラリを使用） |
 | `src/Jelly/Dom.purs` | ページ部品・入力・タイマー・保存の道具（web-dom / web-html などを使用） |
 | `src/Jelly/Sound.purs` | 効果音・楽器音の読み込みと再生・ドラム |
-| `src/Jelly/Sound/Font.purs` | 楽器サンプルの取得と復号 |
-| `src/Jelly/Base64.purs` | 楽器音データ（base64）の復号 |
+| `src/Jelly/Sound/Font.purs` | 楽器サンプルの取得と復号（base64 の復号を含む） |
 | `src/FFI/WebAudio.*` `src/FFI/Browser.*` | Web Audio とゲームパッドへの1行ずつの窓口 |
 | `js/app.js` `js/worker.js` | ビルド結果（`index.html` が `app.js` を、練習時に `worker.js` を読み込む） |
 | `sounds/*.js` | BGM 用の楽器サンプル |

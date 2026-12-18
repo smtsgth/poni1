@@ -36,7 +36,7 @@ import Jelly.Logic (Action, Env)
 import Jelly.Music as Music
 import Jelly.Players (Keys, Seat, defaultSeat)
 import Jelly.Settings (Settings)
-import Jelly.Tiles (tileAt)
+import Jelly.Backgrounds (tileAt)
 import Jelly.View (BoardView, Sizes, drawView)
 import Jelly.View as View
 

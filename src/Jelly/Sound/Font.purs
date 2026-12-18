@@ -1,18 +1,26 @@
 -- | Sampled instruments: soundfont scripts in `sounds/`, decoded note by note.
+-- | Base64 text is decoded here too, as the soundfont scripts hold their notes in it.
 module Jelly.Sound.Font (Inst, instrument, load) where
 
 import Prelude
 
 import Control.Monad.Except (runExcept)
-import Data.Array (sort)
+import Control.Monad.ST as ST
+import Data.Array (sort, length, (!!))
+import Data.Array.ST as STA
+import Data.ArrayBuffer.Typed as TA
+import Data.ArrayBuffer.Types (ArrayBuffer, Uint8Array)
+import Data.Char (toCharCode)
 import Data.Either (Either(..), either)
 import Data.Foldable (for_)
 import Data.Int (fromString)
 import Data.Map (Map)
 import Data.Map as Map
 import Data.Maybe (Maybe(..), fromMaybe, isJust)
+import Data.String.CodeUnits (toCharArray)
 import Data.Traversable (for)
 import Data.Tuple (Tuple(..))
+import Data.UInt as UInt
 import Effect (Effect)
 import Effect.Aff (Aff, makeAff, nonCanceler)
 import Effect.Class (liftEffect)
@@ -22,7 +30,6 @@ import FFI.WebAudio as W
 import Foreign (Foreign, readString, unsafeToForeign)
 import Foreign.Index (readProp)
 import Foreign.Keys (keys)
-import Jelly.Base64 as Base64
 import Promise.Aff (toAffE)
 import Web.DOM.Document (createElement)
 import Web.DOM.Element (setAttribute)
@@ -69,7 +76,7 @@ load ac name = do
   ks <- either (const (pure [])) pure (runExcept (keys raw))
   pairs <- for ks \k -> do
     txt <- either (const (pure "")) pure (runExcept (readProp k raw >>= readString))
-    bytes <- liftEffect (Base64.decode txt)
+    bytes <- liftEffect (decodeBase64 txt)
     buf <- toAffE (W.decodeAudioData ac bytes)
     pure (Tuple (fromMaybe 0 (fromString k)) buf)
   pure { notes: sort (map (\(Tuple k _) -> k) pairs), buf: Map.fromFoldable pairs }
@@ -95,3 +102,41 @@ instrument = case _ of
   "acoustic_bass" -> { rel: 0.08, lv: 1.0 }
   "slap_bass_1" -> { rel: 0.06, lv: 0.75 }
   _ -> { rel: 0.15, lv: 1.0 }
+
+-- ---- base64 ----
+
+b64Value :: Int -> Int
+b64Value c
+  | c >= 65 && c <= 90 = c - 65
+  | c >= 97 && c <= 122 = c - 71
+  | c >= 48 && c <= 57 = c + 4
+  | c == 43 = 62
+  | c == 47 = 63
+  | otherwise = -1
+
+-- | Decode base64 text into bytes.
+base64Bytes :: String -> Array Int
+base64Bytes str = STA.run do
+  out <- STA.new
+  let codes = map toCharCode (toCharArray str)
+  let len = length codes
+  ST.for 0 ((len + 3) / 4) \j -> do
+    let
+      i = j * 4
+      at k = fromMaybe (-1) (map b64Value (codes !! (i + k)))
+      a = at 0
+      b = at 1
+      c = at 2
+      d = at 3
+    when (a >= 0 && b >= 0) do
+      void $ STA.push (((a * 4) + (b / 16)) `mod` 256) out
+      when (c >= 0) do
+        void $ STA.push (((b `mod` 16) * 16 + c / 4) `mod` 256) out
+        when (d >= 0) $ void $ STA.push (((c `mod` 4) * 64 + d) `mod` 256) out
+  pure out
+
+-- | Decode base64 text into a buffer of bytes.
+decodeBase64 :: String -> Effect ArrayBuffer
+decodeBase64 str = do
+  u8 :: Uint8Array <- TA.fromArray (map UInt.fromInt (base64Bytes str))
+  pure (TA.buffer u8)

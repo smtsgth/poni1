@@ -22,7 +22,7 @@ import Effect (Effect)
 import Effect.Random (randomInt)
 import Effect.Ref as Ref
 import Jelly.App (App, applyTile, ensurePairs, envOf, firstHuman, modifyBoard, padIdle, relayout, seatsInPlay, withView)
-import Jelly.Tiles (tiles)
+import Jelly.Backgrounds (tiles)
 import Jelly.Core (Board, Phase(..))
 import Jelly.Dom as D
 import Jelly.Logic (Action(..), Ev(..), Step, input, newBoard, resetBoard, update)

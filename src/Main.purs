@@ -10,7 +10,7 @@ import Jelly.Dom as D
 import Jelly.Game (advance, build, updSide)
 import Jelly.Input (poll, wireKeys, wireTouch)
 import Jelly.Music as Music
-import Jelly.PageBg as PageBg
+import Jelly.Backgrounds (setPageLater)
 import Jelly.Settings as S
 import Jelly.Setup (renderSetup, wireSetup)
 import Jelly.SidePanel (wireSidePanel)
@@ -43,7 +43,7 @@ main = do
   D.onResize do
     relayout app
     g <- Ref.read app.g
-    PageBg.setPageLater g.page
+    setPageLater g.page
   Music.setMode app.music app.notify set.bgm
   D.every 25 (Music.tick app.music app.notify)
   build app

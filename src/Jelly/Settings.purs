@@ -25,11 +25,10 @@ import Data.String (Pattern(..), joinWith, split)
 import Effect (Effect)
 import Jelly.Dom (storeGet, storeSet)
 import Jelly.AI.Neural (Memory)
-import Jelly.Background as BG
 import Jelly.Brains (loadBrain)
 import Jelly.Music (Bgm, bgmCode, parseBgm)
 import Jelly.Players (Seat, defaultSeat, parseSeat, seatCode)
-import Jelly.Tiles (tiles)
+import Jelly.Backgrounds (names, tiles)
 
 type Settings =
   { hi :: Int
@@ -76,7 +75,7 @@ load = do
     , bgm: parseBgm bgm
     , volume: fromMaybe 0.6 (Number.fromString vol)
     , sfxVolume: fromMaybe 1.0 (Number.fromString sfxVol)
-    , page: inRange (length BG.names) (fromMaybe 0 (fromString page))
+    , page: inRange (length names) (fromMaybe 0 (fromString page))
     , brain
     , quick: quick == "1"
     , grid: grid == "1"

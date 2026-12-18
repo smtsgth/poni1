@@ -12,15 +12,13 @@ import Effect (Effect)
 import Effect.Random (randomInt)
 import Effect.Ref as Ref
 import Jelly.App (App, applyTile)
-import Jelly.Background as BG
 import Jelly.Dom as D
 import Jelly.Game (togglePause)
 import Jelly.Music as Music
-import Jelly.PageBg as PageBg
 import Jelly.Settings (Settings)
 import Jelly.Settings as S
 import Jelly.Sound as A
-import Jelly.Tiles (tiles)
+import Jelly.Backgrounds (names, setPage, tiles)
 
 -- | Minutes and seconds, as 5:07.
 mmss :: Number -> String
@@ -46,14 +44,14 @@ wireSidePanel app set = do
     applyTile app
   -- page background (paintings)
   pagebg <- D.byId "pagebg"
-  D.setOptions pagebg (mapWithIndex (\i n -> { value: show i, label: n }) BG.names)
+  D.setOptions pagebg (mapWithIndex (\i n -> { value: show i, label: n }) names)
   D.setValue pagebg (show set.page)
   D.bodyAttr "data-page" "on"
-  PageBg.setPage set.page
+  setPage set.page
   D.onChange pagebg \v -> for_ (fromString v) \i -> do
     Ref.modify_ (_ { page = i }) app.g
     S.savePage i
-    PageBg.setPage i
+    setPage i
   -- music
   bgm <- D.byId "bgm"
   D.setOptions bgm
