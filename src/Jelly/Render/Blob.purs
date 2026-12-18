@@ -57,7 +57,7 @@ paintBlob :: Ctx -> Number -> Int -> BlobOpts -> Boolean -> Effect Unit
 paintBlob g s c o blink = do
   let
     k = palette c
-    r = s * 0.495 * o.scale
+    r = s * 0.515 * o.scale
     tt = 1.0 - o.sq
     w = sin (tt * pi * 3.0) * o.sq * 0.28
     sx = 1.0 + w

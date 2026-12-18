@@ -41,9 +41,9 @@ shape :: Ctx -> Number -> Grid -> Int -> Int -> Number -> Effect Unit
 shape g s grid x y e = do
   let
     m = s * 0.005
-    rr = s * 0.44
-    h0 = s * 0.42
-    hw = s * 0.32
+    rr = s * 0.47
+    h0 = s * 0.44
+    hw = s * 0.35
     fx = toNumber x
     fy = toNumber y
     x0 = fx * s + m - e
