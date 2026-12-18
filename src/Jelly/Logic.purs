@@ -153,24 +153,29 @@ checkClear env b = case findGroups (colorAt b.grid) of
   [] ->
     if b.pending > 0 && not b.garbDone then dropGarbage (b { garbDone = true, phase = Settle })
     else spawn env b
-  gs ->
-    let
-      chain = b.chain + 1
-      colourOf i = fromMaybe 0 (map _.c (cellIx b.grid i))
-      gained = clearScore chain (map (\gp -> { size: length gp, color: fromMaybe 0 (map colourOf (gp !! 0)) }) gs)
-      first = fromMaybe 0 (gs !! 0 >>= (_ !! 0))
-      -- garbage earned first cancels garbage on its way here
-      garbage = garbageFor (env.players > 1) (gained + b.carry)
-      off = min b.pending garbage.send
-      att = garbage.send - off
-      b1 = b
-        { grid = foldl markPop b.grid (clearedBy (colorAt b.grid) gs)
-        , chain = chain, maxChain = max b.maxChain chain, score = b.score + gained
-        , texts = if chain > 1 then snoc b.texts (chainText chain (colOf first) (rowOf first)) else b.texts
-        , phase = Pop, popT = 0.0, carry = garbage.carry, pending = b.pending - off
-        }
-    in
-      { b: b1, evs: [ EvChain chain ] <> (if att > 0 then [ EvAttack att ] else []) }
+  gs -> popGroups env b gs
+
+-- | Start popping the groups of four or more: score them, count the chain,
+-- | and send or cancel garbage with what they earn.
+popGroups :: Env -> Board -> Array (Array Int) -> Step
+popGroups env b gs =
+  let
+    chain = b.chain + 1
+    colourOf i = fromMaybe 0 (map _.c (cellIx b.grid i))
+    gained = clearScore chain (map (\gp -> { size: length gp, color: fromMaybe 0 (map colourOf (gp !! 0)) }) gs)
+    first = fromMaybe 0 (gs !! 0 >>= (_ !! 0))
+    -- garbage earned first cancels garbage on its way here
+    garbage = garbageFor (env.players > 1) (gained + b.carry)
+    off = min b.pending garbage.send
+    att = garbage.send - off
+    b1 = b
+      { grid = foldl markPop b.grid (clearedBy (colorAt b.grid) gs)
+      , chain = chain, maxChain = max b.maxChain chain, score = b.score + gained
+      , texts = if chain > 1 then snoc b.texts (chainText chain (colOf first) (rowOf first)) else b.texts
+      , phase = Pop, popT = 0.0, carry = garbage.carry, pending = b.pending - off
+      }
+  in
+    { b: b1, evs: [ EvChain chain ] <> (if att > 0 then [ EvAttack att ] else []) }
   where
   markPop g i = case cellIx g i of
     Just c -> fromMaybe g (updateAt i (Just c { pop = true }) g)
