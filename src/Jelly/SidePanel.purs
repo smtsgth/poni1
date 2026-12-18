@@ -11,14 +11,16 @@ import Data.Number as Number
 import Effect (Effect)
 import Effect.Random (randomInt)
 import Effect.Ref as Ref
-import Jelly.App (App)
+import Jelly.App (App, applyTile)
 import Jelly.Background as BG
 import Jelly.Dom as D
 import Jelly.Game (togglePause)
 import Jelly.Music as Music
+import Jelly.PageBg as PageBg
 import Jelly.Settings (Settings)
 import Jelly.Settings as S
 import Jelly.Sound as A
+import Jelly.Tiles (tiles)
 
 -- | Minutes and seconds, as 5:07.
 mmss :: Number -> String
@@ -28,25 +30,30 @@ mmss sec = show (t / 60) <> ":" <> (if t `mod` 60 < 10 then "0" else "") <> show
 
 wireSidePanel :: App -> Settings -> Effect Unit
 wireSidePanel app set = do
-  -- board background
+  -- board background (tiled)
   bgsel <- D.byId "bgsel"
-  D.setOptions bgsel (mapWithIndex (\i n -> { value: show i, label: n }) BG.names <> [ { value: "rand", label: "ゲームごとにランダム" } ])
+  D.setOptions bgsel (mapWithIndex (\i t -> { value: show i, label: t.name }) tiles <> [ { value: "rand", label: "ゲームごとにランダム" } ])
   D.setValue bgsel (if set.randomTheme then "rand" else show set.theme)
-  D.onChange bgsel \v -> case fromString v of
-    Just t -> do
-      Ref.modify_ (_ { theme = t, randomTheme = false }) app.g
-      S.saveTheme t
-    Nothing -> do
-      t <- randomInt 0 (length BG.names - 1)
-      Ref.modify_ (_ { theme = t, randomTheme = true }) app.g
-      S.saveRandomTheme
-  -- page background
+  D.onChange bgsel \v -> do
+    case fromString v of
+      Just t -> do
+        Ref.modify_ (_ { theme = t, randomTheme = false }) app.g
+        S.saveTheme t
+      Nothing -> do
+        t <- randomInt 0 (length tiles - 1)
+        Ref.modify_ (_ { theme = t, randomTheme = true }) app.g
+        S.saveRandomTheme
+    applyTile app
+  -- page background (paintings)
   pagebg <- D.byId "pagebg"
-  D.setValue pagebg set.page
-  D.bodyAttr "data-page" set.page
-  D.onChange pagebg \v -> do
-    D.bodyAttr "data-page" v
-    S.savePage v
+  D.setOptions pagebg (mapWithIndex (\i n -> { value: show i, label: n }) BG.names)
+  D.setValue pagebg (show set.page)
+  D.bodyAttr "data-page" "on"
+  PageBg.setPage set.page
+  D.onChange pagebg \v -> for_ (fromString v) \i -> do
+    Ref.modify_ (_ { page = i }) app.g
+    S.savePage i
+    PageBg.setPage i
   -- music
   bgm <- D.byId "bgm"
   D.setOptions bgm

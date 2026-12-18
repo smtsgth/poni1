@@ -64,10 +64,12 @@ P で一時停止。スマホでは画面下のボタン（盤面タップで回
 | `src/Jelly/Render.purs` | 盤面の描画（つながったゼリー・落下中の組・粒・文字）と次の組 |
 | `src/Jelly/Render/Pile.purs` | 積み上がったゼリーのつながり判定と、つながった体の描画 |
 | `src/Jelly/Render/Blob.purs` | ゼリー1個の描画（色・顔・つぶれ・まばたき） |
-| `src/Jelly/Background.purs` | 盤面背景の選択と描画（図案10種類＋風景10種類をまとめる） |
-| `src/Jelly/Background/Patterns.purs` | 図案の盤面背景10種類（あおぞら・ソーダ・いちごミルク など） |
-| `src/Jelly/Background/Scenes.purs` | 風景の盤面背景（にじ・さくら・ひまわり・もり・ゆうやけ・こうよう・ふじさん・ぼくじょう・くさはら・みかん） |
-| `src/Jelly/Background/Paint.purs` | 背景の部品（グラデーション・雲・花・泡）と動きの乱数表 |
+| `src/Jelly/Background.purs` | 全体の背景に使う絵20種類をまとめる |
+| `src/Jelly/Background/Patterns.purs` | 図案の絵10種類（あおぞら・ソーダ・いちごミルク など） |
+| `src/Jelly/Background/Scenes.purs` | 風景の絵10種類（にじ・さくら・ひまわり・もり・ゆうやけ・こうよう・ふじさん・ぼくじょう・くさはら・みかん） |
+| `src/Jelly/Background/Paint.purs` | 絵の部品（グラデーション・丘・木・雲・花） |
+| `src/Jelly/PageBg.purs` | 全体の背景：選んだ絵を画面の大きさで1度だけ描き、静止画として敷く |
+| `src/Jelly/Tiles.purs` | 盤面の背景に使う15種類の柄（スタイルシートの `[data-tile]` で描く） |
 | `src/Jelly/Music.purs` | BGM の再生（オリジナル5曲、各5〜7分） |
 | `src/Jelly/Music/Songs.purs` | 5曲の楽譜データ（テンポ・調・楽器・コード進行・リズム） |
 | `src/Jelly/Music/Compose.purs` | 作曲（音階と和音、メロディの自動生成、曲の構成） |

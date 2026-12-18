@@ -13,7 +13,6 @@ import Effect (Effect)
 import Effect.Ref (Ref)
 import Effect.Ref as Ref
 import Jelly.Gfx (CanvasEl, Ctx, arc, beginPath, circle, clearRect, drawCanvas, fill, fillStyle, fillText, font, globalAlpha, lineTo, lineWidth, moveTo, restore, roundCaps, save, scale, stroke, strokeStyle, strokeText, translate)
-import Jelly.Background as BG
 import Jelly.Core (Board, Grid, Pair, Phase(..), cellAt, cols, ix, popMs, rows)
 import Jelly.Effects (textMs)
 import Jelly.Logic (Env, childOf, fallOffset, ghostCells, inDanger, pairAt)
@@ -64,17 +63,18 @@ drawCells layers g s now grid popT danger = do
   where
   maybe0 = fromMaybe 0
 
--- | Draw a board on `g`; its background goes on the layer underneath, and
--- | is painted again only when it moves or changes.
-drawBoard :: Layers -> Ctx -> Number -> Int -> Number -> Env -> Board -> Effect Unit
-drawBoard layers g s theme now env b = do
+-- | Draw a board on `g`. The layer underneath carries the grid dots and the
+-- | cross over the spawn column; it is painted again only when they change.
+drawBoard :: Layers -> Ctx -> Number -> Number -> Env -> Board -> Effect Unit
+drawBoard layers g s now env b = do
   let
     w = toNumber cols * s
     h = 12.0 * s
-    bgKey = show theme <> "/" <> show env.grid <> "/" <> show s <> (if BG.animated theme then "/" <> show now else "")
+    bgKey = show env.grid <> "/" <> show s
   keys <- Ref.read layers.keys
   when (keys.bg /= bgKey) do
-    BG.draw layers.bg theme (show env.grid) w h s now (boardMarks env.grid)
+    clearRect layers.bg 0.0 0.0 w h
+    boardMarks env.grid layers.bg s
     Ref.write keys { bg = bgKey } layers.keys
   clearRect g 0.0 0.0 w h
   drawCells layers g s now b.grid (if b.phase == Pop then b.popT else 0.0) (inDanger b)

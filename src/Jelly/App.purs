@@ -13,6 +13,7 @@ module Jelly.App
   , ensurePairs
   , withView
   , draw
+  , applyTile
   , relayout
   ) where
 
@@ -30,11 +31,12 @@ import Effect.Ref as Ref
 import FFI.Worker (Worker)
 import Jelly.AI.Neural (Memory, brainOf)
 import Jelly.Core (Board, Pair, nColors)
-import Jelly.Dom (Pad, byId, setText)
+import Jelly.Dom (Pad, byId, setAttr, setText)
 import Jelly.Logic (Action, Env)
 import Jelly.Music as Music
 import Jelly.Players (Keys, Seat, defaultSeat)
 import Jelly.Settings (Settings)
+import Jelly.Tiles (tileAt)
 import Jelly.View (BoardView, Sizes, drawView)
 import Jelly.View as View
 
@@ -45,7 +47,8 @@ type G =
   { running :: Boolean
   , paused :: Boolean
   , elapsed :: Number
-  , theme :: Int
+  , theme :: Int -- the board background, an index into the tiles
+  , page :: Int -- the page background, an index into the paintings
   , randomTheme :: Boolean
   , hi :: Int
   , players :: Int
@@ -76,7 +79,7 @@ newApp :: Settings -> Effect App
 newApp set = do
   g <- Ref.new
     { running: false, paused: false, elapsed: 0.0
-    , theme: set.theme, randomTheme: set.randomTheme, hi: set.hi
+    , theme: set.theme, page: set.page, randomTheme: set.randomTheme, hi: set.hi
     , players: set.players, seats: set.seats
     , keys: [], last: 0.0, sideT: 0.0, hold: Nothing, quick: set.quick, grid: set.grid, training: false
     }
@@ -133,14 +136,20 @@ ensurePairs app = do
 withView :: App -> Int -> (BoardView -> Effect Unit) -> Effect Unit
 withView app i f = Ref.read app.views >>= \vs -> for_ (vs !! i) f
 
+-- | Give every board the tiled background that is chosen.
+applyTile :: App -> Effect Unit
+applyTile app = do
+  g <- Ref.read app.g
+  vs <- Ref.read app.views
+  for_ vs \v -> setAttr v.bgEl "data-tile" (tileAt g.theme).code
+
 draw :: App -> Number -> Effect Unit
 draw app now = do
-  g <- Ref.read app.g
   bs <- Ref.read app.boards
   vs <- Ref.read app.views
   z <- Ref.read app.sizes
   env <- envOf app
-  for_ (Array.zip vs bs) \(Tuple v b) -> drawView v z g.theme now env b
+  for_ (Array.zip vs bs) \(Tuple v b) -> drawView v z now env b
 
 -- | Fit the boards to the window again.
 relayout :: App -> Effect Unit

@@ -21,8 +21,8 @@ import Data.Tuple (Tuple(..))
 import Effect (Effect)
 import Effect.Random (randomInt)
 import Effect.Ref as Ref
-import Jelly.App (App, ensurePairs, envOf, firstHuman, modifyBoard, padIdle, relayout, seatsInPlay, withView)
-import Jelly.Background as BG
+import Jelly.App (App, applyTile, ensurePairs, envOf, firstHuman, modifyBoard, padIdle, relayout, seatsInPlay, withView)
+import Jelly.Tiles (tiles)
 import Jelly.Core (Board, Phase(..))
 import Jelly.Dom as D
 import Jelly.Logic (Action(..), Ev(..), Step, input, newBoard, resetBoard, update)
@@ -116,6 +116,7 @@ build app = do
     when gg.running (doInput app i ARotR false)
     pure gg.running
   D.bodyClass "multi" (g.players > 1)
+  applyTile app
   relayout app
 
 -- ---- flow ----
@@ -125,8 +126,9 @@ start app = do
   A.init
   build app
   g <- Ref.read app.g
-  th <- if g.randomTheme then randomInt 0 (length BG.names - 1) else pure g.theme
+  th <- if g.randomTheme then randomInt 0 (length tiles - 1) else pure g.theme
   Ref.write g { theme = th, running = true, paused = false, elapsed = 0.0 } app.g
+  applyTile app
   pausePracticeForPlay app
   Ref.write [] app.pairs
   ensurePairs app

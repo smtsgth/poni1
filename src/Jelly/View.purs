@@ -127,9 +127,9 @@ layout vs = do
   px k v = k <> ":" <> show v <> "px;"
 
 -- | Draw one board and its preview; touch the score and garbage icons only when they change.
-drawView :: BoardView -> Sizes -> Int -> Number -> Env -> Board -> Effect Unit
-drawView v z theme now env b = do
-  drawBoard v.layers v.ctx z.s theme now env b
+drawView :: BoardView -> Sizes -> Number -> Env -> Board -> Effect Unit
+drawView v z now env b = do
+  drawBoard v.layers v.ctx z.s now env b
   shown <- Ref.read v.shown
   let next = nextKey now env b
   when (shown.next /= next) $ drawNext v.nctx z.nxw z.nxh now env b

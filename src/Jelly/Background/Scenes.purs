@@ -7,13 +7,11 @@ import Prelude
 import Data.Array (zip, (..))
 import Data.Foldable (for_)
 import Data.Int (toNumber)
-import Data.Maybe (Maybe(..))
-import Data.Number (sin)
 import Data.Tuple (Tuple(..))
 import Effect (Effect)
-import Jelly.Background.Paint (Theme, cloud, cloudRs, cloudSprite, flower, hill, modN, pine, round, rv, sprite, vgrad)
+import Jelly.Background.Paint (Theme, cloud, flower, hill, pine, round, rv, vgrad)
 import Jelly.Core (randoms)
-import Jelly.Gfx (Ctx, arc, beginPath, circle, closePath, ellipse, fill, fillRect, fillStyle, lineTo, lineWidth, moveTo, roundCaps, stroke, strokeStyle)
+import Jelly.Gfx (Ctx, arc, beginPath, circle, closePath, fill, fillRect, fillStyle, lineTo, lineWidth, moveTo, roundCaps, stroke, strokeStyle)
 
 -- | Soft clouds painted into the still layer.
 skyClouds :: Ctx -> Number -> Number -> Number -> Effect Unit
@@ -25,28 +23,6 @@ sun :: Ctx -> Number -> Number -> Number -> Effect Unit
 sun g x y r = do
   circle g x y (r * 1.6) "rgba(255,250,200,.5)"
   circle g x y r "#fff3a8"
-
--- | Things that drift down: a sprite per piece, swaying a little.
-fall :: Ctx -> Number -> Number -> Number -> Number -> String -> Array Number -> Int -> (Ctx -> Number -> Effect Unit) -> Effect Unit
-fall g w h s t key rs n draw = for_ (0 .. (n - 1)) \i -> do
-  let
-    sp = 0.01 + rv rs (i * 4) * 0.02
-    x0 = rv rs (i * 4 + 1) * w
-    ph = rv rs (i * 4 + 2) * h
-    sz = s * (0.07 + rv rs (i * 4 + 3) * 0.05)
-    y = modN (t * sp * s / 60.0 + ph) (h + s) - s * 0.5
-    x = x0 + sin (t / 800.0 + toNumber i) * s * 0.35
-    half = sz * 1.6 + 2.0
-  sprite (key <> show i <> "/" <> show s) (half * 2.0) (half * 2.0) half half (\c -> draw c sz) g x y
-
-petals :: Array Number
-petals = randoms 41 80
-
-leaves :: Array Number
-leaves = randoms 43 80
-
-flies :: Array Number
-flies = randoms 47 40
 
 scenes :: Array Theme
 scenes =
@@ -63,7 +39,6 @@ scenes =
           stroke g
         hill g w h (h * 0.72) (s * 0.25) 0.5 "#a6e28a"
         hill g w h (h * 0.84) (s * 0.3) 2.2 "#7fd070"
-    , anim: Nothing
     }
   , { name: "さくら"
     , paint: \g w h s -> do
@@ -87,7 +62,6 @@ scenes =
           let x = w * (0.3 + rv rs (i * 3) * 0.75)
           let y = h * (0.12 + rv rs (i * 3 + 1) * 0.36)
           flower g x y (s * (0.12 + rv rs (i * 3 + 2) * 0.08)) "#ffc2d6"
-    , anim: Just \g w h s t -> fall g w h s t "petal" petals 14 (\c sz -> ellipse c 0.0 0.0 sz (sz * 0.6) 0.6 *> fillStyle c "#ffb6cf" *> fill c)
     }
   , { name: "ひまわり"
     , paint: \g w h s -> do
@@ -104,7 +78,6 @@ scenes =
           fillRect g (x - r * 0.1) y (r * 0.2) (r * 2.0)
           circle g x y (r * 1.25) "#ffd22e"
           circle g x y (r * 0.7) "#a8682a"
-    , anim: Nothing
     }
   , { name: "もりのみち"
     , paint: \g w h s -> do
@@ -121,7 +94,6 @@ scenes =
         lineTo g (w * 0.7) h
         closePath g
         fill g
-    , anim: Nothing
     }
   , { name: "ゆうやけ"
     , paint: \g w h s -> do
@@ -136,7 +108,6 @@ scenes =
         hill g w h (h * 0.78) (s * 0.1) 1.0 "#f59ab0"
         cloud g (w * 0.25) (h * 0.2) (s * 0.6) 0.55
         cloud g (w * 0.78) (h * 0.32) (s * 0.5) 0.5
-    , anim: Nothing
     }
   , { name: "こうよう"
     , paint: \g w h s -> do
@@ -146,7 +117,6 @@ scenes =
         let rs = randoms 13 40
         for_ (0 .. 7) \i -> round g (rv rs (i * 2) * w) (h * (0.62 + rv rs (i * 2 + 1) * 0.3)) (s * 1.4) (if i `mod` 2 == 0 then "#ff7a4a" else "#ffbf3f")
         skyClouds g w h s
-    , anim: Just \g w h s t -> fall g w h s t "leaf" leaves 14 (\c sz -> ellipse c 0.0 0.0 sz (sz * 0.55) 0.9 *> fillStyle c "#ff8a3c" *> fill c)
     }
   , { name: "ふじさん"
     , paint: \g w h s -> do
@@ -173,12 +143,6 @@ scenes =
         fillStyle g "rgba(255,255,255,.55)"
         for_ (0 .. 4) \k -> fillRect g (w * 0.3 + toNumber k * s * 0.1) (h * 0.76 + toNumber k * s * 0.4) (w * 0.4) (s * 0.05)
         hill g w h (h * 0.9) (s * 0.1) 0.5 "#9ee27c"
-    , anim: Just \g w h s t -> do
-        let rs = cloudRs
-        for_ (0 .. 1) \i -> do
-          let
-            x = modN (t * 0.005 * s / 60.0 * (1.0 + toNumber i) + rv rs (i * 4 + 3) * w * 2.0) (w + s * 4.0) - s * 2.0
-          cloudSprite g ("fcloud" <> show i <> "/" <> show s) x (h * (0.14 + toNumber i * 0.16)) (s * 0.6)
     }
   , { name: "ぼくじょう"
     , paint: \g w h s -> do
@@ -203,7 +167,6 @@ scenes =
           fillRect g (w * 0.05 + toNumber k * w * 0.16) (h * 0.74) (s * 0.07) (s * 0.5)
         fillRect g 0.0 (h * 0.8) w (s * 0.07)
         skyClouds g w h s
-    , anim: Nothing
     }
   , { name: "くさはら"
     , paint: \g w h s -> do
@@ -214,20 +177,6 @@ scenes =
         let rs = randoms 17 80
         for_ (0 .. 24) \i -> flower g (rv rs (i * 3) * w) (h * (0.74 + rv rs (i * 3 + 1) * 0.25)) (s * (0.07 + rv rs (i * 3 + 2) * 0.05)) (if i `mod` 3 == 0 then "#fff" else if i `mod` 3 == 1 then "#ffc2d6" else "#ffe27a")
         skyClouds g w h s
-    , anim: Just \g w h s t -> for_ (0 .. 2) \i -> do
-        let
-          rs = flies
-          x = modN (t * (0.008 + rv rs (i * 4) * 0.006) * s / 60.0 + rv rs (i * 4 + 1) * w) (w + s) - s * 0.5
-          y = h * (0.45 + rv rs (i * 4 + 2) * 0.4) + sin (t / 500.0 + toNumber i * 2.0) * s * 0.4
-          flap = 0.4 + 0.6 * abs' (sin (t / 120.0 + toNumber i))
-          wing = s * 0.14
-        fillStyle g (if i == 1 then "#ffd84a" else "#ff9ec0")
-        beginPath g
-        ellipse g (x - wing * 0.6) y (wing * flap) wing (-0.5)
-        ellipse g (x + wing * 0.6) y (wing * flap) wing 0.5
-        fill g
-        fillStyle g "#5a4a5a"
-        fillRect g (x - s * 0.01) (y - wing * 0.7) (s * 0.02) (wing * 1.4)
     }
   , { name: "みかんばたけ"
     , paint: \g w h s -> do
@@ -242,8 +191,5 @@ scenes =
             round g x (y + sz * 0.6) sz "#58c060"
             for_ (0 .. 3) \m -> circle g (x + (rv rs (m * 2 + 10) - 0.5) * sz * 0.8) (y + sz * 0.6 - sz * 0.5 - rv rs (m * 2 + 11) * sz * 0.5) (sz * 0.09) "#ff9a2e"
         skyClouds g w h s
-    , anim: Nothing
     }
   ]
-  where
-  abs' x = if x < 0.0 then -x else x

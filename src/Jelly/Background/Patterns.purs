@@ -7,11 +7,11 @@ import Prelude
 import Data.Array ((!!), (..))
 import Data.Foldable (for_)
 import Data.Int (floor, toNumber)
-import Data.Maybe (Maybe(..), fromMaybe)
+import Data.Maybe (fromMaybe)
 import Data.Number (cos, sin)
 import Jelly.Gfx (beginPath, circle, fill, fillRect, fillStyle, lineTo, lineWidth, moveTo, quadTo, roundCaps, roundRect, stroke, strokeStyle)
 import Jelly.Core (randoms)
-import Jelly.Background.Paint (Theme, bubbles, cloud, cloudSprite, cloudRs, flower, modN, rv, seaRs, snowRs, sodaRs, sprite, vgrad)
+import Jelly.Background.Paint (Theme, cloud, flower, rv, vgrad)
 
 patterns :: Array Theme
 patterns =
@@ -20,23 +20,12 @@ patterns =
         vgrad g w h [ "#6cc4ff", "#a8dcff", "#e2f4ff" ]
         circle g (w * 0.82) (h * 0.08) (s * 0.9) "rgba(255,250,200,.55)"
         circle g (w * 0.82) (h * 0.08) (s * 0.55) "#fff6b8"
-    , anim: Just \g w h s t -> do
-        let rs = cloudRs
-        for_ (0 .. 3) \i -> do
-          let
-            sp = 0.004 + rv rs (i * 4) * 0.006
-            y = h * (0.12 + rv rs (i * 4 + 1) * 0.8)
-            sz = s * (0.6 + rv rs (i * 4 + 2) * 0.7)
-            x = modN (t * sp * s / 60.0 + rv rs (i * 4 + 3) * w * 2.0) (w + sz * 4.0) - sz * 2.0
-          cloudSprite g ("cloud" <> show i <> "/" <> show s) x y sz
     }
   , { name: "ソーダ"
     , paint: \g w h s -> do
         vgrad g w h [ "#e4fbfb", "#aeeef2", "#74d6e4" ]
         fillStyle g "rgba(255,255,255,.5)"
         fillRect g 0.0 0.0 w (s * 0.3)
-    , anim: Just \g w h s t -> do
-        bubbles g w h s t 11 sodaRs 16 "rgba(255,255,255,.9)" (s * 0.03)
     }
   , { name: "いちごミルク"
     , paint: \g w h s -> do
@@ -46,7 +35,6 @@ patterns =
         let nx = floor (w / s) + 2
         for_ (0 .. ny) \y -> for_ (0 .. nx) \x ->
           circle g ((toNumber x + (if y `mod` 2 == 1 then 0.5 else 0.0)) * s) (toNumber y * s * 0.5) (s * 0.1) "#ffc6d8"
-    , anim: Nothing
     }
   , { name: "メロン"
     , paint: \g w h s -> do
@@ -69,7 +57,6 @@ patterns =
               go (k + 1) x' y'
           go 0 x0 y0
           stroke g
-    , anim: Nothing
     }
   , { name: "ビスケット"
     , paint: \g w h s -> do
@@ -87,7 +74,6 @@ patterns =
           for_ (0 .. 2) \k -> do
             let i = (yi * 10 + xi) * 6 + k * 2
             circle g (x + b * (0.25 + rv rs i * 0.5)) (y + b * (0.25 + rv rs (i + 1) * 0.5)) (s * 0.05) "#e1bd84"
-    , anim: Nothing
     }
   , { name: "おはなばたけ"
     , paint: \g w h s -> do
@@ -114,7 +100,6 @@ patterns =
         for_ (0 .. 33) \i -> do
           let y = h * (0.62 + rv rs (i * 2) * 0.36)
           flower g (rv rs (i * 2 + 1) * w) y (s * (0.05 + (y / h - 0.6) * 0.18)) (fromMaybe "#fff" (cs !! (i `mod` 4)))
-    , anim: Nothing
     }
   , { name: "うみ"
     , paint: \g w h s -> do
@@ -146,19 +131,6 @@ patterns =
             let rr = if k `mod` 2 == 1 then s * 0.05 else s * 0.12
             lineTo g (x + cos a * rr) (y + sin a * rr)
           fill g
-    , anim: Just \g w h s t -> do
-        strokeStyle g "rgba(40,170,110,.6)"
-        lineWidth g (s * 0.12)
-        roundCaps g
-        for_ [ { x: 0.1, l: 2.4 }, { x: 0.18, l: 1.6 }, { x: 0.86, l: 2.0 }, { x: 0.94, l: 2.8 } ] \sw -> do
-          let bx = w * sw.x
-          beginPath g
-          moveTo g bx (h * 0.95)
-          for_ (1 .. 6) \k -> do
-            let kk = toNumber k
-            lineTo g (bx + sin (t / 800.0 + kk * 0.8 + sw.x * 9.0) * s * 0.18 * kk / 3.0) (h * 0.95 - kk * s * sw.l / 6.0)
-          stroke g
-        bubbles g w h s t 29 seaRs 7 "rgba(255,255,255,.8)" (s * 0.025)
     }
   , { name: "しましま"
     , paint: \g w h s -> do
@@ -174,7 +146,6 @@ patterns =
           lineTo g (x + s * 0.6 + h) 0.0
           lineTo g (x + h) 0.0
           fill g
-    , anim: Nothing
     }
   , { name: "ゆきやま"
     , paint: \g w h s -> do
@@ -202,23 +173,6 @@ patterns =
         lineTo g w (h * 0.6)
         lineTo g w (h * 0.75)
         fill g
-    , anim: Just \g w h s t -> do
-        let rs = snowRs
-        for_ (0 .. 23) \i -> do
-          let
-            sp = 0.015 + rv rs (i * 4) * 0.03
-            x0 = rv rs (i * 4 + 1) * w
-            ph = rv rs (i * 4 + 2) * h
-            y = modN (t * sp * s / 60.0 + ph) h
-            x = x0 + sin (t / 900.0 + toNumber i) * s * 0.3
-            rad = s * (0.03 + rv rs (i * 4 + 3) * 0.04)
-            half = rad * 1.25 + 2.0
-          sprite ("snow" <> show i <> "/" <> show s) (half * 2.0) (half * 2.0) half half
-            ( \c -> do
-                circle c 0.0 0.0 (rad * 1.25) "rgba(120,160,210,.35)"
-                circle c 0.0 0.0 rad "#fff"
-            )
-            g x y
     }
   , { name: "レモン"
     , paint: \g w h s -> do
@@ -240,6 +194,5 @@ patterns =
             moveTo g x y
             lineTo g (x + cos a * rad * 0.8) (y + sin a * rad * 0.8)
             stroke g
-    , anim: Nothing
     }
   ]

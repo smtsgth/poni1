@@ -34,6 +34,7 @@ module Jelly.Gfx
   , cached
   , stamp
   , newCanvas
+  , snapshot
   , drawCanvas
   , circle
   , setSize
@@ -47,6 +48,7 @@ import Data.Map as M
 import Data.Maybe (Maybe(..))
 import Data.Number (pi)
 import Effect (Effect)
+import FFI.Browser (toDataURL)
 import Effect.Ref (Ref)
 import Effect.Ref as Ref
 import Effect.Unsafe (unsafePerformEffect)
@@ -209,6 +211,14 @@ newCanvas w h = do
   G.setCanvasWidth cv (toNumber w)
   G.setCanvasHeight cv (toNumber h)
   pure cv
+
+-- | Paint a picture off-screen and return it as an image address (a data URL).
+snapshot :: Int -> Int -> (Ctx -> Effect Unit) -> Effect String
+snapshot w h paint = do
+  cv <- newCanvas w h
+  ctx <- G.getContext2D cv
+  paint ctx
+  toDataURL cv
 
 -- | Copy a whole canvas onto another with its top-left corner at (x, y).
 drawCanvas :: Ctx -> CanvasElement -> Number -> Number -> Effect Unit
