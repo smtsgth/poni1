@@ -7,7 +7,7 @@ module Jelly.Brain
 
 import Prelude
 
-import Data.Array (filter, length)
+import Data.Array (any, filter, length)
 import Data.Foldable (for_, maximum)
 import Data.Maybe (Maybe(..), fromMaybe)
 import Effect (Effect)
@@ -32,7 +32,9 @@ renderBrain app = do
     D.setAttr b "aria-pressed" (show m.learn)
     D.setText b ("対戦しながら学習：" <> (if m.learn then "する" else "しない"))
   -- the saved brains, the one in use, and its name
-  saved <- slots
+  stored <- slots
+  -- a brain nobody has saved yet still appears in the list
+  let saved = if any (\s -> s.id == m.id) stored then stored else stored <> [ { id: m.id, name: m.name, games: m.games } ]
   sel <- D.byId "nnslot"
   D.setOptions sel (map (\s -> { value: show s.id, label: s.name <> "（" <> show s.games <> "試合）" }) saved)
   D.setValue sel (show m.id)
