@@ -100,6 +100,12 @@ features g groupSizes =
   garbage = tally.garbage
   sizes n = length (filter (_ == n) groupSizes)
 
+-- | How much the rough sense likes each group of three: the seeds of chains. Boards
+-- | that keep several of them, rather than popping each at once, set up long chains
+-- | (practice games reached 3 to 4 chains at best instead of 2 to 3).
+threeBonus :: Number
+threeBonus = 400.0
+
 -- | A rough sense of how good a board is, from the numbers in `features`: neighbours of
 -- | the same colour are good, tall or uneven stacks (above all in the middle) are bad.
 -- | The network learns what this gets wrong.
@@ -109,7 +115,7 @@ prior f = clip (toNumber (links - tall - centre - spread) / 300.0)
   at i = fromMaybe 0.0 (f !! i)
   raw i = at i * 12.0
   clip v = max (-3.0) (min 2.0 v)
-  links = round (raw 14 * 10.0 + raw 15 * 12.0)
+  links = round (raw 14 * 10.0 + raw 15 * 12.0 + raw 17 * threeBonus)
   tall = round (sum (map (\i -> max 0.0 (raw i - 7.0) * 25.0) (0 .. (cols - 1))))
   centre = round (max 0.0 (raw 2 - 6.0) * 60.0 + max 0.0 (raw 3 - 8.0) * 30.0)
   spread = round (sum (map (\i -> raw (cols + i) * 2.0) (0 .. (cols - 2))))
