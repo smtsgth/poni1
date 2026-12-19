@@ -9,8 +9,8 @@ module Jelly.Brains
   , deleteSlot
   , setCurrent
   , newBrain
-  , brainsText
   , brainText
+  , brainsList
   , fromFile
   ) where
 
@@ -117,14 +117,14 @@ netOf b = { inp: b.inp, hid: b.hid, w1: b.w1, b1: b.b1, w2: b.w2, b2: b.b2 }
 brainText :: Memory -> String
 brainText m = F.brainJson m
 
--- | Every saved brain as one JSON text, for a file.
-brainsText :: Effect String
-brainsText = do
+-- | Every saved brain, for a file.
+brainsList :: Effect (Array { name :: String, games :: Int, net :: Net.Net })
+brainsList = do
   is <- ids
   found <- for is loadSlot
-  pure (F.brainsJson (mapMaybe identity found))
+  pure (mapMaybe identity found)
 
--- | The brains in a file's text, ready to be saved under new numbers. Networks
+-- | The brains read from a file, ready to be saved under new numbers. Networks
 -- | that do not fit this game's inputs are left out.
-fromFile :: String -> Array { name :: String, games :: Int, net :: Net.Net }
-fromFile text = map (\b -> { name: b.name, games: b.games, net: netOf b }) (filter (\b -> b.inp == nFeatures) (F.parseBrains text))
+fromFile :: Array F.Raw -> Array { name :: String, games :: Int, net :: Net.Net }
+fromFile raws = map (\b -> { name: b.name, games: b.games, net: netOf b }) (filter (\b -> b.inp == nFeatures) raws)

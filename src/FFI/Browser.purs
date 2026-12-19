@@ -1,4 +1,4 @@
-module FFI.Browser (gamepads, toDataURL, Raw, Weights, brainJson, brainsJson, parseBrains, download, pickText) where
+module FFI.Browser (gamepads, toDataURL, Raw, Weights, brainJson, brainsJson, parseBrains, Bytes, brainBytes, brainsBytes, download, downloadBytes, pickBrains) where
 
 import Prelude
 
@@ -29,5 +29,16 @@ foreign import parseBrains :: String -> Array Raw
 -- | Hand the browser a text to save as a file of that name.
 foreign import download :: String -> String -> Effect Unit
 
--- | Let the player choose a file, then give its text.
-foreign import pickText :: (String -> Effect Unit) -> Effect Unit
+-- | Bytes of a file to write.
+foreign import data Bytes :: Type
+
+-- | One brain as a safetensors file (tensors w1, b1, w2, b2 in 32-bit floats).
+foreign import brainBytes :: forall r. { name :: String, games :: Int, net :: Weights | r } -> Bytes
+
+-- | Several brains as one safetensors file; tensors are named "0.w1", "1.w1" and so on.
+foreign import brainsBytes :: forall r. Array { name :: String, games :: Int, net :: Weights | r } -> Bytes
+
+foreign import downloadBytes :: String -> Bytes -> Effect Unit
+
+-- | Let the player choose a file (JSON or safetensors), then give the brains in it.
+foreign import pickBrains :: (Array Raw -> Effect Unit) -> Effect Unit

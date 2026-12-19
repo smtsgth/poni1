@@ -17,7 +17,7 @@ import Effect.Ref as Ref
 import Jelly.App (App, draw, seatsInPlay)
 import Jelly.Brain (renderBrain, freshId, keep, progress, useBrain, useNew)
 import FFI.Browser as F
-import Jelly.Brains (brainText, brainsText, deleteSlot, fromFile, newBrain, slots)
+import Jelly.Brains (brainText, brainsList, deleteSlot, fromFile, newBrain, slots)
 import Jelly.Dom as D
 import Jelly.Game (build, start)
 import Jelly.Players (Seat, controlsHelp, parseSeat, seatChoices, seatCode)
@@ -164,16 +164,25 @@ wireTrainer app = do
     m <- Ref.read app.brain
     id <- freshId
     useNew app m { id = id, name = m.name <> "のコピー" }
-  -- files: plain JSON, one brain or all the saved ones
+  -- files: JSON or safetensors, one brain or all the saved ones; reading tells them apart
+  safe <- Ref.new false
+  for_ [ Tuple "nnjson" false, Tuple "nnsafe" true ] \(Tuple id v) -> D.onClickId id do
+    Ref.write v safe
+    D.byId "nnjson" >>= \b -> D.setAttr b "aria-pressed" (show (not v))
+    D.byId "nnsafe" >>= \b -> D.setAttr b "aria-pressed" (show v)
   D.onClickId "nnsave" do
     m <- Ref.read app.brain
-    F.download (m.name <> ".json") (brainText m)
+    s <- Ref.read safe
+    if s then F.downloadBytes (m.name <> ".safetensors") (F.brainBytes m)
+    else F.download (m.name <> ".json") (brainText m)
     progress ("「" <> m.name <> "」をファイルに保存しました")
   D.onClickId "nnsaveall" do
-    text <- brainsText
-    F.download "purujelly-brains.json" text
+    all' <- brainsList
+    s <- Ref.read safe
+    if s then F.downloadBytes "purujelly-brains.safetensors" (F.brainsBytes all')
+    else F.download "purujelly-brains.json" (F.brainsJson all')
     progress "保存されている重みをすべてファイルに保存しました"
-  D.onClickId "nnload" $ F.pickText \text -> case fromFile text of
+  D.onClickId "nnload" $ F.pickBrains \raws -> case fromFile raws of
     [] -> progress "読み込めるニューラルネットワークがファイルにありません"
     found -> do
       for_ found \b -> do
