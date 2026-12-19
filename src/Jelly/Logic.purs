@@ -23,6 +23,7 @@ import Data.Tuple (Tuple(..), fst, snd)
 import Jelly.AI as AI
 import Jelly.AI.Neural (Brain, rewardOf, deathReward)
 import Jelly.Core (AiPlan, Board, Cell, Experience, Grid, Pair, Phase(..), allCells, byColumns, cellAt, cellIx, clearedBy, colOf, colorAt, cols, emptyGrid, findGroups, garb, newCell, nextRand, popMs, randoms, rowOf, rows)
+-- Imported whole: the module re-exports it.
 import Jelly.Logic.Piece
 import Jelly.Effects (ageParticles, ageTexts, chainText, sparks)
 import Jelly.Score (clearScore, garbageFor)
