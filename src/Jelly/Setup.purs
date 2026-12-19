@@ -77,13 +77,17 @@ renderQuick app = do
   D.byId "gon" >>= \b -> D.setAttr b "aria-pressed" (show g.grid)
   D.byId "goff" >>= \b -> D.setAttr b "aria-pressed" (show (not g.grid))
 
--- | Say how long jellies take to vanish, in seconds.
-showPop :: Number -> Effect Unit
-showPop ms = D.byId "popv" >>= \el -> D.setText el (show (Number.round (ms / 10.0) / 100.0) <> "秒")
-
--- | Say how long one row takes to fall, in seconds.
-showDrop :: Number -> Effect Unit
-showDrop ms = D.byId "dropv" >>= \el -> D.setText el (show (Number.round (ms * 10.0) / 10000.0) <> "秒")
+-- | A time slider in ms: show the saved value, and on change hand the value to `keep`,
+-- | with the label in seconds.
+wireTime :: String -> String -> Number -> (Number -> Effect Unit) -> Effect Unit
+wireTime sliderId labelId start keep = do
+  slider <- D.byId sliderId
+  label <- D.byId labelId
+  let
+    show' ms = D.setText label (show (Number.round (ms / 10.0) / 100.0) <> "秒")
+  D.setValue slider (show start)
+  show' start
+  D.onInput slider \v -> for_ (Number.fromString v) \x -> keep x *> show' x
 
 wireSetup :: App -> Effect Unit
 wireSetup app = do
@@ -100,21 +104,9 @@ wireSetup app = do
     -- a paused game is not drawn each frame, so show the change now
     D.nowMs >>= draw app
   renderQuick app
-  pop <- D.byId "popms"
   g0 <- Ref.read app.g
-  D.setValue pop (show g0.pop)
-  showPop g0.pop
-  D.onInput pop \v -> for_ (Number.fromString v) \x -> do
-    Ref.modify_ (_ { pop = x }) app.g
-    S.savePop x
-    showPop x
-  dropEl <- D.byId "dropms"
-  D.setValue dropEl (show g0.drop)
-  showDrop g0.drop
-  D.onInput dropEl \v -> for_ (Number.fromString v) \x -> do
-    Ref.modify_ (_ { drop = x }) app.g
-    S.saveDrop x
-    showDrop x
+  wireTime "popms" "popv" g0.pop \x -> Ref.modify_ (_ { pop = x }) app.g *> S.savePop x
+  wireTime "dropms" "dropv" g0.drop \x -> Ref.modify_ (_ { drop = x }) app.g *> S.saveDrop x
   D.onClickId "go" (start app)
   D.onClickId "again" (start app)
   D.onClickId "back" (showSetup app)
