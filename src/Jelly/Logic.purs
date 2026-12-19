@@ -276,13 +276,16 @@ fallTick env dt b0 =
   let
     gi = speed env b0
     b1 = if b0.soft && not (grounded b0) then b0 { lockT = 0.0 } else b0
-    drop bb =
-      if bb.acc >= gi then
-        let
-          bb' = bb { acc = bb.acc - gi }
-        in
-          drop (if grounded bb' then bb' else bb' { cur = map (\c -> c { y = c.y + 1 }) bb'.cur, score = bb'.score + (if bb'.soft then 1 else 0) })
-      else bb
+    -- one row of fall per `gi` of accumulated time
+    stepDown bb = bb { acc = bb.acc - gi }
+    fallOne bb = bb { cur = map (\c -> c { y = c.y + 1 }) bb.cur, score = bb.score + (if bb.soft then 1 else 0) }
+    drop bb
+      | bb.acc < gi = bb
+      | otherwise =
+          let
+            bb' = stepDown bb
+          in
+            drop (if grounded bb' then bb' else fallOne bb')
     b2 = drop (b1 { acc = b1.acc + dt })
   in
     if grounded b2 then
