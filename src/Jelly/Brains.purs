@@ -9,7 +9,6 @@ module Jelly.Brains
   , deleteSlot
   , setCurrent
   , newBrain
-  , brainText
   , brainsList
   , fromFile
   ) where
@@ -25,7 +24,7 @@ import Data.String.CodeUnits (take)
 import Data.Traversable (for)
 import Effect (Effect)
 import Jelly.AI.Neural (Memory, nFeatures, newNet)
-import FFI.Browser as F
+import FFI.Files as F
 import Jelly.Dom (storeGet, storeSet)
 import Jelly.Net as Net
 
@@ -77,7 +76,7 @@ slots = do
 -- | Keep a brain, adding it to the list if it is new.
 saveSlot :: Memory -> Effect Unit
 saveSlot m = do
-  storeSet (slotKey m.id) (brainText m)
+  storeSet (slotKey m.id) (F.brainJson m)
   storeSet "jelly-nnlearn" (if m.learn then "1" else "0")
   is <- ids
   when (find (_ == m.id) is == Nothing) (writeIds (is <> [ m.id ]))
@@ -112,10 +111,6 @@ loadBrain = do
 
 netOf :: F.Raw -> Net.Net
 netOf b = { inp: b.inp, hid: b.hid, w1: b.w1, b1: b.b1, w2: b.w2, b2: b.b2 }
-
--- | One brain as JSON text: what a saved slot holds and what a file of one brain holds.
-brainText :: Memory -> String
-brainText m = F.brainJson m
 
 -- | Every saved brain, for a file.
 brainsList :: Effect (Array { name :: String, games :: Int, net :: Net.Net })

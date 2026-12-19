@@ -16,8 +16,8 @@ import Effect (Effect)
 import Effect.Ref as Ref
 import Jelly.App (App, draw, seatsInPlay)
 import Jelly.Brain (renderBrain, freshId, keep, progress, useBrain, useNew)
-import FFI.Browser as F
-import Jelly.Brains (brainText, brainsList, deleteSlot, fromFile, newBrain, slots)
+import FFI.Files as F
+import Jelly.Brains (brainsList, deleteSlot, fromFile, newBrain, slots)
 import Jelly.Dom as D
 import Jelly.Game (build, start)
 import Jelly.Players (Seat, controlsHelp, parseSeat, seatChoices, seatCode)
@@ -188,7 +188,7 @@ wireFiles app = do
     m <- Ref.read app.brain
     s <- Ref.read safe
     if s then F.downloadBytes (m.name <> ".safetensors") (F.brainBytes m)
-    else F.download (m.name <> ".json") (brainText m)
+    else F.download (m.name <> ".json") (F.brainJson m)
     progress ("「" <> m.name <> "」をファイルに保存しました")
   D.onClickId "nnsaveall" do
     all' <- brainsList

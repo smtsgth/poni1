@@ -78,7 +78,8 @@ P で一時停止。スマホでは画面下のボタン（盤面タップで回
 | `src/Jelly/Dom.purs` | ページ部品・入力・タイマー・保存の道具（web-dom / web-html などを使用） |
 | `src/Jelly/Sound.purs` | 効果音・楽器音の読み込みと再生・ドラム |
 | `src/Jelly/Sound/Font.purs` | 楽器サンプルの取得と復号（base64 の復号を含む） |
-| `src/FFI/WebAudio.*` `src/FFI/Browser.*` | Web Audio とゲームパッドへの1行ずつの窓口 |
+| `src/FFI/WebAudio.*` `src/FFI/Browser.*` | Web Audio とゲームパッド・Canvas の画像化への1行ずつの窓口 |
+| `src/FFI/Files.*` | 重みの JSON・safetensors の読み書き（ファイルの保存と選択） |
 | `js/app.js` `js/worker.js` | ビルド結果（`index.html` が `app.js` を、練習時に `worker.js` を読み込む） |
 | `sounds/*.js` | BGM 用の楽器サンプル |
 
