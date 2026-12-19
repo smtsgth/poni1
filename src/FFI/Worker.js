@@ -7,3 +7,5 @@ export const terminate = w => () => { w.terminate(); };
 // inside a worker
 export const onRequest = f => () => { self.onmessage = e => f(e.data)(); };
 export const reply = msg => () => { self.postMessage(msg); };
+// how many logical processors the browser reports (1 when it will not say)
+export const cores = () => (typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 1;

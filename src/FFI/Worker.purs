@@ -15,6 +15,7 @@ foreign import onMessage :: Worker -> (String -> Effect Unit) -> Effect Unit
 foreign import onError :: Worker -> Effect Unit -> Effect Unit
 foreign import terminate :: Worker -> Effect Unit
 foreign import onRequest :: (String -> Effect Unit) -> Effect Unit
+foreign import cores :: Effect Int
 foreign import reply :: String -> Effect Unit
 
 -- | Start the worker script, or Nothing where the browser will not (a page opened from a file).

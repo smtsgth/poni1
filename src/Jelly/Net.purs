@@ -1,6 +1,6 @@
 -- | A small neural network: inputs, one tanh hidden layer, one number out.
 -- | It is trained by plain gradient descent, one example at a time.
-module Jelly.Net (Net, init, size, forward, train, toText, fromText) where
+module Jelly.Net (Net, init, size, forward, train, addChange, toText, fromText) where
 
 import Prelude
 
@@ -61,6 +61,20 @@ forward n x = n.b2 + go 0 0.0
   go j acc
     | j >= n.hid = acc
     | otherwise = go (j + 1) (acc + unsafePartial (unsafeIndex n.w2 j) * tanh (unsafePartial (unsafeIndex n.b1 j) + rowDot n x j))
+
+-- | Apply to `now` the change that training made from `before` to `after`.
+-- | Parallel practice games each start from some earlier network; adding their
+-- | changes keeps every game's learning.
+addChange :: Net -> Net -> Net -> Net
+addChange now before after =
+  now
+    { w1 = plus now.w1 before.w1 after.w1
+    , b1 = plus now.b1 before.b1 after.b1
+    , w2 = plus now.w2 before.w2 after.w2
+    , b2 = now.b2 + (after.b2 - before.b2)
+    }
+  where
+  plus = \n b a -> zipWith (+) n (zipWith (-) a b)
 
 -- | One gradient step of size `lr` towards `target` (the error is limited to ±2).
 train :: Number -> Net -> Array Number -> Number -> Net

@@ -4,11 +4,12 @@ module Jelly.Practice (practice, endPractice, pausePracticeForPlay) where
 
 import Prelude
 
-import Data.Array (mapMaybe)
-import Data.Foldable (traverse_)
+import Data.Array (mapMaybe, null, (..))
+import Data.Foldable (for_, traverse_)
 import Data.Int (fromString)
-import Data.Maybe (Maybe(..), isNothing)
+import Data.Maybe (Maybe(..))
 import Data.String (Pattern(..), joinWith, split)
+import Data.Traversable (sequence, traverse)
 import Effect (Effect)
 import Effect.Random (randomInt)
 import Effect.Ref as Ref
@@ -22,6 +23,10 @@ import Jelly.Train (SelfPlay, finished, newSelfPlay, scores, tick)
 -- | Practice runs in slices of about this many milliseconds so the page stays alive.
 sliceMs :: Number
 sliceMs = 50.0
+
+-- | At most this many practice workers run at once.
+maxWorkers :: Int
+maxWorkers = 6
 
 -- | Exploration and step size while practising.
 practiceExplore :: Number
@@ -39,59 +44,80 @@ gameDone k total points =
 endPractice :: App -> String -> Effect Unit
 endPractice app message = do
   Ref.modify_ (_ { training = false }) app.g
-  Ref.read app.worker >>= traverse_ W.terminate
-  Ref.write Nothing app.worker
+  stopWorkers app
   progress message
   renderBrain app
+
+stopWorkers :: App -> Effect Unit
+stopWorkers app = do
+  Ref.read app.workers >>= traverse_ W.terminate
+  Ref.write [] app.workers
 
 -- | Practice in a worker goes on during play; practice on the page would slow
 -- | the game down, so it ends when a game starts.
 pausePracticeForPlay :: App -> Effect Unit
 pausePracticeForPlay app = do
   g <- Ref.read app.g
-  worker <- Ref.read app.worker
-  when (g.training && isNothing worker) (endPractice app "ゲーム開始のため練習を中断しました")
+  workers <- Ref.read app.workers
+  when (g.training && null workers) (endPractice app "ゲーム開始のため練習を中断しました")
 
--- | Practice games against itself: in a worker where the browser allows one, so
--- | play carries on undisturbed, and otherwise on the page, a slice at a time.
+-- | Practice games against itself: in several workers at once where the browser
+-- | allows them, so play carries on undisturbed, and otherwise on the page, a
+-- | slice at a time. Each worker plays from the network as it was when its game
+-- | began; its learning is added to the current network when the game ends.
 practice :: App -> Int -> Int -> Effect Unit
 practice app total players = do
   Ref.modify_ (_ { training = true }) app.g
   renderBrain app
-  W.spawn "js/worker.js" >>= case _ of
-    Just w -> inWorker w
-    Nothing -> inline 1
+  n <- poolSize
+  ws <- traverse (const (W.spawn "js/worker.js")) (1 .. n)
+  case sequence ws of
+    Just pool | not (null pool) -> inWorkers pool
+    _ -> do
+      traverse_ (traverse_ W.terminate) ws
+      inline 1
   where
   done = "練習おわり：" <> show total <> " 試合ぶん学習しました"
 
-  -- one request at a time: the worker plays a game and sends back the network
-  inWorker w = do
+  -- one worker per spare processor, and never more than there are games
+  poolSize = do
+    c <- W.cores
+    pure (max 1 (min total (min maxWorkers (c - 1))))
+
+  inWorkers pool = do
     count <- Ref.new 0
-    Ref.write (Just w) app.worker
-    let
-      request = do
-        m <- Ref.read app.brain
-        seed <- randomInt 1 2000000000
-        W.post w (joinWith ";" [ show players, show practiceExplore, show practiceRate, show seed, Net.toText m.net ])
-    W.onMessage w \msg -> do
-      g <- Ref.read app.g
-      when g.training case split (Pattern ";") msg of
-        [ points, text' ] | Just net <- Net.fromText text' -> do
-          keep app (\m -> m { net = net, games = m.games + 1 })
-          k <- Ref.modify (_ + 1) count
-          gameDone k total (mapMaybe fromString (split (Pattern ",") points))
-          if k >= total then endPractice app done else request
-        _ -> switchToPage count
-    W.onError w (switchToPage count)
-    request
+    sent <- Ref.new 0
+    Ref.write pool app.workers
+    for_ pool \w -> do
+      base <- Ref.new (Net.init 1 1 1)
+      let
+        request = do
+          n <- Ref.read sent
+          when (n < total) do
+            Ref.write (n + 1) sent
+            m <- Ref.read app.brain
+            Ref.write m.net base
+            seed <- randomInt 1 2000000000
+            W.post w (joinWith ";" [ show players, show practiceExplore, show practiceRate, show seed, Net.toText m.net ])
+      W.onMessage w \msg -> do
+        g <- Ref.read app.g
+        when g.training case split (Pattern ";") msg of
+          [ points, text' ] | Just net <- Net.fromText text' -> do
+            before <- Ref.read base
+            keep app (\m -> m { net = Net.addChange m.net before net, games = m.games + 1 })
+            k <- Ref.modify (_ + 1) count
+            gameDone k total (mapMaybe fromString (split (Pattern ",") points))
+            if k >= total then endPractice app done else request
+          _ -> switchToPage count
+      W.onError w (switchToPage count)
+      request
 
   -- the worker is unavailable (or failed): carry on on the page
   switchToPage count = do
     g <- Ref.read app.g
     when g.training do
       k <- Ref.read count
-      Ref.read app.worker >>= traverse_ W.terminate
-      Ref.write Nothing app.worker
+      stopWorkers app
       inline (k + 1)
 
   inline from = game from

@@ -73,7 +73,7 @@ type App =
   , pads :: Ref (Array PadSt)
   , music :: Ref Music.MState
   , brain :: Ref Memory
-  , worker :: Ref (Maybe Worker) -- the practice worker, while it runs
+  , workers :: Ref (Array Worker) -- the practice workers, while they run
   , notify :: String -> Effect Unit -- shows what the music is doing
   }
 
@@ -92,9 +92,9 @@ newApp set = do
   pads <- Ref.new []
   music <- Music.newMusic set.bgm
   brain <- Ref.new set.brain
-  worker <- Ref.new Nothing
+  workers <- Ref.new []
   nowEl <- byId "now"
-  pure { g, boards, views, sizes, pairs, pads, music, brain, worker, notify: setText nowEl }
+  pure { g, boards, views, sizes, pairs, pads, music, brain, workers, notify: setText nowEl }
 
 padIdle :: PadSt
 padIdle =
