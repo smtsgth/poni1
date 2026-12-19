@@ -4,7 +4,8 @@ module Jelly.Background.Scenes (scenes) where
 
 import Prelude
 
-import Data.Array (zip, (..))
+import Data.Array (zip, (!!), (..))
+import Data.Maybe (fromMaybe)
 import Data.Foldable (for_)
 import Data.Int (toNumber)
 import Data.Tuple (Tuple(..))
@@ -175,7 +176,12 @@ scenes =
         fillStyle g "#9be67c"
         fillRect g 0.0 (h * 0.74) w h
         let rs = randoms 17 80
-        for_ (0 .. 24) \i -> flower g (rv rs (i * 3) * w) (h * (0.74 + rv rs (i * 3 + 1) * 0.25)) (s * (0.07 + rv rs (i * 3 + 2) * 0.05)) (if i `mod` 3 == 0 then "#fff" else if i `mod` 3 == 1 then "#ffc2d6" else "#ffe27a")
+        let petals = [ "#fff", "#ffc2d6", "#ffe27a" ]
+        for_ (0 .. 24) \i -> do
+          let x = rv rs (i * 3) * w
+          let y = h * (0.74 + rv rs (i * 3 + 1) * 0.25)
+          let size = s * (0.07 + rv rs (i * 3 + 2) * 0.05)
+          flower g x y size (fromMaybe "#fff" (petals !! (i `mod` 3)))
         skyClouds g w h s
     }
   , { name: "みかんばたけ"

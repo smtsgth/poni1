@@ -170,7 +170,9 @@ arrange s =
             go (snoc acc (blank t 8) { n = n }) (bars + 8) (M.insert t (n + 1) cnt) (k + 1)
     body = go [ blank Intro 4 ] 4 M.empty 0
     secs = snoc body (blank Outro 4)
-    withTr = (foldl (\a x -> { out: snoc a.out x { tr = if s.modu > 0 && toNumber a.pos >= toNumber total * 0.7 then s.modu else 0 }, pos: a.pos + x.bars }) { out: [], pos: 0 } secs).out
+    -- the last stretch of the song modulates up, when the song asks for it
+    modulated pos = s.modu > 0 && toNumber pos >= toNumber total * 0.7
+    withTr = (foldl (\a x -> { out: snoc a.out x { tr = if modulated a.pos then s.modu else 0 }, pos: a.pos + x.bars }) { out: [], pos: 0 } secs).out
   in
     map (prepare s) withTr
 
