@@ -55,7 +55,8 @@ P で一時停止。スマホでは画面下のボタン（盤面タップで回
 | `src/Jelly/Effects.purs` | 消えたゼリーから飛んでいく光（連鎖ごとに増えて複雑になる）と連鎖の文字の動き |
 | `src/Jelly/AI.purs` | CPU（AI）と強さごとの性格 |
 | `src/Jelly/AI/Sim.purs` | 盤面を試しに置いて連鎖まで進める（AI共通） |
-| `src/Jelly/AI/Neural.purs` | ニューラルCPU（盤面の特徴・手の選び方・学習のしかた） |
+| `src/Jelly/AI/Neural.purs` | ニューラルCPU（手の選び方・学習のしかた） |
+| `src/Jelly/AI/Features.purs` | ニューラルCPUが見る盤面の特徴と、ざっくりした見立て |
 | `src/Jelly/Net.purs` | 小さなニューラルネットワーク（計算・勾配降下・保存形式） |
 | `src/Jelly/Train.purs` | 画面なしの自己対戦と、強さの測定 |
 | `src/Worker.purs` `src/FFI/Worker.*` | 練習用の Web Worker（`js/worker.js`）。1試合ぶんの自己対戦を受け持つ |

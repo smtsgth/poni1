@@ -23,7 +23,8 @@ import Data.String (Pattern(..), contains, joinWith, split)
 import Data.String.CodeUnits (take)
 import Data.Traversable (for)
 import Effect (Effect)
-import Jelly.AI.Neural (Memory, nFeatures, newNet)
+import Jelly.AI.Features (nFeatures)
+import Jelly.AI.Neural (Memory, newNet)
 import FFI.Files as F
 import Jelly.Dom (storeGet, storeSet)
 import Jelly.Net as Net
