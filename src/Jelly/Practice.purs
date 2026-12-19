@@ -88,29 +88,33 @@ practice app total players = do
     count <- Ref.new 0
     sent <- Ref.new 0
     Ref.write pool app.workers
-    for_ pool \w -> do
-      base <- Ref.new (Net.init 1 1 1)
-      let
-        request = do
-          n <- Ref.read sent
-          when (n < total) do
-            Ref.write (n + 1) sent
-            m <- Ref.read app.brain
-            Ref.write m.net base
-            seed <- randomInt 1 2000000000
-            W.post w (joinWith ";" [ show players, show practiceExplore, show practiceRate, show seed, Net.toText m.net ])
-      W.onMessage w \msg -> do
-        g <- Ref.read app.g
-        when g.training case split (Pattern ";") msg of
-          [ points, text' ] | Just net <- Net.fromText text' -> do
-            before <- Ref.read base
-            keep app (\m -> m { net = Net.addChange m.net before net, games = m.games + 1 })
-            k <- Ref.modify (_ + 1) count
-            gameDone k total (mapMaybe fromString (split (Pattern ",") points))
-            if k >= total then endPractice app done else request
-          _ -> switchToPage count
-      W.onError w (switchToPage count)
-      request
+    for_ pool (drive count sent)
+
+  -- keep one worker busy: send it a game, learn from the reply, send the next
+  drive count sent w = do
+    base <- Ref.new (Net.init 1 1 1)
+    let
+      request = do
+        n <- Ref.read sent
+        when (n < total) do
+          Ref.write (n + 1) sent
+          m <- Ref.read app.brain
+          Ref.write m.net base
+          seed <- randomInt 1 2000000000
+          W.post w (joinWith ";" [ show players, show practiceExplore, show practiceRate, show seed, Net.toText m.net ])
+      learned points net = do
+        before <- Ref.read base
+        keep app (\m -> m { net = Net.addChange m.net before net, games = m.games + 1 })
+        k <- Ref.modify (_ + 1) count
+        gameDone k total (mapMaybe fromString (split (Pattern ",") points))
+        if k >= total then endPractice app done else request
+    W.onMessage w \msg -> do
+      g <- Ref.read app.g
+      when g.training case split (Pattern ";") msg of
+        [ points, text' ] | Just net <- Net.fromText text' -> learned points net
+        _ -> switchToPage count
+    W.onError w (switchToPage count)
+    request
 
   -- the worker is unavailable (or failed): carry on on the page
   switchToPage count = do
