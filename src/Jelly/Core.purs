@@ -30,6 +30,10 @@ nColors = 4
 popMs :: Number
 popMs = 520.0
 
+-- | How long one row takes to fall unless the player changes it, in ms.
+fallMs :: Number
+fallMs = 150.0
+
 type Cell = { c :: Int, oy :: Number, vy :: Number, sq :: Number, pop :: Boolean }
 
 type Grid = Array (Maybe Cell)

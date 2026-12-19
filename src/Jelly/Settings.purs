@@ -25,6 +25,7 @@ import Data.Maybe (fromMaybe)
 import Data.Number as Number
 import Data.String (Pattern(..), joinWith, split)
 import Effect (Effect)
+import Jelly.Core (fallMs, popMs)
 import Jelly.Dom (storeGet, storeSet)
 import Jelly.AI.Neural (Memory)
 import Jelly.Brains (loadBrain)
@@ -67,8 +68,8 @@ load = do
   brain <- loadBrain
   quick <- storeGet "jelly-quick" "0"
   grid <- storeGet "jelly-grid" "1"
-  pop <- storeGet "jelly-pop" "520"
-  drop <- storeGet "jelly-drop" "150"
+  pop <- storeGet "jelly-pop" (show popMs)
+  drop <- storeGet "jelly-drop" (show fallMs)
   let
     codes = split (Pattern ",") seats
     parsed = mapMaybe parseSeat codes
@@ -85,8 +86,8 @@ load = do
     , brain
     , quick: quick == "1"
     , grid: grid == "1"
-    , pop: max 0.0 (min 1000.0 (fromMaybe 520.0 (Number.fromString pop)))
-    , drop: max 0.0 (min 300.0 (fromMaybe 150.0 (Number.fromString drop)))
+    , pop: max 0.0 (min 1000.0 (fromMaybe popMs (Number.fromString pop)))
+    , drop: max 0.0 (min 300.0 (fromMaybe fallMs (Number.fromString drop)))
     }
 
 saveHi :: Int -> Effect Unit
