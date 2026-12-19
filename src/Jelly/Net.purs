@@ -55,7 +55,12 @@ tanh z = let e = Number.exp (2.0 * z) in (e - 1.0) / (e + 1.0)
 
 -- | The network's answer for inputs `x`.
 forward :: Net -> Array Number -> Number
-forward n x = n.b2 + dot n.w2 (hidden n x)
+forward n x = n.b2 + go 0 0.0
+  where
+  -- same order of additions as summing `hidden` against `w2`, without the intermediate array
+  go j acc
+    | j >= n.hid = acc
+    | otherwise = go (j + 1) (acc + unsafePartial (unsafeIndex n.w2 j) * tanh (unsafePartial (unsafeIndex n.b1 j) + rowDot n x j))
 
 -- | One gradient step of size `lr` towards `target` (the error is limited to ±2).
 train :: Number -> Net -> Array Number -> Number -> Net
