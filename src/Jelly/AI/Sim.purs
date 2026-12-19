@@ -7,7 +7,7 @@ module Jelly.AI.Sim
 import Prelude
 
 import Control.Monad.ST (ST, run, while)
-import Data.Array (all, concatMap, filter, foldl, length, replicate, unsafeIndex, updateAt, (!!), (..))
+import Data.Array (all, filter, foldl, length, replicate, unsafeIndex, updateAt, (!!), (..))
 import Data.Array.ST as STA
 import Data.Array.ST.Partial as STP
 import Data.Foldable (for_, sum)
@@ -27,7 +27,11 @@ type IGrid = Array Int
 type Result = { g :: IGrid, chain :: Int, cleared :: Int, points :: Int, sizes :: Array Int }
 
 moves :: Array Move
-moves = concatMap (\r -> concatMap (\x -> let cx = x + dxOf r in if cx >= 0 && cx < cols then [ { x, r } ] else []) (0 .. (cols - 1))) (0 .. 3)
+moves = do
+  r <- 0 .. 3
+  x <- 0 .. (cols - 1)
+  let cx = x + dxOf r
+  if cx >= 0 && cx < cols then [ { x, r } ] else []
 
 toI :: Grid -> IGrid
 toI = map (\m -> case m of
@@ -108,6 +112,10 @@ groupsOf g = run do
   mark :: forall h. STA.STArray h Boolean -> Int -> ST h Unit
   mark seen i = void (unsafePartial (STP.poke i true seen))
 
+-- | A cleared group with its size and colour (read from its first cell).
+sized :: IGrid -> Array Int -> { size :: Int, color :: Int }
+sized g gp = { size: length gp, color: at g (fromMaybe 0 (map colOf (gp !! 0))) (fromMaybe 0 (map rowOf (gp !! 0))) }
+
 -- | Play out the chains on a grid: the grid left, chains made, jellies cleared and points earned.
 runChains :: IGrid -> Result
 runChains g0 = go g0 0 0 0
@@ -122,7 +130,7 @@ runChains g0 = go g0 0 0 0
         let
           g' = collapse (foldl (\a i -> fromMaybe a (updateAt i (-1) a)) g (clearedBy (at g) gs))
         in
-          go g' (chain + 1) (cleared + sum (map length gs)) (points + clearScore (chain + 1) (map (\gp -> { size: length gp, color: at g (fromMaybe 0 (map colOf (gp !! 0))) (fromMaybe 0 (map rowOf (gp !! 0))) }) gs))
+          go g' (chain + 1) (cleared + sum (map length gs)) (points + clearScore (chain + 1) (map (sized g) gs))
 
 -- | Drop a pair with its first jelly `a` at the move's column and rotation, then
 -- | play out the chains. Nothing when the pair cannot get there or the column is full.
