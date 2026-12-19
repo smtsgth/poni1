@@ -138,13 +138,16 @@ wireTrainer app = do
   D.setValue rng (show defaultPos)
   showCount (show defaultPos)
   D.onInput rng showCount
-  pl <- D.byId "nnplayers"
-  D.setOptions pl (map (\n -> { value: show n, label: show n <> " 人対戦" }) [ 2, 3, 4 ])
+  -- how many CPUs play each practice game
+  size <- Ref.new 2
+  for_ [ 2, 3, 4 ] \k -> D.onClickId ("nnp" <> show k) do
+    Ref.write k size
+    for_ [ 2, 3, 4 ] \j -> D.byId ("nnp" <> show j) >>= \b -> D.setAttr b "aria-pressed" (show (j == k))
   D.onClickId "nntrain" do
     n <- D.getValue rng
-    ps <- D.getValue pl
+    ps <- Ref.read size
     progress ""
-    practice app (countAt (posOf n)) (fromMaybe 2 (fromString ps))
+    practice app (countAt (posOf n)) ps
   for_ [ "nnstop", "nnstop2" ] \id -> D.onClickId id (endPractice app "練習をとめました")
   D.onClickId "nnreset" do
     keep app (\m -> (newBrain m.id m.name) { learn = m.learn })

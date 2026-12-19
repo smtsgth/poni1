@@ -134,7 +134,7 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-o
   <div class="row"><select id="nnslot" aria-label="使う重み"></select><input id="nnname" maxlength="12" aria-label="重みの名前"></div>
   <div class="row"><button id="nnnew">新規</button><button id="nncopy">複製</button><button id="nndel">削除</button></div>
   <label class="nncount" id="nncount">練習する試合数：<b id="nnnum"></b><input type="range" id="nnrange" min="0" max="600" step="1"></label>
-  <div class="row"><button id="nnlearn" aria-pressed="true"></button><select id="nnplayers" aria-label="練習に参加する数"></select><button id="nntrain">自己対戦で練習</button><button id="nnstop" hidden>とめる</button><button id="nnreset">学習をリセット</button></div>
+  <div class="row"><button id="nnlearn" aria-pressed="true"></button><span id="nnplayers" role="group" aria-label="練習に参加する数"><button id="nnp2" data-n="2" aria-pressed="true">2人対戦</button><button id="nnp3" data-n="3" aria-pressed="false">3人対戦</button><button id="nnp4" data-n="4" aria-pressed="false">4人対戦</button></span><button id="nntrain">自己対戦で練習</button><button id="nnstop" hidden>とめる</button><button id="nnreset">学習をリセット</button></div>
   <p id="nnprog"></p>
 </div>
 </section>
