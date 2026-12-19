@@ -31,7 +31,7 @@ import Jelly.Score (clearScore, garbageFor)
 -- | What a board needs to know about the game around it. `brain` is the neural
 -- | CPU's network, if there is one; `quick` means CPUs act without any delay and
 -- | `grid` shows the dots on the board.
-type Env = { pairs :: Array Pair, players :: Int, elapsed :: Number, brain :: Maybe Brain, quick :: Boolean, grid :: Boolean, pop :: Number }
+type Env = { pairs :: Array Pair, players :: Int, elapsed :: Number, brain :: Maybe Brain, quick :: Boolean, grid :: Boolean, pop :: Number, drop :: Number }
 
 data Ev = EvMove | EvRotate | EvLock | EvChain Int | EvGarbage | EvLose | EvAttack Int | EvLearn Experience
 
@@ -246,7 +246,7 @@ update env dt b0 =
           if st.b.phase /= Fall then st else appendEvs st.evs (fallTick env dt st.b)
       Settle ->
         let
-          grid' = map (map (fallCell dt)) b.grid
+          grid' = map (map (fallCell env.drop dt)) b.grid
           b' = b { grid = grid' }
         in
           if any (maybe false (\c -> c.oy < 0.0)) grid' then quiet b' else checkClear env b'
@@ -258,12 +258,15 @@ update env dt b0 =
       _ -> quiet b
 
 -- | A jelly above its place falls faster and faster, and squashes when it lands.
-fallCell :: Number -> Cell -> Cell
-fallCell dt c
+-- | `ms` is how long one row takes to fall (150 is the original feel); 0 lands at once.
+fallCell :: Number -> Number -> Cell -> Cell
+fallCell ms dt c
   | c.oy >= 0.0 = c
+  | ms <= 0.0 = c { oy = 0.0, vy = 0.0 }
   | otherwise =
       let
-        vy = c.vy + dt * 0.00009
+        k = 150.0 / ms
+        vy = c.vy + dt * 0.00009 * k * k
         oy = c.oy + vy * dt
       in
         if oy >= 0.0 then c { oy = 0.0, vy = 0.0, sq = 1.0 } else c { oy = oy, vy = vy }

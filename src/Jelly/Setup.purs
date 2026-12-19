@@ -81,6 +81,10 @@ renderQuick app = do
 showPop :: Number -> Effect Unit
 showPop ms = D.byId "popv" >>= \el -> D.setText el (show (Number.round (ms / 10.0) / 100.0) <> "秒")
 
+-- | Say how long one row takes to fall, in seconds.
+showDrop :: Number -> Effect Unit
+showDrop ms = D.byId "dropv" >>= \el -> D.setText el (show (Number.round (ms * 10.0) / 10000.0) <> "秒")
+
 wireSetup :: App -> Effect Unit
 wireSetup app = do
   for_ (1 .. 4) \n -> D.byId ("np" <> show n) >>= \b -> D.onClick b (setPlayers app n)
@@ -104,6 +108,13 @@ wireSetup app = do
     Ref.modify_ (_ { pop = x }) app.g
     S.savePop x
     showPop x
+  dropEl <- D.byId "dropms"
+  D.setValue dropEl (show g0.drop)
+  showDrop g0.drop
+  D.onInput dropEl \v -> for_ (Number.fromString v) \x -> do
+    Ref.modify_ (_ { drop = x }) app.g
+    S.saveDrop x
+    showDrop x
   D.onClickId "go" (start app)
   D.onClickId "again" (start app)
   D.onClickId "back" (showSetup app)
