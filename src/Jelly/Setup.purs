@@ -188,7 +188,7 @@ wireFiles app = do
     m <- Ref.read app.brain
     s <- Ref.read safe
     if s then F.downloadBytes (m.name <> ".safetensors") (F.brainBytes m)
-    else F.download (m.name <> ".json") (F.brainJson m)
+    else F.download (m.name <> ".json") (F.brainFileJson m)
     progress ("「" <> m.name <> "」をファイルに保存しました")
   D.onClickId "nnsaveall" do
     all' <- brainsList

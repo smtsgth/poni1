@@ -1,5 +1,5 @@
 -- | Weight files: JSON and safetensors, read and written in the browser.
-module FFI.Files (Raw, Weights, brainJson, brainsJson, parseBrains, Bytes, brainBytes, brainsBytes, download, downloadBytes, pickBrains) where
+module FFI.Files (Raw, Weights, brainJson, brainFileJson, brainsJson, parseBrains, Bytes, brainBytes, brainsBytes, download, downloadBytes, pickBrains) where
 
 import Prelude
 
@@ -12,6 +12,9 @@ type Weights = { inp :: Int, hid :: Int, w1 :: Array Number, b1 :: Array Number,
 
 -- | One brain as JSON text (format "purujelly-brain").
 foreign import brainJson :: forall r. { name :: String, games :: Int, net :: Weights | r } -> String
+
+-- | The same, indented, for a file.
+foreign import brainFileJson :: forall r. { name :: String, games :: Int, net :: Weights | r } -> String
 
 -- | Several brains as one JSON text (format "purujelly-brains").
 foreign import brainsJson :: forall r. Array { name :: String, games :: Int, net :: Weights | r } -> String
