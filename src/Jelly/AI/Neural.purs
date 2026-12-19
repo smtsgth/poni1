@@ -23,7 +23,7 @@ import Data.Foldable (maximum, sum)
 import Data.Int (floor, round, toNumber)
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Tuple (Tuple(..))
-import Jelly.AI.Sim (IGrid, Result, at, heights, moves, place, toI)
+import Jelly.AI.Sim (IGrid, Result, at, heights, moves, place, toI, potential)
 import Jelly.Core (AiPlan, Experience, Grid, Pair, Piece, cols, garb, nColors, nextRand, rows)
 import Jelly.Net (Net)
 import Jelly.Net as Net
@@ -59,16 +59,18 @@ hiddenUnits :: Int
 hiddenUnits = 16
 
 nFeatures :: Int
-nFeatures = 6 + 5 + 3 + 2 + 2 + 2 + nColors
+nFeatures = 6 + 5 + 3 + 2 + 2 + 2 + nColors + 2
 
 newNet :: Int -> Net
 newNet seed = Net.init seed nFeatures hiddenUnits
 
 -- | Numbers describing a board, each roughly between 0 and 1: column heights and
 -- | how uneven they are, same-colour neighbours and small groups (the seeds of
--- | chains), garbage, danger near the spawn point, and how many of each colour.
-features :: IGrid -> Array Int -> Array Number
-features g groupSizes =
+-- | chains), garbage, danger near the spawn point, how many of each colour, and
+-- | what one more jelly could set off (the longest chain it could make, and in how
+-- | many cases it would make a chain of two or more).
+features :: IGrid -> Array (Array Int) -> Array Number
+features g groups =
   map (\n -> toNumber n / 12.0) hs
     <> map (\x -> toNumber (abs' (h x - h (x + 1))) / 12.0) (0 .. (cols - 2))
     <> [ toNumber (fromMaybe 0 (maximum hs)) / 12.0, toNumber (sum hs) / 72.0, toNumber garbage / 20.0 ]
@@ -76,7 +78,11 @@ features g groupSizes =
     <> [ toNumber (sizes 2) / 8.0, toNumber (sizes 3) / 6.0 ]
     <> [ if h 2 >= 9 then 1.0 else 0.0, let d = toNumber (h 2) / 12.0 in d * d ]
     <> map (\c -> toNumber (colour c) / 16.0) (0 .. (nColors - 1))
+    <> [ toNumber (min 8 pot.best) / 8.0, toNumber (min 12 pot.ways) / 12.0 ]
   where
+  groupSizes = map length groups
+  -- what one more jelly could set off
+  pot = potential g groups
   hs = heights g
   h x = fromMaybe 0 (hs !! x)
   abs' v = if v < 0 then -v else v
@@ -128,7 +134,7 @@ worth net f = prior f + Net.forward net f
 bestAfter :: Net -> IGrid -> Pair -> Number
 bestAfter net g p = foldl (\best m -> case place g m p.a p.b of
   Nothing -> best
-  Just r -> max best (outcome net r (features r.g r.sizes))) (-1.0e9) moves
+  Just r -> max best (outcome net r (features r.g r.groups))) (-1.0e9) moves
 
 -- | The value of ending up at `r`: points now plus the discounted worth of the board, or a loss.
 outcome :: Net -> Result -> Array Number -> Number
@@ -145,7 +151,7 @@ plan brain grid cur nx seed =
     options = foldl (\acc m -> case place g0 m cur.a cur.b of
       Nothing -> acc
       Just r ->
-        let f = features r.g r.sizes
+        let f = features r.g r.groups
         in snoc acc { m, v: outcome brain.net r f, f, r }) [] moves
     candidates = if brain.deep then take 4 (sortBy (comparing (negate <<< _.v)) options) else options
     looked o
@@ -154,7 +160,7 @@ plan brain grid cur nx seed =
           rewardOf o.r.points + discount * (0.5 * worth brain.net o.f + 0.5 * bestAfter brain.net o.r.g nx)
     scored = if brain.deep then map (\o -> o { v = looked o }) candidates else candidates
     -- worse than any real placement, so any option beats it
-    none = { m: { x: cur.x, r: cur.r }, v: -1.0e9, f: [], r: { g: [], chain: 0, cleared: 0, points: 0, sizes: [] } }
+    none = { m: { x: cur.x, r: cur.r }, v: -1.0e9, f: [], r: { g: [], chain: 0, cleared: 0, points: 0, groups: [] } }
     best = foldl (\b o -> if o.v > b.v then o else b) none scored
     Tuple s1 roll = nextRand seed
     Tuple _ pick = nextRand s1

@@ -1,18 +1,18 @@
 -- | Trying placements on a plain grid of colours, without the animation state.
 module Jelly.AI.Sim
   ( IGrid, Move, Result
-  , moves, toI, at, heights, place
+  , moves, toI, at, heights, place, potential
   ) where
 
 import Prelude
 
 import Control.Monad.ST (ST, run, while)
-import Data.Array (all, filter, foldl, length, replicate, unsafeIndex, updateAt, (!!), (..))
+import Data.Array (all, concatMap, filter, foldl, length, mapWithIndex, nub, replicate, unsafeIndex, updateAt, (!!), (..))
 import Data.Array.ST as STA
 import Data.Array.ST.Partial as STP
 import Data.Foldable (for_, sum)
 import Data.Maybe (Maybe(..), fromMaybe)
-import Jelly.Core (Cell, Grid, byColumns, clearScore, clearedBy, colOf, cols, dxOf, garb, ix, rowOf, rows)
+import Jelly.Core (Cell, Grid, byColumns, clearScore, clearedBy, colOf, cols, dxOf, garb, ix, nColors, rowOf, rows)
 import Partial.Unsafe (unsafePartial)
 
 -- | Where a pair goes: the column of its first jelly and its rotation.
@@ -22,8 +22,8 @@ type Move = { x :: Int, r :: Int }
 type IGrid = Array Int
 
 -- | What a placement leads to: the grid left, chains made, jellies cleared, points earned
--- | and the sizes of the groups of one colour left on the grid.
-type Result = { g :: IGrid, chain :: Int, cleared :: Int, points :: Int, sizes :: Array Int }
+-- | and the groups of one colour left on the grid (as lists of cell indexes).
+type Result = { g :: IGrid, chain :: Int, cleared :: Int, points :: Int, groups :: Array (Array Int) }
 
 moves :: Array Move
 moves = do
@@ -124,7 +124,7 @@ runChains g0 = go g0 0 0 0
       groups = groupsOf g
       gs = filter (\gp -> length gp >= 4) groups
     in
-      if length gs == 0 then { g, chain, cleared, points, sizes: map length groups }
+      if length gs == 0 then { g, chain, cleared, points, groups }
       else
         let
           g' = collapse (foldl (\a i -> fromMaybe a (updateAt i (-1) a)) g (clearedBy (at g) gs))
@@ -155,3 +155,40 @@ place g0 m a b = map runChains placed
           y2 = colTop g0 cx
         in
           if y1 < 0 || y2 < 0 then Nothing else Just (set cx y2 b (set m.x y1 a g0))
+
+-- | What one more jelly could set off on grid `g`, whose same-colour groups are
+-- | `groups`: the longest chain that any single jelly dropped on top of a column
+-- | would make, and in how many of the (colour, column) cases a chain of two or
+-- | more follows. Only drops that join a group up to four or more are played out,
+-- | and only colours that already sit beside the landing spot can do that.
+potential :: IGrid -> Array (Array Int) -> { best :: Int, ways :: Int }
+potential g groups = foldl tally { best: 0, ways: 0 } (concatMap drops (0 .. (cols - 1)))
+  where
+  -- the group each cell belongs to, -1 for none, and how big each group is
+  ids :: Array Int
+  ids = run do
+    arr <- STA.unsafeThaw (replicate (cols * rows) (-1))
+    for_ (mapWithIndex (\k cells -> { k, cells }) groups) \gp -> for_ gp.cells \i -> void (STA.poke i gp.k arr)
+    STA.unsafeFreeze arr
+  sizes = map length groups
+  -- a neighbouring cell's group when it holds colour c, else -1
+  groupOf c x y
+    | x >= 0 && x < cols && y < rows && at g x y == c = unsafePartial (unsafeIndex ids (ix x y))
+    | otherwise = -1
+  sizeOf k = if k < 0 then 0 else unsafePartial (unsafeIndex sizes k)
+  drops x =
+    let
+      y = colTop g x
+      beside = [ at g (x - 1) y, at g (x + 1) y, at g x (y + 1) ]
+    in
+      if y < 1 then [] else map (chainFrom x y) (nub (filter (\c -> c >= 0 && c < nColors) beside))
+  -- the chain made by a jelly of colour c landing at (x, y)
+  chainFrom x y c =
+    let
+      a = groupOf c (x - 1) y
+      b = groupOf c (x + 1) y
+      d = groupOf c x (y + 1)
+      total = 1 + sizeOf a + (if b /= a then sizeOf b else 0) + (if d /= a && d /= b then sizeOf d else 0)
+    in
+      if total >= 4 then (runChains (set x y c g)).chain else 0
+  tally t n = { best: max t.best n, ways: if n >= 2 then t.ways + 1 else t.ways }

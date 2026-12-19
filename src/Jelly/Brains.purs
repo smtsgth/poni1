@@ -60,13 +60,13 @@ loadSlot id = do
   pure
     if take 1 raw == "{" then
       -- the form before safetensors: a JSON text
-      map (\b -> { name: called b.name, games: b.games, net: netOf b }) (head (F.parseBrains raw))
+      map (\b -> { name: called b.name, games: b.games, net: Net.widen nFeatures (netOf b) }) (head (F.parseBrains raw))
     else if not (contains (Pattern ";") raw) then
       -- the current form: base64 text of a safetensors file
-      map (\b -> { name: called b.name, games: b.games, net: netOf b }) (head (F.parseBase64 raw))
+      map (\b -> { name: called b.name, games: b.games, net: Net.widen nFeatures (netOf b) }) (head (F.parseBase64 raw))
     else case split (Pattern ";") raw of
       -- the form of earlier versions: games, then the numbers in one line
-      [ games, text ] | Just net <- Net.fromText text -> Just { name: called name, games: fromMaybe 0 (fromString games), net }
+      [ games, text ] | Just net <- Net.fromText text -> Just { name: called name, games: fromMaybe 0 (fromString games), net: Net.widen nFeatures net }
       _ -> Nothing
 
 -- | All saved brains, by number.
@@ -123,6 +123,6 @@ brainsList = do
   pure (mapMaybe identity found)
 
 -- | The brains read from a file, ready to be saved under new numbers. Networks
--- | that do not fit this game's inputs are left out.
+-- | with fewer inputs than this game uses are widened; ones with more are left out.
 fromFile :: Array F.Raw -> Array { name :: String, games :: Int, net :: Net.Net }
-fromFile raws = map (\b -> { name: b.name, games: b.games, net: netOf b }) (filter (\b -> b.inp == nFeatures) raws)
+fromFile raws = map (\b -> { name: b.name, games: b.games, net: Net.widen nFeatures (netOf b) }) (filter (\b -> b.inp <= nFeatures) raws)

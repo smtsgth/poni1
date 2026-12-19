@@ -1,10 +1,10 @@
 -- | A small neural network: inputs, one tanh hidden layer, one number out.
 -- | It is trained by plain gradient descent, one example at a time.
-module Jelly.Net (Net, init, size, forward, train, addChange, toBase64, fromBase64, fromText) where
+module Jelly.Net (Net, init, size, forward, train, addChange, widen, toBase64, fromBase64, fromText) where
 
 import Prelude
 
-import Data.Array (head, unsafeIndex, length, mapWithIndex, zipWith, (!!), (..))
+import Data.Array (concatMap, head, replicate, slice, unsafeIndex, length, mapWithIndex, zipWith, (!!), (..))
 import Data.Foldable (sum)
 import Data.Int (round)
 import Data.Maybe (Maybe(..), fromMaybe)
@@ -76,6 +76,16 @@ addChange now before after =
     }
   where
   plus = \n b a -> zipWith (+) n (zipWith (-) a b)
+
+-- | The same network taking `inp` inputs: the new ones start with weight 0, so it
+-- | answers just as before until it learns to use them. A network that already
+-- | takes that many (or more) is left as it is.
+widen :: Int -> Net -> Net
+widen inp n
+  | inp <= n.inp = n
+  | otherwise = n { inp = inp, w1 = concatMap row (0 .. (n.hid - 1)) }
+  where
+  row j = slice (j * n.inp) ((j + 1) * n.inp) n.w1 <> replicate (inp - n.inp) 0.0
 
 -- | One gradient step of size `lr` towards `target` (the error is limited to ±2).
 train :: Number -> Net -> Array Number -> Number -> Net
