@@ -10,6 +10,7 @@ module Jelly.Settings
   , saveBgm
   , saveVolume
   , saveSfxVolume
+  , savePop
   , savePage
   , saveQuick
   , saveGrid
@@ -43,6 +44,7 @@ type Settings =
   , brain :: Memory
   , quick :: Boolean
   , grid :: Boolean
+  , pop :: Number
   }
 
 -- | A saved choice, or the first one if the list has changed since.
@@ -63,6 +65,7 @@ load = do
   brain <- loadBrain
   quick <- storeGet "jelly-quick" "0"
   grid <- storeGet "jelly-grid" "1"
+  pop <- storeGet "jelly-pop" "520"
   let
     codes = split (Pattern ",") seats
     parsed = mapMaybe parseSeat codes
@@ -79,6 +82,7 @@ load = do
     , brain
     , quick: quick == "1"
     , grid: grid == "1"
+    , pop: max 0.0 (min 1000.0 (fromMaybe 520.0 (Number.fromString pop)))
     }
 
 saveHi :: Int -> Effect Unit
@@ -106,6 +110,9 @@ saveSfxVolume = storeSet "jelly-sfxvol" <<< show
 
 saveVolume :: Number -> Effect Unit
 saveVolume = storeSet "jelly-vol" <<< show
+
+savePop :: Number -> Effect Unit
+savePop = storeSet "jelly-pop" <<< show
 
 saveQuick :: Boolean -> Effect Unit
 saveQuick q = storeSet "jelly-quick" (if q then "1" else "0")

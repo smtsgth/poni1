@@ -26,7 +26,7 @@ garb = 5
 nColors :: Int
 nColors = 4
 
--- | How long cleared jellies flash and shrink before they vanish, in ms.
+-- | How long cleared jellies take to vanish unless the player changes it, in ms.
 popMs :: Number
 popMs = 520.0
 
@@ -42,7 +42,10 @@ data Phase = Idle | Fall | Settle | Pop | Dead
 
 derive instance eqPhase :: Eq Phase
 
-type Particle = { x :: Number, y :: Number, vx :: Number, vy :: Number, l :: Number, r :: Number, c :: Int }
+-- | A light that flies off a popped jelly. `k` is its shape (0 orb with a trail,
+-- | 1 star, 2 expanding ring), `w` how much its path curves, `d` the ms left
+-- | before it sets off and `life` how long it lasts in ms.
+type Particle = { x :: Number, y :: Number, vx :: Number, vy :: Number, l :: Number, r :: Number, c :: Int, k :: Int, w :: Number, d :: Number, life :: Number }
 
 type FText = { x :: Number, y :: Number, t :: Number, s :: String }
 

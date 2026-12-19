@@ -59,6 +59,7 @@ type G =
   , hold :: Maybe { act :: Action, t :: Number } -- touch button held down
   , quick :: Boolean -- CPUs act with no delay
   , grid :: Boolean -- dots on the board
+  , pop :: Number -- ms a cleared jelly takes to vanish
   , training :: Boolean -- the neural CPU is practising in the background
   }
 
@@ -81,7 +82,7 @@ newApp set = do
     { running: false, paused: false, elapsed: 0.0
     , theme: set.theme, page: set.page, randomTheme: set.randomTheme, hi: set.hi
     , players: set.players, seats: set.seats
-    , keys: [], last: 0.0, sideT: 0.0, hold: Nothing, quick: set.quick, grid: set.grid, training: false
+    , keys: [], last: 0.0, sideT: 0.0, hold: Nothing, quick: set.quick, grid: set.grid, pop: set.pop, training: false
     }
   boards <- Ref.new []
   views <- Ref.new []
@@ -119,7 +120,7 @@ envOf app = do
   g <- Ref.read app.g
   ps <- Ref.read app.pairs
   m <- Ref.read app.brain
-  pure { pairs: ps, players: g.players, elapsed: g.elapsed, brain: Just (brainOf m), quick: g.quick, grid: g.grid }
+  pure { pairs: ps, players: g.players, elapsed: g.elapsed, brain: Just (brainOf m), quick: g.quick, grid: g.grid, pop: g.pop }
 
 -- | Every board draws from the same queue of pairs; keep it ahead of them.
 ensurePairs :: App -> Effect Unit

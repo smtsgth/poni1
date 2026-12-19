@@ -10,6 +10,7 @@ import Data.Foldable (for_)
 import Data.Int (floor, fromString, round, toNumber)
 import Data.Maybe (fromMaybe)
 import Data.Number (log, log10e, pow)
+import Data.Number as Number
 import Data.Tuple (Tuple(..))
 import Effect (Effect)
 import Effect.Ref as Ref
@@ -76,6 +77,10 @@ renderQuick app = do
   D.byId "gon" >>= \b -> D.setAttr b "aria-pressed" (show g.grid)
   D.byId "goff" >>= \b -> D.setAttr b "aria-pressed" (show (not g.grid))
 
+-- | Say how long jellies take to vanish, in seconds.
+showPop :: Number -> Effect Unit
+showPop ms = D.byId "popv" >>= \el -> D.setText el (show (Number.round (ms / 10.0) / 100.0) <> "秒")
+
 wireSetup :: App -> Effect Unit
 wireSetup app = do
   for_ (1 .. 4) \n -> D.byId ("np" <> show n) >>= \b -> D.onClick b (setPlayers app n)
@@ -91,6 +96,14 @@ wireSetup app = do
     -- a paused game is not drawn each frame, so show the change now
     D.nowMs >>= draw app
   renderQuick app
+  pop <- D.byId "popms"
+  g0 <- Ref.read app.g
+  D.setValue pop (show g0.pop)
+  showPop g0.pop
+  D.onInput pop \v -> for_ (Number.fromString v) \x -> do
+    Ref.modify_ (_ { pop = x }) app.g
+    S.savePop x
+    showPop x
   D.onClickId "go" (start app)
   D.onClickId "again" (start app)
   D.onClickId "back" (showSetup app)

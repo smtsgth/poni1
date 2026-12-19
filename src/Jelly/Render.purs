@@ -7,13 +7,13 @@ import Data.Array (length, (!!), (..))
 import Data.Foldable (for_)
 import Data.Int (floor, toNumber)
 import Data.Maybe (Maybe(..), fromMaybe)
-import Data.Number (sin)
+import Data.Number (cos, sin)
 import Data.Tuple (Tuple(..))
 import Effect (Effect)
 import Effect.Ref (Ref)
 import Effect.Ref as Ref
 import Jelly.Gfx (CanvasEl, Ctx, arc, beginPath, circle, clearRect, drawCanvas, fill, fillStyle, fillText, font, globalAlpha, lineTo, lineWidth, moveTo, restore, roundCaps, save, scale, stroke, strokeStyle, strokeText, translate)
-import Jelly.Core (Board, Grid, Pair, Phase(..), cellAt, cols, ix, popMs, rows)
+import Jelly.Core (Board, Grid, Pair, Phase(..), cellAt, cols, ix, rows)
 import Jelly.Effects (textMs)
 import Jelly.Logic (Env, childOf, fallOffset, ghostCells, inDanger, pairAt)
 import Jelly.Render.Blob (blinking, blob, opts, palette)
@@ -28,8 +28,8 @@ type Layers =
   , keys :: Ref { bg :: String, pile :: String }
   }
 
-drawCells :: Layers -> Ctx -> Number -> Number -> Grid -> Number -> Boolean -> Effect Unit
-drawCells layers g s now grid popT danger = do
+drawCells :: Layers -> Ctx -> Number -> Number -> Grid -> Number -> Number -> Boolean -> Effect Unit
+drawCells layers g s now grid popT popLen danger = do
   let
     cs = components grid
     key = pileKey s grid
@@ -45,12 +45,11 @@ drawCells layers g s now grid popT danger = do
       let py = (toNumber y + c.oy - 0.5) * s
       when (py >= -s / 2.0) do
         let
-          t = popT / popMs
+          t = popT / max 1.0 popLen
           popped =
             if c.pop then
               opts
-                { flash = floor (t * 10.0) `mod` 2 == 0 && t < 0.6
-                , scale = if t < 0.6 then 1.0 + 0.08 * sin (t * 30.0) else max 0.0 (1.0 - (t - 0.6) / 0.4) * 1.15
+                { scale = if t < 0.6 then 1.0 + 0.08 * sin (t * 30.0) else max 0.0 (1.0 - (t - 0.6) / 0.4) * 1.15
                 }
             else opts
           gid = fromMaybe (-1) (cs.comp !! ix x y)
@@ -77,7 +76,7 @@ drawBoard layers g s now env b = do
     boardMarks env.grid layers.bg s
     Ref.write keys { bg = bgKey } layers.keys
   clearRect g 0.0 0.0 w h
-  drawCells layers g s now b.grid (if b.phase == Pop then b.popT else 0.0) (inDanger b)
+  drawCells layers g s now b.grid (if b.phase == Pop then b.popT else 0.0) env.pop (inDanger b)
   drawPiece g s now env b
   drawParticles g s b
   drawTexts g s w b
@@ -100,12 +99,54 @@ drawPiece g s now env b = case b.cur of
     blob g s now (px cur.x) (py (toNumber cur.y + f)) cur.a opts { glow = true }
   _ -> pure unit
 
--- | Sparks left by popped jellies.
+-- | Lights flying off popped jellies: orbs with trails, stars and rings.
 drawParticles :: Ctx -> Number -> Board -> Effect Unit
 drawParticles g s b = do
-  for_ b.parts \p -> do
-    globalAlpha g (max 0.0 p.l)
-    circle g (p.x * s) (p.y * s) (p.r * s * p.l) (palette p.c).b
+  roundCaps g
+  for_ b.parts \p -> when (p.d <= 0.0) do
+    let
+      x = p.x * s
+      y = p.y * s
+      r = p.r * s
+      k = (palette p.c)
+      a = max 0.0 p.l
+    case p.k of
+      0 -> do
+        -- soft glow, a streak behind, then a bright head
+        globalAlpha g (a * 0.3)
+        circle g x y (r * 2.2) k.b
+        globalAlpha g (a * 0.8)
+        strokeStyle g k.b
+        lineWidth g (r * 1.4 * a)
+        beginPath g
+        moveTo g (x - p.vx * 9.0 * s) (y - p.vy * 9.0 * s)
+        lineTo g x y
+        stroke g
+        globalAlpha g a
+        circle g x y (r * 0.9 * a) "#fff"
+      1 -> do
+        -- a four-point star turning slowly
+        let
+          turn = (1.0 - p.l) * 3.0
+          arm = r * 2.4 * a
+          ray ang = do
+            beginPath g
+            moveTo g (x - cos ang * arm) (y - sin ang * arm)
+            lineTo g (x + cos ang * arm) (y + sin ang * arm)
+            stroke g
+        globalAlpha g a
+        strokeStyle g k.l
+        lineWidth g (r * 0.5)
+        ray turn
+        ray (turn + 1.5708)
+        circle g x y (r * 0.6) "#fff"
+      _ -> do
+        globalAlpha g (a * 0.8)
+        strokeStyle g k.l
+        lineWidth g (s * 0.07 * a)
+        beginPath g
+        arc g x y r 0.0 6.2832
+        stroke g
   globalAlpha g 1.0
 
 -- | Chain words that pop up and fade, kept inside the board's width `w`.

@@ -103,8 +103,8 @@ layout vs = do
     availW = min (win.w - 32.0) 1500.0 - sideW - 28.0
     perW = (availW - toNumber (cols - 1) * 12.0) / toNumber cols
     reserve = if narrow then (if n > 1 then 150.0 else 300.0) else (if n > 1 then 170.0 else 230.0)
-    capH = (win.h - reserve) / toNumber rows - (if n > 1 then 54.0 else 44.0)
-    h0 = min capH ((perW - 8.0) / 0.72)
+    capH = (win.h - reserve) / toNumber rows - (if n > 1 then 66.0 else 56.0)
+    h0 = min capH ((perW - 20.0) / 0.72)
     h = max 150.0 (toNumber (floor (h0 / 12.0) * 12))
     -- with three or four boards, draw at most 1.5 device pixels per CSS pixel
     dpr = if n >= 3 then min 1.5 win.dpr else win.dpr
@@ -121,7 +121,7 @@ layout vs = do
     Ref.write { bg: "", pile: "" } v.layers.keys -- resized canvases are blank
     setSize v.nx (round nxw) (round nxh)
     Ref.modify_ (_ { next = "?" }) v.shown -- a resized canvas is blank
-    setStyle v.root (px "width" (h / 2.0 + h * 0.2 + 8.0))
+    setStyle v.root (px "width" (h / 2.0 + h * 0.2 + 20.0))
   pure { s, h, nxw, nxh }
   where
   px k v = k <> ":" <> show v <> "px;"

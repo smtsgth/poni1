@@ -22,18 +22,18 @@ palette c = case c of
   _ -> { b: "#c3c6d6", l: "#ffffff", d: "#6f7388" }
 
 type BlobOpts =
-  { scale :: Number, sq :: Number, glow :: Boolean, flash :: Boolean, faceOnly :: Boolean
+  { scale :: Number, sq :: Number, glow :: Boolean, faceOnly :: Boolean
   , gloss :: Boolean, noFace :: Boolean, worried :: Boolean
   }
 
 opts :: BlobOpts
-opts = { scale: 1.0, sq: 0.0, glow: false, flash: false, faceOnly: false, gloss: false, noFace: false, worried: false }
+opts = { scale: 1.0, sq: 0.0, glow: false, faceOnly: false, gloss: false, noFace: false, worried: false }
 
 -- | Draw one jelly centred at (x, y). Plain resting jellies come from a
 -- | picture painted once; squashed, glowing or popping ones are drawn afresh.
 blob :: Ctx -> Number -> Number -> Number -> Number -> Int -> BlobOpts -> Effect Unit
 blob g s now x y c o =
-  if o.sq == 0.0 && not o.flash && (o.scale == 1.0 || o.noFace) then do
+  if o.sq == 0.0 && (o.scale == 1.0 || o.noFace) then do
     let
       n = ceil (s * o.scale * 1.06) + 4
       half = toNumber n / 2.0
@@ -67,7 +67,7 @@ paintBlob g s c o blink = do
   scale g sx sy
   when (not o.faceOnly) do
     radialFill g (-r * 0.3) (-r * 0.35) (r * 0.1) 0.0 0.0 (r * 1.05)
-      [ { o: 0.0, c: if o.flash then "#fff" else k.l }, { o: 0.55, c: if o.flash then "#fff" else k.b }, { o: 1.0, c: k.d } ]
+      [ { o: 0.0, c: k.l }, { o: 0.55, c: k.b }, { o: 1.0, c: k.d } ]
     beginPath g
     ellipse g 0.0 0.0 r (r * 0.96) 0.0
     fill g

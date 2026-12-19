@@ -59,7 +59,7 @@ newBattle :: Net -> Number -> Number -> Boolean -> Array Int -> Int -> SelfPlay
 newBattle net explore rate deep levels seed = { boards, net, pairs, elapsed: 0.0, explore, deep, rate, memory: [], seen: 0 }
   where
   pairs = pairsFrom seed 3000
-  env0 = { pairs, players: length levels, elapsed: 0.0, brain: Just { net, explore, deep }, quick: false, grid: false }
+  env0 = { pairs, players: length levels, elapsed: 0.0, brain: Just { net, explore, deep }, quick: false, grid: false, pop: 520.0 }
   boards = mapWithIndex (\i lv -> (resetBoard env0 (newBoard i (Just lv) (seed + 977 * (i + 1)))).b) levels
 
 -- | Play a whole self-play game and return how it ended.
@@ -91,7 +91,7 @@ stepBoard :: SelfPlay -> Int -> SelfPlay
 stepBoard s i = case s.boards !! i of
   Just b | b.alive ->
     let
-      env = { pairs: s.pairs, players: length s.boards, elapsed: s.elapsed, brain: Just { net: s.net, explore: s.explore, deep: s.deep }, quick: false, grid: false }
+      env = { pairs: s.pairs, players: length s.boards, elapsed: s.elapsed, brain: Just { net: s.net, explore: s.explore, deep: s.deep }, quick: false, grid: false, pop: 520.0 }
       st = update env stepMs b
     in
       foldl (react i) (s { boards = map (\o -> if o.idx == i then st.b else o) s.boards }) st.evs
@@ -138,7 +138,7 @@ trial :: Int -> Net -> Int -> Int -> Trial
 trial level net seed limit = go (resetBoard env0 (newBoard 0 (Just level) seed)).b 0.0
   where
   pairs = pairsFrom seed (limit + 10)
-  env t = { pairs, players: 1, elapsed: t, brain: Just { net, explore: 0.0, deep: true }, quick: false, grid: false } :: Env
+  env t = { pairs, players: 1, elapsed: t, brain: Just { net, explore: 0.0, deep: true }, quick: false, grid: false, pop: 520.0 } :: Env
   env0 = env 0.0
   go b t
     | not b.alive || b.qi > limit || t > 1.0e7 = { score: b.score, pieces: b.qi, alive: b.alive }

@@ -22,7 +22,7 @@ import Data.Maybe (Maybe(..), fromMaybe, isJust, maybe)
 import Data.Tuple (Tuple(..), fst, snd)
 import Jelly.AI as AI
 import Jelly.AI.Neural (Brain, rewardOf, deathReward)
-import Jelly.Core (AiPlan, Board, Cell, Experience, Grid, Pair, Phase(..), allCells, byColumns, cellAt, cellIx, clearedBy, colOf, colorAt, cols, emptyGrid, findGroups, garb, newCell, nextRand, popMs, randoms, rowOf, rows)
+import Jelly.Core (AiPlan, Board, Cell, Experience, Grid, Pair, Phase(..), allCells, byColumns, cellAt, cellIx, clearedBy, colOf, colorAt, cols, emptyGrid, findGroups, garb, newCell, nextRand, randoms, rowOf, rows)
 -- Imported whole: the module re-exports it.
 import Jelly.Logic.Piece
 import Jelly.Effects (ageParticles, ageTexts, chainText, sparks)
@@ -31,7 +31,7 @@ import Jelly.Score (clearScore, garbageFor)
 -- | What a board needs to know about the game around it. `brain` is the neural
 -- | CPU's network, if there is one; `quick` means CPUs act without any delay and
 -- | `grid` shows the dots on the board.
-type Env = { pairs :: Array Pair, players :: Int, elapsed :: Number, brain :: Maybe Brain, quick :: Boolean, grid :: Boolean }
+type Env = { pairs :: Array Pair, players :: Int, elapsed :: Number, brain :: Maybe Brain, quick :: Boolean, grid :: Boolean, pop :: Number }
 
 data Ev = EvMove | EvRotate | EvLock | EvChain Int | EvGarbage | EvLose | EvAttack Int | EvLearn Experience
 
@@ -212,7 +212,7 @@ finishPop :: Board -> Board
 finishPop b =
   let
     popped = filter (\i -> maybe false _.pop (cellIx b.grid i)) allCells
-    spark k i = sparks (b.seed + k + i * 97) (colOf i) (rowOf i) (fromMaybe 0 (map _.c (cellIx b.grid i)))
+    spark k i = sparks (b.seed + k + i * 97) b.chain (colOf i) (rowOf i) (fromMaybe 0 (map _.c (cellIx b.grid i)))
     cleared = map (\m -> if maybe false _.pop m then Nothing else m) b.grid
   in
     b
@@ -254,7 +254,7 @@ update env dt b0 =
         let
           t = b.popT + dt
         in
-          if t > popMs then quiet (finishPop b { popT = t }) else quiet (b { popT = t })
+          if t >= env.pop then quiet (finishPop b { popT = t }) else quiet (b { popT = t })
       _ -> quiet b
 
 -- | A jelly above its place falls faster and faster, and squashes when it lands.
