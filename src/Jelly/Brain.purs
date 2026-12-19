@@ -40,7 +40,7 @@ renderBrain app = do
   D.setValue sel (show m.id)
   D.byId "nnname" >>= (_ `D.setValue` m.name)
   D.byId "nndel" >>= (_ `D.setHidden` (g.training || length saved <= 1))
-  for_ [ "nnslot", "nnname", "nnnew", "nncopy" ] \id -> D.byId id >>= (_ `D.setHidden` g.training)
+  for_ [ "nnslot", "nnname", "nnnew", "nncopy", "nnfiles" ] \id -> D.byId id >>= (_ `D.setHidden` g.training)
   D.byId "nnlive" >>= (_ `D.setHidden` not g.training)
   D.byId "nntrain" >>= (_ `D.setHidden` g.training)
   D.byId "nnstop" >>= (_ `D.setHidden` not g.training)

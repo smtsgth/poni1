@@ -9,18 +9,23 @@ module Jelly.Brains
   , deleteSlot
   , setCurrent
   , newBrain
+  , brainsText
+  , brainText
+  , fromFile
   ) where
 
 import Prelude
 
-import Data.Array (filter, find, mapMaybe, sort)
+import Data.Array (filter, find, head, mapMaybe, sort)
 import Data.Foldable (maximum)
 import Data.Int (fromString)
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.String (Pattern(..), joinWith, split)
+import Data.String.CodeUnits (take)
 import Data.Traversable (for)
 import Effect (Effect)
-import Jelly.AI.Neural (Memory, newNet)
+import Jelly.AI.Neural (Memory, nFeatures, newNet)
+import FFI.Browser as F
 import Jelly.Dom (storeGet, storeSet)
 import Jelly.Net as Net
 
@@ -51,9 +56,16 @@ loadSlot :: Int -> Effect (Maybe { name :: String, games :: Int, net :: Net.Net 
 loadSlot id = do
   name <- storeGet (nameKey id) ""
   raw <- storeGet (slotKey id) ""
-  pure case split (Pattern ";") raw of
-    [ games, text ] | Just net <- Net.fromText text -> Just { name: if name == "" then "ニューラル" <> show id else name, games: fromMaybe 0 (fromString games), net }
-    _ -> Nothing
+  let
+    called n = if n == "" then "ニューラル" <> show id else n
+  pure
+    if take 1 raw == "{" then
+      -- the current form: a JSON text
+      map (\b -> { name: called b.name, games: b.games, net: netOf b }) (head (F.parseBrains raw))
+    else case split (Pattern ";") raw of
+      -- the form of earlier versions: games, then the numbers in one line
+      [ games, text ] | Just net <- Net.fromText text -> Just { name: called name, games: fromMaybe 0 (fromString games), net }
+      _ -> Nothing
 
 -- | All saved brains, by number.
 slots :: Effect (Array Slot)
@@ -65,8 +77,7 @@ slots = do
 -- | Keep a brain, adding it to the list if it is new.
 saveSlot :: Memory -> Effect Unit
 saveSlot m = do
-  storeSet (slotKey m.id) (show m.games <> ";" <> Net.toText m.net)
-  storeSet (nameKey m.id) m.name
+  storeSet (slotKey m.id) (brainText m)
   storeSet "jelly-nnlearn" (if m.learn then "1" else "0")
   is <- ids
   when (find (_ == m.id) is == Nothing) (writeIds (is <> [ m.id ]))
@@ -98,3 +109,22 @@ loadBrain = do
   pure case loaded of
     Just s -> { id: pick, name: s.name, net: s.net, games: s.games, learn: learn == "1" }
     Nothing -> (newBrain 1 "ニューラル1") { learn = learn == "1" }
+
+netOf :: F.Raw -> Net.Net
+netOf b = { inp: b.inp, hid: b.hid, w1: b.w1, b1: b.b1, w2: b.w2, b2: b.b2 }
+
+-- | One brain as JSON text: what a saved slot holds and what a file of one brain holds.
+brainText :: Memory -> String
+brainText m = F.brainJson m
+
+-- | Every saved brain as one JSON text, for a file.
+brainsText :: Effect String
+brainsText = do
+  is <- ids
+  found <- for is loadSlot
+  pure (F.brainsJson (mapMaybe identity found))
+
+-- | The brains in a file's text, ready to be saved under new numbers. Networks
+-- | that do not fit this game's inputs are left out.
+fromFile :: String -> Array { name :: String, games :: Int, net :: Net.Net }
+fromFile text = map (\b -> { name: b.name, games: b.games, net: netOf b }) (filter (\b -> b.inp == nFeatures) (F.parseBrains text))

@@ -16,7 +16,8 @@ import Effect (Effect)
 import Effect.Ref as Ref
 import Jelly.App (App, draw, seatsInPlay)
 import Jelly.Brain (renderBrain, freshId, keep, progress, useBrain, useNew)
-import Jelly.Brains (deleteSlot, newBrain, slots)
+import FFI.Browser as F
+import Jelly.Brains (brainText, brainsText, deleteSlot, fromFile, newBrain, slots)
 import Jelly.Dom as D
 import Jelly.Game (build, start)
 import Jelly.Players (Seat, controlsHelp, parseSeat, seatChoices, seatCode)
@@ -163,6 +164,23 @@ wireTrainer app = do
     m <- Ref.read app.brain
     id <- freshId
     useNew app m { id = id, name = m.name <> "のコピー" }
+  -- files: plain JSON, one brain or all the saved ones
+  D.onClickId "nnsave" do
+    m <- Ref.read app.brain
+    F.download (m.name <> ".json") (brainText m)
+    progress ("「" <> m.name <> "」をファイルに保存しました")
+  D.onClickId "nnsaveall" do
+    text <- brainsText
+    F.download "purujelly-brains.json" text
+    progress "保存されている重みをすべてファイルに保存しました"
+  D.onClickId "nnload" $ F.pickText \text -> case fromFile text of
+    [] -> progress "読み込めるニューラルネットワークがファイルにありません"
+    found -> do
+      for_ found \b -> do
+        id <- freshId
+        m <- Ref.read app.brain
+        useNew app { id, name: if b.name == "" then "ニューラル" <> show id else b.name, net: b.net, games: b.games, learn: m.learn }
+      progress (show (length found) <> " 個の重みをファイルから読み込みました")
   D.onClickId "nndel" do
     m <- Ref.read app.brain
     deleteSlot m.id
