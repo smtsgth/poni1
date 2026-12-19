@@ -48,10 +48,8 @@ P で一時停止。スマホでは画面下のボタン（盤面タップで回
 | `src/Jelly/Setup.purs` | 設定画面（人数・席・ニューラルCPUの学習カード） |
 | `src/Jelly/Input.purs` | キーボード・ゲームパッド・画面ボタン |
 | `src/Jelly/SidePanel.purs` | サイドパネル（背景・BGMとBGM/効果音の音量・一時停止） |
-| `src/Jelly/Core.purs` | 型、盤面の基本操作、つながり判定、消える範囲 |
-| `src/Jelly/Logic.purs` | ゲームのルール（落下・連鎖・おじゃま・着地予想・危険判定） |
-| `src/Jelly/Logic/Piece.purs` | 落ちてくる組の動き（移動・回転・着地位置） |
-| `src/Jelly/Score.purs` | 得点の計算と、対戦で送るおじゃまの数 |
+| `src/Jelly/Core.purs` | 型、盤面の基本操作、つながり判定、消える範囲、得点とおじゃまの数 |
+| `src/Jelly/Logic.purs` | ゲームのルール（落下・組の移動と回転・連鎖・おじゃま・着地予想・危険判定） |
 | `src/Jelly/Effects.purs` | 消えたゼリーから飛んでいく光（連鎖ごとに増えて複雑になる）と連鎖の文字の動き |
 | `src/Jelly/AI.purs` | CPU（AI）と強さごとの性格 |
 | `src/Jelly/AI/Sim.purs` | 盤面を試しに置いて連鎖まで進める（AI共通） |

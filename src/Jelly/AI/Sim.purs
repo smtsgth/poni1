@@ -12,9 +12,8 @@ import Data.Array.ST as STA
 import Data.Array.ST.Partial as STP
 import Data.Foldable (for_, sum)
 import Data.Maybe (Maybe(..), fromMaybe)
-import Jelly.Core (Cell, Grid, byColumns, clearedBy, colOf, cols, dxOf, garb, ix, rowOf, rows)
+import Jelly.Core (Cell, Grid, byColumns, clearScore, clearedBy, colOf, cols, dxOf, garb, ix, rowOf, rows)
 import Partial.Unsafe (unsafePartial)
-import Jelly.Score (clearScore)
 
 -- | Where a pair goes: the column of its first jelly and its rotation.
 type Move = { x :: Int, r :: Int }
