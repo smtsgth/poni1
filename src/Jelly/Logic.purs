@@ -1,4 +1,4 @@
--- | Pure game rules for one board.
+-- | Pure game rules for one board, including how the falling pair moves.
 module Jelly.Logic
   ( Env
   , Ev(..)

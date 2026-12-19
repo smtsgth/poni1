@@ -1,4 +1,4 @@
--- | Shared types, constants and grid helpers.
+-- | Shared types, constants, grid helpers and the scoring rules.
 module Jelly.Core where
 
 import Prelude
@@ -219,7 +219,7 @@ randoms seed n = unfoldr next (Tuple seed n)
     | k <= 0 = Nothing
     | otherwise = let Tuple s' v = nextRand s in Just (Tuple v (Tuple s' (k - 1)))
 
--- | Points and garbage
+-- ---- points and garbage ----
 
 -- | One group that cleared: how many jellies, and their colour.
 type Cleared = { size :: Int, color :: Int }
