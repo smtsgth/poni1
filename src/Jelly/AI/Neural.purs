@@ -147,7 +147,9 @@ plan brain grid cur nx seed =
       | otherwise =
           rewardOf o.r.points + discount * (0.5 * worth brain.net o.f + 0.5 * bestAfter brain.net o.r.g nx)
     scored = if brain.deep then map (\o -> o { v = looked o }) candidates else candidates
-    best = foldl (\b o -> if o.v > b.v then o else b) { m: { x: cur.x, r: cur.r }, v: -1.0e9, f: [], r: { g: [], chain: 0, cleared: 0, points: 0, sizes: [] } } scored
+    -- worse than any real placement, so any option beats it
+    none = { m: { x: cur.x, r: cur.r }, v: -1.0e9, f: [], r: { g: [], chain: 0, cleared: 0, points: 0, sizes: [] } }
+    best = foldl (\b o -> if o.v > b.v then o else b) none scored
     Tuple s1 roll = nextRand seed
     Tuple _ pick = nextRand s1
     chosen =
