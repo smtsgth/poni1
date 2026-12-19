@@ -19,7 +19,7 @@ import Data.Array (filter, find, head, mapMaybe, sort)
 import Data.Foldable (maximum)
 import Data.Int (fromString)
 import Data.Maybe (Maybe(..), fromMaybe)
-import Data.String (Pattern(..), joinWith, split)
+import Data.String (Pattern(..), contains, joinWith, split)
 import Data.String.CodeUnits (take)
 import Data.Traversable (for)
 import Effect (Effect)
@@ -59,8 +59,11 @@ loadSlot id = do
     called n = if n == "" then "ニューラル" <> show id else n
   pure
     if take 1 raw == "{" then
-      -- the current form: a JSON text
+      -- the form before safetensors: a JSON text
       map (\b -> { name: called b.name, games: b.games, net: netOf b }) (head (F.parseBrains raw))
+    else if not (contains (Pattern ";") raw) then
+      -- the current form: base64 text of a safetensors file
+      map (\b -> { name: called b.name, games: b.games, net: netOf b }) (head (F.parseBase64 raw))
     else case split (Pattern ";") raw of
       -- the form of earlier versions: games, then the numbers in one line
       [ games, text ] | Just net <- Net.fromText text -> Just { name: called name, games: fromMaybe 0 (fromString games), net }
@@ -76,7 +79,7 @@ slots = do
 -- | Keep a brain, adding it to the list if it is new.
 saveSlot :: Memory -> Effect Unit
 saveSlot m = do
-  storeSet (slotKey m.id) (F.brainJson m)
+  storeSet (slotKey m.id) (F.brainBase64 m)
   storeSet "jelly-nnlearn" (if m.learn then "1" else "0")
   is <- ids
   when (find (_ == m.id) is == Nothing) (writeIds (is <> [ m.id ]))

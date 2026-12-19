@@ -1,5 +1,5 @@
 -- | Weight files: JSON and safetensors, read and written in the browser.
-module FFI.Files (Raw, Weights, brainJson, brainFileJson, brainsJson, parseBrains, Bytes, brainBytes, brainsBytes, download, downloadBytes, pickBrains) where
+module FFI.Files (Raw, Weights, brainJson, brainFileJson, brainsJson, parseBrains, Bytes, brainBase64, parseBase64, brainBytes, brainsBytes, download, downloadBytes, pickBrains) where
 
 import Prelude
 
@@ -24,6 +24,13 @@ foreign import parseBrains :: String -> Array Raw
 
 -- | Hand the browser a text to save as a file of that name.
 foreign import download :: String -> String -> Effect Unit
+
+-- | One brain as base64 text of a safetensors file in 64-bit numbers: how the app
+-- | keeps and passes networks around, with nothing lost.
+foreign import brainBase64 :: forall r. { name :: String, games :: Int, net :: Weights | r } -> String
+
+-- | The brains in such a text; nothing when it is not one.
+foreign import parseBase64 :: String -> Array Raw
 
 -- | Bytes of a file to write.
 foreign import data Bytes :: Type

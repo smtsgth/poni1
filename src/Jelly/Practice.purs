@@ -101,7 +101,7 @@ practice app total players = do
           m <- Ref.read app.brain
           Ref.write m.net base
           seed <- randomInt 1 2000000000
-          W.post w (joinWith ";" [ show players, show practiceExplore, show practiceRate, show seed, Net.toText m.net ])
+          W.post w (joinWith ";" [ show players, show practiceExplore, show practiceRate, show seed, Net.toBase64 m.net ])
       learned points net = do
         before <- Ref.read base
         keep app (\m -> m { net = Net.addChange m.net before net, games = m.games + 1 })
@@ -111,7 +111,7 @@ practice app total players = do
     W.onMessage w \msg -> do
       g <- Ref.read app.g
       when g.training case split (Pattern ";") msg of
-        [ points, text' ] | Just net <- Net.fromText text' -> learned points net
+        [ points, text' ] | Just net <- Net.fromBase64 text' -> learned points net
         _ -> switchToPage count
     W.onError w (switchToPage count)
     request

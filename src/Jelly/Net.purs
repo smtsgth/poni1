@@ -1,16 +1,17 @@
 -- | A small neural network: inputs, one tanh hidden layer, one number out.
 -- | It is trained by plain gradient descent, one example at a time.
-module Jelly.Net (Net, init, size, forward, train, addChange, toText, fromText) where
+module Jelly.Net (Net, init, size, forward, train, addChange, toBase64, fromBase64, fromText) where
 
 import Prelude
 
-import Data.Array (unsafeIndex, length, mapWithIndex, zipWith, (!!), (..))
+import Data.Array (head, unsafeIndex, length, mapWithIndex, zipWith, (!!), (..))
 import Data.Foldable (sum)
-import Data.Int (round, toNumber)
+import Data.Int (round)
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Number as Number
-import Data.String (Pattern(..), joinWith, split)
+import Data.String (Pattern(..), split)
 import Data.Traversable (traverse)
+import FFI.Files as F
 import Jelly.Core (randoms)
 import Partial.Unsafe (unsafePartial)
 
@@ -93,10 +94,16 @@ train lr n x target =
       , b2 = n.b2 - lr * err
       }
 
--- | All numbers in one line, for storage.
-toText :: Net -> String
-toText n = joinWith "," (map show ([ toNumber n.inp, toNumber n.hid ] <> n.w1 <> n.b1 <> n.w2 <> [ n.b2 ]))
+-- | The network as base64 text of a safetensors file, to keep or send.
+toBase64 :: Net -> String
+toBase64 n = F.brainBase64 { name: "", games: 0, net: n }
 
+fromBase64 :: String -> Maybe Net
+fromBase64 s = case head (F.parseBase64 s) of
+  Just b -> Just { inp: b.inp, hid: b.hid, w1: b.w1, b1: b.b1, w2: b.w2, b2: b.b2 }
+  Nothing -> Nothing
+
+-- | The numbers of a network in one line, as earlier versions kept it.
 fromText :: String -> Maybe Net
 fromText s = do
   xs <- traverse Number.fromString (split (Pattern ",") s)

@@ -20,7 +20,7 @@ main = W.onRequest \msg -> case split (Pattern ";") msg of
     , Just e <- Number.fromString explore
     , Just r <- Number.fromString rate
     , Just s <- fromString seed
-    , Just net <- Net.fromText text ->
+    , Just net <- Net.fromBase64 text ->
         let done = playGame net e r p s
-        in W.reply (joinWith "," (map show (scores done)) <> ";" <> Net.toText done.net)
+        in W.reply (joinWith "," (map show (scores done)) <> ";" <> Net.toBase64 done.net)
   _ -> W.reply ""
