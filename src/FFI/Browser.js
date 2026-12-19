@@ -22,15 +22,17 @@ export const parseBrains = text => {
     return list.map(tidy).filter(x => x);
   } catch (e) { return []; }
 };
-export const download = name => text => () => {
+const saveFile = (name, blob) => {
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+  a.href = URL.createObjectURL(blob);
   a.download = name;
   document.body.appendChild(a);
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
+export const download = name => text => () => saveFile(name, new Blob([text], { type: "application/json" }));
+export const downloadBytes = name => bytes => () => saveFile(name, new Blob([bytes], { type: "application/octet-stream" }));
 // --- safetensors: 8-byte header size, a JSON header, then raw little-endian numbers ---
 const enc = new TextEncoder();
 const parts = ["w1", "b1", "w2", "b2"];
@@ -63,15 +65,6 @@ const safetensors = (bs, prefixed) => {
 };
 export const brainBytes = b => safetensors([b], false);
 export const brainsBytes = bs => safetensors(bs, true);
-export const downloadBytes = name => bytes => () => {
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([bytes], { type: "application/octet-stream" }));
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-};
 const readTensor = (view, base, t) => {
   const bytes = t.dtype === "F32" ? 4 : t.dtype === "F64" ? 8 : 0;
   const [from, to] = t.data_offsets || [];

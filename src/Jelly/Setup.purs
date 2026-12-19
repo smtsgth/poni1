@@ -153,7 +153,12 @@ wireTrainer app = do
   D.onClickId "nnreset" do
     keep app (\m -> (newBrain m.id m.name) { learn = m.learn })
     progress "学習をリセットしました"
-  -- saved brains
+  wireSlots app
+  wireFiles app
+
+-- | The list of saved weights: switch, rename, add, copy, delete.
+wireSlots :: App -> Effect Unit
+wireSlots app = do
   D.byId "nnslot" >>= \slotSel -> D.onChange slotSel \v -> for_ (fromString v) (useBrain app)
   D.byId "nnname" >>= \el -> D.onChange el \v -> keep app (_ { name = if v == "" then "ニューラル" else v })
   D.onClickId "nnnew" do
@@ -164,7 +169,16 @@ wireTrainer app = do
     m <- Ref.read app.brain
     id <- freshId
     useNew app m { id = id, name = m.name <> "のコピー" }
-  -- files: JSON or safetensors, one brain or all the saved ones; reading tells them apart
+  D.onClickId "nndel" do
+    m <- Ref.read app.brain
+    deleteSlot m.id
+    rest <- slots
+    for_ (head rest) \s -> useBrain app s.id
+    progress "削除しました"
+
+-- | Weight files: JSON or safetensors, one brain or all the saved ones; reading tells them apart.
+wireFiles :: App -> Effect Unit
+wireFiles app = do
   safe <- Ref.new false
   for_ [ Tuple "nnjson" false, Tuple "nnsafe" true ] \(Tuple id v) -> D.onClickId id do
     Ref.write v safe
@@ -190,9 +204,3 @@ wireTrainer app = do
         m <- Ref.read app.brain
         useNew app { id, name: if b.name == "" then "ニューラル" <> show id else b.name, net: b.net, games: b.games, learn: m.learn }
       progress (show (length found) <> " 個の重みをファイルから読み込みました")
-  D.onClickId "nndel" do
-    m <- Ref.read app.brain
-    deleteSlot m.id
-    rest <- slots
-    for_ (head rest) \s -> useBrain app s.id
-    progress "削除しました"
