@@ -1,10 +1,14 @@
 -- | The practice worker: plays one self-play game per request, away from the page.
 -- | A request is "players;explore;rate;seed;network", the reply "scores;network".
+-- | A request "E;network" asks for a trial instead: the reply is "chain;score", the
+-- | longest chain and the score averaged over a few fixed games (nothing is learned).
 module Worker (main) where
 
 import Prelude
 
-import Data.Int (fromString)
+import Data.Array (concatMap, length, (..))
+import Data.Foldable (sum)
+import Data.Int (fromString, toNumber)
 import Data.Maybe (Maybe(..))
 import Data.Number as Number
 import Data.String (Pattern(..), joinWith, split)
@@ -13,8 +17,17 @@ import FFI.Worker as W
 import Jelly.Net as Net
 import Jelly.Train (playGame, scores)
 
+-- | How many fixed games a trial plays.
+trialGames :: Int
+trialGames = 6
+
 main :: Effect Unit
 main = W.onRequest \msg -> case split (Pattern ";") msg of
+  [ "E", text ] | Just net <- Net.fromBase64 text ->
+    let
+      boards = concatMap (\i -> (playGame net 0.0 0.0 2 (900000 + i * 31)).boards) (1 .. trialGames)
+      mean f = sum (map f boards) / toNumber (length boards)
+    in W.reply (show (mean (toNumber <<< _.maxChain)) <> ";" <> show (mean (toNumber <<< _.score)))
   [ players, explore, rate, seed, text ]
     | Just p <- fromString players
     , Just e <- Number.fromString explore

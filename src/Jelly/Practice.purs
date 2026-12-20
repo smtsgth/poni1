@@ -7,7 +7,8 @@ import Prelude
 import Data.Array (mapMaybe, null, (..))
 import Data.Foldable (for_, traverse_)
 import Data.Int (fromString)
-import Data.Maybe (Maybe(..))
+import Data.Maybe (Maybe(..), maybe)
+import Data.Number as Number
 import Data.String (Pattern(..), joinWith, split)
 import Data.Traversable (sequence, traverse)
 import Effect (Effect)
@@ -16,7 +17,8 @@ import Effect.Ref as Ref
 import FFI.Browser as B
 import FFI.Worker as W
 import Jelly.App (App)
-import Jelly.Brain (keep, progress, renderBrain)
+import Jelly.Brain (freshId, keep, progress, renderBrain)
+import Jelly.Brains (saveSlot)
 import Jelly.Dom as D
 import Jelly.Net as Net
 import Jelly.Train (SelfPlay, finished, newSelfPlay, scores, tick)
@@ -28,6 +30,10 @@ sliceMs = 50.0
 -- | At most this many practice workers run at once (fewer when the machine has fewer processors).
 maxWorkers :: Int
 maxWorkers = 16
+
+-- | A trial of the network runs after every this many practice games.
+trialEvery :: Int
+trialEvery = 50
 
 -- | Exploration and step size while practising.
 practiceExplore :: Number
@@ -91,10 +97,60 @@ practice app total players = do
     count <- Ref.new 0
     sent <- Ref.new 0
     Ref.write pool app.workers
-    for_ pool (drive count sent)
+    onGame <- Ref.new (pure unit)
+    for_ pool (drive count sent onGame)
+    watchBest count onGame
+
+  -- A separate worker tries the network every so often, and the network with the
+  -- longest chain so far is kept in a slot of its own.
+  watchBest count onGame = do
+    mw <- W.spawn "js/worker.js"
+    for_ mw \w -> do
+      cur <- Ref.read app.brain
+      let
+        bestKey = "jelly-bestchain-" <> show cur.id
+        slotKey = "jelly-bestslot-" <> show cur.id
+      best <- Ref.new (-1.0)
+      saved <- D.storeGet bestKey ""
+      for_ (Number.fromString saved) (\b -> Ref.write b best)
+      busy <- Ref.new false
+      last <- Ref.new (negate trialEvery)
+      pending <- Ref.new { net: cur.net, games: cur.games }
+      let
+        try = do
+          k <- Ref.read count
+          l <- Ref.read last
+          idle <- not <$> Ref.read busy
+          when (idle && k - l >= trialEvery) do
+            Ref.write k last
+            Ref.write true busy
+            m <- Ref.read app.brain
+            Ref.write { net: m.net, games: m.games } pending
+            W.post w ("E;" <> Net.toBase64 m.net)
+      W.onMessage w \msg -> do
+        Ref.write false busy
+        case split (Pattern ";") msg of
+          [ c, _ ] | Just chain <- Number.fromString c -> do
+            b <- Ref.read best
+            when (chain > b) do
+              snap <- Ref.read pending
+              Ref.write chain best
+              D.storeSet bestKey (show chain)
+              sid <- D.storeGet slotKey ""
+              id' <- maybe freshId pure (fromString sid)
+              D.storeSet slotKey (show id')
+              m <- Ref.read app.brain
+              saveSlot { id: id', name: m.name <> "・最長連鎖", net: snap.net, games: snap.games, learn: false }
+              renderBrain app
+          _ -> pure unit
+        Ref.read app.g >>= \g -> when g.training try
+      W.onError w (pure unit)
+      Ref.modify_ (_ <> [ w ]) app.workers
+      Ref.write try onGame
+      try
 
   -- keep one worker busy: send it a game, learn from the reply, send the next
-  drive count sent w = do
+  drive count sent onGame w = do
     base <- Ref.new (Net.init 1 1 1)
     let
       request = do
@@ -110,6 +166,7 @@ practice app total players = do
         keep app (\m -> m { net = Net.addChange m.net before net, games = m.games + 1 })
         k <- Ref.modify (_ + 1) count
         gameDone k total (mapMaybe fromString (split (Pattern ",") points))
+        join (Ref.read onGame)
         if k >= total then endPractice app done else request
     W.onMessage w \msg -> do
       g <- Ref.read app.g
