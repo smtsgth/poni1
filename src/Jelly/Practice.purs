@@ -1,13 +1,13 @@
 -- | Practice games of the neural CPU against itself, in a worker where the
 -- | browser allows one and on the page otherwise.
-module Jelly.Practice (practice, endPractice, pausePracticeForPlay) where
+module Jelly.Practice (practice, imitate, endPractice, pausePracticeForPlay) where
 
 import Prelude
 
 import Data.Array (mapMaybe, null, (..))
 import Data.Foldable (for_, traverse_)
 import Data.Int (fromString)
-import Data.Maybe (Maybe(..), maybe)
+import Data.Maybe (Maybe(..), isJust, maybe)
 import Data.Number as Number
 import Data.String (Pattern(..), joinWith, split)
 import Data.Traversable (sequence, traverse)
@@ -17,8 +17,8 @@ import Effect.Ref as Ref
 import FFI.Browser as B
 import FFI.Worker as W
 import Jelly.App (App)
-import Jelly.Brain (freshId, keep, progress, renderBrain)
-import Jelly.Brains (saveSlot)
+import Jelly.Brain (freshId, keep, progress, renderBrain, useNew)
+import Jelly.Brains (newBrain, saveSlot)
 import Jelly.Dom as D
 import Jelly.Net as Net
 import Jelly.Train (SelfPlay, finished, newSelfPlay, scores, tick)
@@ -74,7 +74,36 @@ pausePracticeForPlay app = do
 -- | slice at a time. Each worker plays from the network as it was when its game
 -- | began; its learning is added to the current network when the game ends.
 practice :: App -> Int -> Int -> Effect Unit
-practice app total players = do
+practice app total players = run app total
+  { ask: \seed net -> joinWith ";" [ show players, show practiceExplore, show practiceRate, show seed, net ]
+  , note: gameDone
+  , players: Just players
+  }
+
+-- | Learn from the chain-building teacher: each worker lets two teachers play for a
+-- | while and teaches the network to rate the boards they chose highest. It starts
+-- | a new brain whose network adds nothing yet, so the rough sense decides at first.
+imitate :: App -> Int -> Effect Unit
+imitate app total = do
+  id <- freshId
+  let fresh = newBrain id "手本まね"
+  useNew app fresh { net = fresh.net { w2 = map (const 0.0) fresh.net.w2, b2 = 0.0 } }
+  run app total
+    { ask: \seed net -> joinWith ";" [ "I", show seed, show teacherMs, net ]
+    , note: \k n counts -> progress ("手本をまねて学習中… " <> show k <> "/" <> show n <> " 局（集めた手 " <> joinWith "," (map show counts) <> "）")
+    , players: Nothing
+    }
+
+-- | How long the teachers play in each game of imitation (ms of game time).
+teacherMs :: Number
+teacherMs = 60000.0
+
+-- | What one run of practice does: the message for a worker, how a finished game is shown,
+-- | and, for self-play, how many CPUs play (the page can play it when no worker can).
+type Job = { ask :: Int -> String -> String, note :: Int -> Int -> Array Int -> Effect Unit, players :: Maybe Int }
+
+run :: App -> Int -> Job -> Effect Unit
+run app total job = do
   B.keepAwake
   Ref.modify_ (_ { training = true }) app.g
   renderBrain app
@@ -84,9 +113,11 @@ practice app total players = do
     Just pool | not (null pool) -> inWorkers pool
     _ -> do
       traverse_ (traverse_ W.terminate) ws
-      inline 1
+      case job.players of
+        Just ps -> inline ps 1
+        Nothing -> endPractice app "手本をまねるには Worker が必要です（サーバー経由で開いてください）"
   where
-  done = "自己対戦学習おわり：" <> show total <> " 試合ぶん学習しました"
+  done = (if isJust job.players then "自己対戦学習おわり：" <> show total <> " 試合ぶん学習しました" else "手本まねおわり：" <> show total <> " 局ぶん学習しました")
 
   -- one worker per processor, and never more than there are games
   poolSize = do
@@ -160,12 +191,12 @@ practice app total players = do
           m <- Ref.read app.brain
           Ref.write m.net base
           seed <- randomInt 1 2000000000
-          W.post w (joinWith ";" [ show players, show practiceExplore, show practiceRate, show seed, Net.toBase64 m.net ])
+          W.post w (job.ask seed (Net.toBase64 m.net))
       learned points net = do
         before <- Ref.read base
         keep app (\m -> m { net = Net.addChange m.net before net, games = m.games + 1 })
         k <- Ref.modify (_ + 1) count
-        gameDone k total (mapMaybe fromString (split (Pattern ",") points))
+        job.note k total (mapMaybe fromString (split (Pattern ",") points))
         join (Ref.read onGame)
         if k >= total then endPractice app done else request
     W.onMessage w \msg -> do
@@ -182,9 +213,11 @@ practice app total players = do
     when g.training do
       k <- Ref.read count
       stopWorkers app
-      inline (k + 1)
+      case job.players of
+        Just ps -> inline ps (k + 1)
+        Nothing -> endPractice app "Worker が止まったので手本まねを終えました"
 
-  inline from = game from
+  inline players from = game from
     where
     game k = do
       m <- Ref.read app.brain
@@ -197,7 +230,7 @@ practice app total players = do
         sp' <- slice t0 sp
         if finished sp' then do
           keep app (\m -> m { net = sp'.net, games = m.games + 1 })
-          gameDone k total (scores sp')
+          job.note k total (scores sp')
           if k >= total then endPractice app done else D.after 0 (game (k + 1))
         else D.after 0 (play k sp')
     slice t0 sp

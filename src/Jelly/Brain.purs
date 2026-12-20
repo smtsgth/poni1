@@ -43,6 +43,7 @@ renderBrain app = do
   for_ [ "nnslot", "nnname", "nnnew", "nncopy", "nnfiles" ] \id -> D.byId id >>= (_ `D.setHidden` g.training)
   D.byId "nnlive" >>= (_ `D.setHidden` not g.training)
   D.byId "nntrain" >>= (_ `D.setHidden` g.training)
+  D.byId "nnimit" >>= (_ `D.setHidden` g.training)
   D.byId "nnstop" >>= (_ `D.setHidden` not g.training)
   D.byId "nnreset" >>= (_ `D.setHidden` g.training)
   D.byId "nncount" >>= (_ `D.setHidden` g.training)

@@ -21,7 +21,7 @@ import Jelly.Brains (brainsList, deleteSlot, fromFile, newBrain, slots)
 import Jelly.Dom as D
 import Jelly.Game (build, start)
 import Jelly.Players (Seat, controlsHelp, parseSeat, seatChoices, seatCode)
-import Jelly.Practice (endPractice, practice)
+import Jelly.Practice (endPractice, imitate, practice)
 import Jelly.Settings as S
 import Jelly.Sound as A
 import Jelly.View (Panel(..), showPanel)
@@ -155,6 +155,10 @@ wireTrainer app = do
     ps <- Ref.read size
     progress ""
     practice app (countAt (posOf n)) ps
+  D.onClickId "nnimit" do
+    n <- D.getValue rng
+    progress ""
+    imitate app (min 400 (countAt (posOf n)))
   for_ [ "nnstop", "nnstop2" ] \id -> D.onClickId id (endPractice app "自己対戦学習をとめました")
   D.onClickId "nnreset" do
     keep app (\m -> (newBrain m.id m.name) { learn = m.learn })

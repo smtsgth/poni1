@@ -1,11 +1,11 @@
 -- | A small neural network: inputs, one tanh hidden layer, one number out.
 -- | It is trained by plain gradient descent, one example at a time.
-module Jelly.Net (Net, init, size, forward, train, addChange, widen, toBase64, fromBase64, fromText) where
+module Jelly.Net (Net, init, size, forward, train, gradient, descend, addChange, widen, toBase64, fromBase64, fromText) where
 
 import Prelude
 
 import Data.Array (concatMap, head, replicate, slice, unsafeIndex, length, mapWithIndex, zipWith, (!!), (..))
-import Data.Foldable (sum)
+import Data.Foldable (foldl, sum)
 import Data.Int (round)
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Number as Number
@@ -103,6 +103,30 @@ train lr n x target =
       , w2 = zipWith (\w hj -> w - lr * err * hj) n.w2 h
       , b2 = n.b2 - lr * err
       }
+
+-- | How each number of the network should move to change its answer for inputs `x`
+-- | by `g` (a gradient of the answer, held in a network-shaped record).
+gradient :: Net -> Array Number -> Number -> Net
+gradient n x g =
+  let
+    h = hidden n x
+    dz = zipWith (\w hj -> g * w * (1.0 - hj * hj)) n.w2 h
+  in
+    n
+      { w1 = mapWithIndex (\i _ -> unsafePartial (unsafeIndex dz (i / n.inp)) * unsafePartial (unsafeIndex x (i `mod` n.inp))) n.w1
+      , b1 = dz
+      , w2 = map (_ * g) h
+      , b2 = g
+      }
+
+-- | One step of size `lr` against the sum of several gradients, all taken at `n`.
+descend :: Number -> Net -> Array Net -> Net
+descend lr n gs = foldl (\a g -> a
+  { w1 = zipWith (\w d -> w - lr * d) a.w1 g.w1
+  , b1 = zipWith (\w d -> w - lr * d) a.b1 g.b1
+  , w2 = zipWith (\w d -> w - lr * d) a.w2 g.w2
+  , b2 = a.b2 - lr * g.b2
+  }) n gs
 
 -- | The network as base64 text of a safetensors file, to keep or send.
 toBase64 :: Net -> String
