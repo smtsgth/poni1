@@ -38,7 +38,7 @@ collect seed ms = go (newBattle (Net.init 1 1 1) 0.0 0.0 false [ teacherLevel, t
               let
                 g0 = toI b.grid
                 legal = foldl (\xs m -> case place g0 m c.a c.b of
-                  Just res -> snoc xs { m, f: features res.g res.groups }
+                  Just res -> snoc xs { m, f: features res }
                   Nothing -> xs) [] moves
                 pick = foldl (\acc' (Tuple' k o) -> if o.m.x == a.x && o.m.r == a.r then k else acc') 0 (mapWithIndex Tuple' legal)
               in

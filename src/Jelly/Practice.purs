@@ -4,7 +4,7 @@ module Jelly.Practice (practice, imitate, endPractice, pausePracticeForPlay) whe
 
 import Prelude
 
-import Data.Array (mapMaybe, null, (..))
+import Data.Array (length, mapMaybe, null, takeEnd, (!!), (..))
 import Data.Foldable (for_, traverse_)
 import Data.Int (fromString)
 import Data.Maybe (Maybe(..), isJust, maybe)
@@ -15,11 +15,14 @@ import Effect (Effect)
 import Effect.Random (randomInt)
 import Effect.Ref as Ref
 import FFI.Browser as B
+import FFI.Samples as Samples
 import FFI.Worker as W
 import Jelly.App (App)
 import Jelly.Brain (freshId, keep, progress, renderBrain, useNew)
 import Jelly.Brains (newBrain, saveSlot)
+import Jelly.Imitate (Sample, fit)
 import Jelly.Dom as D
+import Jelly.Net (Net)
 import Jelly.Net as Net
 import Jelly.Train (SelfPlay, finished, newSelfPlay, scores, tick)
 
@@ -76,6 +79,11 @@ pausePracticeForPlay app = do
 practice :: App -> Int -> Int -> Effect Unit
 practice app total players = run app total
   { ask: \seed net -> joinWith ";" [ show players, show practiceExplore, show practiceRate, show seed, net ]
+  , take: \before head payload -> case Net.fromBase64 payload of
+      Just net -> do
+        keep app (\m -> m { net = Net.addChange m.net before net, games = m.games + 1 })
+        pure (Just (mapMaybe fromString (split (Pattern ",") head)))
+      Nothing -> pure Nothing
   , note: gameDone
   , players: Just players
   }
@@ -88,11 +96,33 @@ imitate app total = do
   id <- freshId
   let fresh = newBrain id "手本まね"
   useNew app fresh { net = fresh.net { w2 = map (const 0.0) fresh.net.w2, b2 = 0.0 } }
+  seen <- Ref.new []
   run app total
     { ask: \seed net -> joinWith ";" [ "I", show seed, show teacherMs, net ]
+    , take: \_ _ payload -> do
+        let fresh' = Samples.decode payload :: Array Sample
+        old <- Ref.read seen
+        -- teach from the new decisions and from some earlier ones, so the net does not swing with each game
+        keep app (\m -> m { net = fit imitatePasses imitateRate (fresh' <> every 3 old) m.net, games = m.games + 1 })
+        Ref.write (takeEnd keptSamples (old <> fresh')) seen
+        pure (Just [ length fresh' ])
     , note: \k n counts -> progress ("手本をまねて学習中… " <> show k <> "/" <> show n <> " 局（集めた手 " <> joinWith "," (map show counts) <> "）")
     , players: Nothing
     }
+
+-- | How hard each game of imitation teaches: passes over its decisions and step size.
+imitatePasses :: Int
+imitatePasses = 8
+
+imitateRate :: Number
+imitateRate = 0.01
+
+-- | How many of the teacher's latest decisions are kept to teach from again.
+keptSamples :: Int
+keptSamples = 3000
+
+every :: forall a. Int -> Array a -> Array a
+every n xs = mapMaybe (\i -> xs !! i) (map (_ * n) (0 .. (length xs / n)))
 
 -- | How long the teachers play in each game of imitation (ms of game time).
 teacherMs :: Number
@@ -100,7 +130,7 @@ teacherMs = 60000.0
 
 -- | What one run of practice does: the message for a worker, how a finished game is shown,
 -- | and, for self-play, how many CPUs play (the page can play it when no worker can).
-type Job = { ask :: Int -> String -> String, note :: Int -> Int -> Array Int -> Effect Unit, players :: Maybe Int }
+type Job = { ask :: Int -> String -> String, take :: Net -> String -> String -> Effect (Maybe (Array Int)), note :: Int -> Int -> Array Int -> Effect Unit, players :: Maybe Int }
 
 run :: App -> Int -> Job -> Effect Unit
 run app total job = do
@@ -192,17 +222,20 @@ run app total job = do
           Ref.write m.net base
           seed <- randomInt 1 2000000000
           W.post w (job.ask seed (Net.toBase64 m.net))
-      learned points net = do
+      learned head payload = do
         before <- Ref.read base
-        keep app (\m -> m { net = Net.addChange m.net before net, games = m.games + 1 })
-        k <- Ref.modify (_ + 1) count
-        job.note k total (mapMaybe fromString (split (Pattern ",") points))
-        join (Ref.read onGame)
-        if k >= total then endPractice app done else request
+        got <- job.take before head payload
+        case got of
+          Nothing -> switchToPage count
+          Just counts -> do
+            k <- Ref.modify (_ + 1) count
+            job.note k total counts
+            join (Ref.read onGame)
+            if k >= total then endPractice app done else request
     W.onMessage w \msg -> do
       g <- Ref.read app.g
       when g.training case split (Pattern ";") msg of
-        [ points, text' ] | Just net <- Net.fromBase64 text' -> learned points net
+        [ head, payload ] -> learned head payload
         _ -> switchToPage count
     W.onError w (switchToPage count)
     request

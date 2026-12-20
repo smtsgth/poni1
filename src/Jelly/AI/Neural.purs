@@ -67,7 +67,7 @@ worth net f = prior f + Net.forward net f
 bestAfter :: Net -> IGrid -> Pair -> Number
 bestAfter net g p = foldl (\best m -> case place g m p.a p.b of
   Nothing -> best
-  Just r -> max best (outcome net r (features r.g r.groups))) (-1.0e9) moves
+  Just r -> max best (outcome net r (features r))) (-1.0e9) moves
 
 -- | The value of ending up at `r`: points now plus the discounted worth of the board, or a loss.
 outcome :: Net -> Result -> Array Number -> Number
@@ -84,7 +84,7 @@ plan brain grid cur nx seed =
     options = foldl (\acc m -> case place g0 m cur.a cur.b of
       Nothing -> acc
       Just r ->
-        let f = features r.g r.groups
+        let f = features r
         in snoc acc { m, v: outcome brain.net r f, f, r }) [] moves
     candidates = if brain.deep then take 4 (sortBy (comparing (negate <<< _.v)) options) else options
     looked o

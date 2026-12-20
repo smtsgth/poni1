@@ -18,7 +18,7 @@ rate r
   | at r.g 2 1 >= 0 = -1.0e6
   | otherwise =
       let
-        f = features r.g r.groups
+        f = features r
         f' i = fromMaybe 0.0 (f !! i)
         danger = f' 18 > 0.5 || f' 11 > 0.7
         points = toNumber r.points / 320.0
@@ -57,7 +57,7 @@ plan grid cur nx _ =
         let v = rate r + (if at r.g 2 1 >= 0 then 0.0 else 0.6 * bestOf r.g nx)
         in case best of
           Just b | b.v >= v -> best
-          _ -> Just { m, v, f: features r.g r.groups }
+          _ -> Just { m, v, f: features r }
   in
     case foldl pick Nothing moves of
       Just b -> { x: b.m.x, r: b.m.r, t: -150.0, tries: 0, feat: [] }

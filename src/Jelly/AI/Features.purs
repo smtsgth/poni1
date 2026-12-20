@@ -8,19 +8,20 @@ import Data.Array (filter, foldl, length, modifyAt, (!!), (..))
 import Data.Foldable (maximum, sum)
 import Data.Int (round, toNumber)
 import Data.Maybe (fromMaybe)
-import Jelly.AI.Sim (IGrid, at, heights, potential)
+import Jelly.AI.Sim (Result, at, heights, potential)
 import Jelly.Core (cols, garb, nColors, rows)
 
 nFeatures :: Int
-nFeatures = 6 + 5 + 3 + 2 + 2 + 2 + nColors + 2
+nFeatures = 6 + 5 + 3 + 2 + 2 + 2 + nColors + 2 + 2
 
 -- | Numbers describing a board, each roughly between 0 and 1: column heights and
 -- | how uneven they are, same-colour neighbours and small groups (the seeds of
 -- | chains), garbage, danger near the spawn point, how many of each colour, and
 -- | what one more jelly could set off (the longest chain it could make, and in how
--- | many cases it would make a chain of two or more).
-features :: IGrid -> Array (Array Int) -> Array Number
-features g groups =
+-- | many cases it would make a chain of two or more), and the chain and the jellies
+-- | cleared by the placement that led here.
+features :: Result -> Array Number
+features { g, groups, chain, cleared } =
   map (\n -> toNumber n / 12.0) hs
     <> map (\x -> toNumber (abs' (h x - h (x + 1))) / 12.0) (0 .. (cols - 2))
     <> [ toNumber (fromMaybe 0 (maximum hs)) / 12.0, toNumber (sum hs) / 72.0, toNumber garbage / 20.0 ]
@@ -29,6 +30,7 @@ features g groups =
     <> [ if h 2 >= 9 then 1.0 else 0.0, let d = toNumber (h 2) / 12.0 in d * d ]
     <> map (\c -> toNumber (colour c) / 16.0) (0 .. (nColors - 1))
     <> [ toNumber (min 8 pot.best) / 8.0, toNumber (min 12 pot.ways) / 12.0 ]
+    <> [ toNumber (min 6 chain) / 6.0, toNumber (min 12 cleared) / 12.0 ]
   where
   groupSizes = map length groups
   -- what one more jelly could set off
