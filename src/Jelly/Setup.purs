@@ -149,7 +149,7 @@ wireTrainer app = do
     ps <- Ref.read size
     progress ""
     practice app (countAt (posOf n)) ps
-  for_ [ "nnstop", "nnstop2" ] \id -> D.onClickId id (endPractice app "練習をとめました")
+  for_ [ "nnstop", "nnstop2" ] \id -> D.onClickId id (endPractice app "自己対戦学習をとめました")
   D.onClickId "nnreset" do
     keep app (\m -> (newBrain m.id m.name) { learn = m.learn })
     progress "学習をリセットしました"

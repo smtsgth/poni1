@@ -39,7 +39,7 @@ practiceRate = 0.005
 -- | Show one finished practice game.
 gameDone :: Int -> Int -> Array Int -> Effect Unit
 gameDone k total points =
-  progress ("練習中… " <> show k <> "/" <> show total <> " 試合（直前の対戦 " <> joinWith " 対 " (map show points) <> "）")
+  progress ("自己対戦学習中… " <> show k <> "/" <> show total <> " 試合（直前の対戦 " <> joinWith " 対 " (map show points) <> "）")
 
 -- | End practice, whether it ran its course or was stopped.
 endPractice :: App -> String -> Effect Unit
@@ -61,7 +61,7 @@ pausePracticeForPlay :: App -> Effect Unit
 pausePracticeForPlay app = do
   g <- Ref.read app.g
   workers <- Ref.read app.workers
-  when (g.training && null workers) (endPractice app "ゲーム開始のため練習を中断しました")
+  when (g.training && null workers) (endPractice app "ゲーム開始のため自己対戦学習を中断しました")
 
 -- | Practice games against itself: in several workers at once where the browser
 -- | allows them, so play carries on undisturbed, and otherwise on the page, a
@@ -80,7 +80,7 @@ practice app total players = do
       traverse_ (traverse_ W.terminate) ws
       inline 1
   where
-  done = "練習おわり：" <> show total <> " 試合ぶん学習しました"
+  done = "自己対戦学習おわり：" <> show total <> " 試合ぶん学習しました"
 
   -- one worker per processor, and never more than there are games
   poolSize = do
