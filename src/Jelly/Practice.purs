@@ -33,7 +33,7 @@ maxWorkers = 16
 
 -- | A trial of the network runs after every this many practice games.
 trialEvery :: Int
-trialEvery = 50
+trialEvery = 100
 
 -- | Exploration and step size while practising.
 practiceExplore :: Number

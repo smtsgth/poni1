@@ -19,7 +19,7 @@ import Jelly.Train (playGame, scores)
 
 -- | How many fixed games a trial plays.
 trialGames :: Int
-trialGames = 6
+trialGames = 20
 
 main :: Effect Unit
 main = W.onRequest \msg -> case split (Pattern ";") msg of
