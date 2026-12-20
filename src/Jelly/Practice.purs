@@ -13,6 +13,7 @@ import Data.Traversable (sequence, traverse)
 import Effect (Effect)
 import Effect.Random (randomInt)
 import Effect.Ref as Ref
+import FFI.Browser as B
 import FFI.Worker as W
 import Jelly.App (App)
 import Jelly.Brain (keep, progress, renderBrain)
@@ -24,9 +25,9 @@ import Jelly.Train (SelfPlay, finished, newSelfPlay, scores, tick)
 sliceMs :: Number
 sliceMs = 50.0
 
--- | At most this many practice workers run at once.
+-- | At most this many practice workers run at once (fewer when the machine has fewer processors).
 maxWorkers :: Int
-maxWorkers = 6
+maxWorkers = 16
 
 -- | Exploration and step size while practising.
 practiceExplore :: Number
@@ -43,6 +44,7 @@ gameDone k total points =
 -- | End practice, whether it ran its course or was stopped.
 endPractice :: App -> String -> Effect Unit
 endPractice app message = do
+  B.letSleep
   Ref.modify_ (_ { training = false }) app.g
   stopWorkers app
   progress message
@@ -67,6 +69,7 @@ pausePracticeForPlay app = do
 -- | began; its learning is added to the current network when the game ends.
 practice :: App -> Int -> Int -> Effect Unit
 practice app total players = do
+  B.keepAwake
   Ref.modify_ (_ { training = true }) app.g
   renderBrain app
   n <- poolSize
@@ -79,10 +82,10 @@ practice app total players = do
   where
   done = "練習おわり：" <> show total <> " 試合ぶん学習しました"
 
-  -- one worker per spare processor, and never more than there are games
+  -- one worker per processor, and never more than there are games
   poolSize = do
     c <- W.cores
-    pure (max 1 (min total (min maxWorkers (c - 1))))
+    pure (max 1 (min total (min maxWorkers c)))
 
   inWorkers pool = do
     count <- Ref.new 0
