@@ -108,6 +108,12 @@ wireSetup app = do
   g0 <- Ref.read app.g
   wireTime "popms" "popv" g0.pop \x -> Ref.modify_ (_ { pop = x }) app.g *> S.savePop x
   wireTime "dropms" "dropv" g0.drop \x -> Ref.modify_ (_ { drop = x }) app.g *> S.saveDrop x
+  waitSlider <- D.byId "cpuwait"
+  waitLabel <- D.byId "waitv"
+  let showWait x = D.setText waitLabel (show (round x) <> "ms")
+  D.setValue waitSlider (show g0.wait)
+  showWait g0.wait
+  D.onInput waitSlider \v -> for_ (Number.fromString v) \x -> Ref.modify_ (_ { wait = x }) app.g *> S.saveWait x *> showWait x
   D.onClickId "go" (start app)
   D.onClickId "again" (start app)
   D.onClickId "back" (showSetup app)

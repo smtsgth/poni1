@@ -29,7 +29,7 @@ import Jelly.Effects (ageParticles, ageTexts, chainText, sparks)
 -- | What a board needs to know about the game around it. `brain` is the neural
 -- | CPU's network, if there is one; `quick` means CPUs act without any delay and
 -- | `grid` shows the dots on the board.
-type Env = { pairs :: Array Pair, players :: Int, elapsed :: Number, brain :: Maybe Brain, quick :: Boolean, grid :: Boolean, pop :: Number, drop :: Number }
+type Env = { pairs :: Array Pair, players :: Int, elapsed :: Number, brain :: Maybe Brain, quick :: Boolean, grid :: Boolean, pop :: Number, drop :: Number, wait :: Number }
 
 data Ev = EvMove | EvRotate | EvLock | EvChain Int | EvGarbage | EvLose | EvAttack Int | EvLearn Experience
 
@@ -78,9 +78,10 @@ spawn env b =
         , evs: learned
         }
 
--- | With `quick`, a CPU starts moving the moment its pair appears.
+-- | With `quick`, a CPU starts moving the moment its pair appears; otherwise
+-- | `env.wait` ms are added to its pause.
 noWait :: Env -> AiPlan -> AiPlan
-noWait env a = if env.quick then a { t = 0.0 } else a
+noWait env a = if env.quick then a { t = 0.0 } else a { t = a.t - env.wait }
 
 lose :: Board -> Step
 lose b =
