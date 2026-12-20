@@ -1,6 +1,6 @@
 -- | CPU opponent: tries every placement (and, when stronger, the next pair too)
 -- | and scores the resulting board.
-module Jelly.AI (plan, Traits, traits, neuralLevel) where
+module Jelly.AI (plan, Traits, traits, neuralLevel, teacherLevel) where
 
 import Prelude
 
@@ -11,12 +11,17 @@ import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Tuple (Tuple(..))
 import Jelly.AI.Neural (Brain)
 import Jelly.AI.Neural as Neural
+import Jelly.AI.Teacher as Teacher
 import Jelly.AI.Sim (IGrid, Move, at, heights, moves, place, toI)
 import Jelly.Core (AiPlan, Grid, Pair, Piece, cols, garb, nextRand, rows)
 
 -- | The CPU strength that is played by a neural network.
 neuralLevel :: Int
 neuralLevel = 3
+
+-- | The chain-building hand-made CPU, used as a teacher (not offered in the menus).
+teacherLevel :: Int
+teacherLevel = 4
 
 -- | How each CPU strength (0 weak .. 2 strong, 3 neural) plays: randomness added to its
 -- | judgement, the pause before it starts moving, the time between its key
@@ -64,6 +69,7 @@ simPlace g0 m a b lv danger = map score (place g0 m a b)
 plan :: Maybe Brain -> Int -> Grid -> Piece -> Pair -> Int -> AiPlan
 plan brain lv grid cur nx seed = case brain of
   Just b | lv == neuralLevel -> Neural.plan b grid cur nx seed
+  _ | lv == teacherLevel -> Teacher.plan grid cur nx seed
   _ -> classic (min 2 lv) grid cur nx seed
 
 -- | The hand-made CPUs: rate each placement by rules of thumb.
