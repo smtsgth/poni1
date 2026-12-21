@@ -22,6 +22,7 @@ import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Tuple (Tuple(..))
 import Jelly.AI.Features (features, nFeatures, prior)
 import Jelly.AI.Sim (IGrid, Result, at, moves, place, toI)
+import Jelly.AI.Teacher (lookahead)
 import Jelly.Core (AiPlan, Experience, Grid, Pair, Piece, nextRand)
 import Jelly.Net (Net)
 import Jelly.Net as Net
@@ -40,6 +41,11 @@ brainOf m = { net: m.net, explore: if m.learn then 0.03 else 0.0, deep: true }
 -- | Size of each learning step.
 learnRate :: Number
 learnRate = 0.02
+
+-- | How much the teacher's rating of a placement (see `Jelly.AI.Teacher`) counts, added
+-- | to the network's own, when the CPU looks a pair ahead. 0 leaves it to the network.
+teacherMix :: Number
+teacherMix = 4.0
 
 -- | How much the future counts for compared with points now.
 discount :: Number
@@ -86,11 +92,12 @@ plan brain grid cur nx seed =
       Just r ->
         let f = features r
         in snoc acc { m, v: outcome brain.net r f, f, r }) [] moves
-    candidates = if brain.deep then take 4 (sortBy (comparing (negate <<< _.v)) options) else options
+    candidates = if brain.deep then take (if teacherMix > 0.0 then 6 else 4) (sortBy (comparing (negate <<< _.v)) options) else options
     looked o
       | at o.r.g 2 1 >= 0 = o.v
       | otherwise =
           rewardOf o.r.points + discount * (0.5 * worth brain.net o.f + 0.5 * bestAfter brain.net o.r.g nx)
+            + (if teacherMix > 0.0 then teacherMix * lookahead o.r nx else 0.0)
     scored = if brain.deep then map (\o -> o { v = looked o }) candidates else candidates
     -- worse than any real placement, so any option beats it
     none = { m: { x: cur.x, r: cur.r }, v: -1.0e9, f: [], r: { g: [], chain: 0, cleared: 0, points: 0, groups: [] } }

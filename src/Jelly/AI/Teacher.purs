@@ -1,7 +1,7 @@
 -- | A hand-made CPU that aims for long chains, as a teacher for the neural one:
 -- | it does not pop small groups early, keeps boards that one more jelly could set
 -- | off into a chain, and pops at once when the stacks get dangerously tall.
-module Jelly.AI.Teacher (plan) where
+module Jelly.AI.Teacher (plan, lookahead) where
 
 import Prelude
 
@@ -44,6 +44,11 @@ bestOf :: IGrid -> Pair -> Number
 bestOf g p = foldl (\b m -> case place g m p.a p.b of
   Nothing -> b
   Just r -> max b (rate r)) (-1.0e6) moves
+
+-- | The teacher's view of a placement `r` once the pair `nx` is known: the rating of
+-- | the board it leaves plus, discounted, the best the next pair could do from there.
+lookahead :: Result -> Pair -> Number
+lookahead r nx = rate r + (if at r.g 2 1 >= 0 then 0.0 else 0.6 * bestOf r.g nx)
 
 -- | Choose a placement: the rating of the board it leaves plus, discounted, the best
 -- | the next pair could do from there.
