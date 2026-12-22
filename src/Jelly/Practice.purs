@@ -6,8 +6,8 @@ import Prelude
 
 import Data.Array (length, mapMaybe, null, takeEnd, (!!), (..))
 import Data.Foldable (for_, traverse_)
-import Data.Int (fromString)
-import Data.Maybe (Maybe(..), isJust, maybe)
+import Data.Int (ceil, fromString, toNumber)
+import Data.Maybe (Maybe(..), fromMaybe, isJust, maybe)
 import Data.Number as Number
 import Data.String (Pattern(..), joinWith, split)
 import Data.Traversable (sequence, traverse)
@@ -20,7 +20,7 @@ import FFI.Worker as W
 import Jelly.App (App)
 import Jelly.Brain (freshId, keep, progress, renderBrain, useNew)
 import Jelly.Brains (newBrain, saveSlot)
-import Jelly.Imitate (Sample, fit)
+import Jelly.Imitate (Sample, agreement, fit)
 import Jelly.Dom as D
 import Jelly.Net (Net)
 import Jelly.Net as Net
@@ -97,18 +97,31 @@ imitate app total = do
   let fresh = newBrain id "手本まね"
   useNew app fresh { net = fresh.net { w2 = map (const 0.0) fresh.net.w2, b2 = 0.0 } }
   seen <- Ref.new []
+  began <- D.nowMs
+  progress ("手本をまねて学習中… 0/" <> show total <> " 局（手本が遊んでいます。最初の1局がおわるまで約40秒かかります）")
   run app total
     { ask: \seed net -> joinWith ";" [ "I", show seed, show teacherMs, net ]
     , take: \_ _ payload -> do
         let fresh' = Samples.decode payload :: Array Sample
         old <- Ref.read seen
+        -- how well the network follows the teacher on decisions it has not learned from yet
+        m0 <- Ref.read app.brain
+        let match = agreement m0.net fresh'
         -- teach from the new decisions and from some earlier ones, so the net does not swing with each game
         keep app (\m -> m { net = fit imitatePasses imitateRate (fresh' <> every 3 old) m.net, games = m.games + 1 })
         Ref.write (takeEnd keptSamples (old <> fresh')) seen
-        pure (Just [ length fresh' ])
-    , note: \k n counts -> progress ("手本をまねて学習中… " <> show k <> "/" <> show n <> " 局（集めた手 " <> joinWith "," (map show counts) <> "）")
+        pure (Just [ length fresh', match, length old + length fresh' ])
+    , note: \k n counts -> do
+        now <- D.nowMs
+        let
+          left = (now - began) / toNumber k * toNumber (n - k) / 1000.0
+          at i = fromMaybe 0 (counts !! i)
+        progress ("手本をまねて学習中… " <> show k <> "/" <> show n <> " 局（直前の局：集めた手 " <> show (at 0) <> "、手本との一致 " <> show (at 1) <> "%／ためた手 " <> show (at 2) <> "／残り約 " <> show (ceil' left) <> " 秒）")
     , players: Nothing
     }
+
+ceil' :: Number -> Int
+ceil' = ceil
 
 -- | How hard each game of imitation teaches: passes over its decisions and step size.
 imitatePasses :: Int

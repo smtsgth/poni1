@@ -1,12 +1,13 @@
 -- | Learning from a teacher: the chain-building hand-made CPU plays, and the network
 -- | is taught to rate the board the teacher chose above the boards it passed over.
-module Jelly.Imitate (Sample, collect, fit, lesson) where
+module Jelly.Imitate (Sample, collect, fit, lesson, agreement) where
 
 import Prelude
 
-import Data.Array (foldl, length, mapWithIndex, snoc, (!!), (..))
+import Data.Array (filter, foldl, length, mapWithIndex, snoc, (!!), (..))
 import Data.Foldable (sum)
 import Data.Maybe (Maybe(..), fromMaybe)
+import Data.Int (round, toNumber)
 import Data.Number (exp)
 import Jelly.AI (teacherLevel)
 import Jelly.AI.Features (features, prior)
@@ -73,3 +74,13 @@ lesson lr net smp = Net.descend lr net (mapWithIndex bump smp.options)
 -- | Teach from every decision, `passes` times over.
 fit :: Int -> Number -> Array Sample -> Net -> Net
 fit passes lr samples net = foldl (\n _ -> foldl (lesson lr) n samples) net (1 .. passes)
+
+-- | How often (in percent) the network, rating each placement as it does now, would
+-- | have taken the placement the teacher took.
+agreement :: Net -> Array Sample -> Int
+agreement net samples
+  | length samples == 0 = 0
+  | otherwise = round (100.0 * toNumber (length (filter matches samples)) / toNumber (length samples))
+  where
+  matches smp = best smp == smp.pick
+  best smp = _.k (foldl (\top (Tuple' k f) -> let v = prior f + Net.forward net f in if v > top.v then { k, v } else top) { k: 0, v: -1.0e9 } (mapWithIndex Tuple' smp.options))
