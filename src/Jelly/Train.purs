@@ -57,7 +57,7 @@ newSelfPlay net explore rate players = newBattle net explore rate false (replica
 -- | `deep` lets the neural ones look a pair ahead, as they do when playing for real.
 -- | The surroundings of a game nobody watches: the original timings, nothing drawn.
 headless :: Array Pair -> Int -> Number -> Brain -> Env
-headless pairs players elapsed brain = { pairs, players, elapsed, brain: Just brain, quick: false, grid: false, pop: popMs, drop: fallMs, wait: 0.0 }
+headless pairs players elapsed brain = { pairs, players, elapsed, brain: Just brain, quick: false, grid: false, pop: popMs, drop: fallMs, wait: 0.0, ask: false }
 
 newBattle :: Net -> Number -> Number -> Boolean -> Array Int -> Int -> SelfPlay
 newBattle net explore rate deep levels seed = { boards, net, pairs, elapsed: 0.0, explore, deep, rate, memory: [], seen: 0 }

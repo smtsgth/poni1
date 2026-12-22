@@ -10,12 +10,13 @@ module Jelly.Game
 
 import Prelude
 
-import Data.Array (filter, find, length, replicate, updateAt, zip, (!!), (..))
+import Data.Array (filter, find, length, mapMaybe, replicate, updateAt, zip, (!!), (..))
 
 import Data.Foldable (for_)
-import Data.Int (toNumber)
+import Data.Int (fromString, toNumber)
 import Data.Maybe (Maybe(..), fromMaybe, isNothing, maybe)
 import Data.Number as Number
+import Data.String (Pattern(..), joinWith, split)
 import Data.Traversable (for)
 import Data.Tuple (Tuple(..))
 import Effect (Effect)
@@ -23,9 +24,12 @@ import Effect.Random (randomInt)
 import Effect.Ref as Ref
 import Jelly.App (App, applyTile, ensurePairs, envOf, firstHuman, modifyBoard, padIdle, relayout, seatsInPlay, withView)
 import Jelly.Backgrounds (tiles)
-import Jelly.Core (Board, Phase(..))
+import FFI.Worker as W
+import Jelly.AI.Neural (brainOf, planOn)
+import Jelly.Core (AiPlan, Board, Phase(..))
+import Jelly.Net as Net
 import Jelly.Dom as D
-import Jelly.Logic (Action(..), Ev(..), Step, input, newBoard, resetBoard, update)
+import Jelly.Logic (Action(..), Ev(..), Step, Thought, input, newBoard, resetBoard, update)
 import Jelly.Music as Music
 import Jelly.Players (assignKeys, boardLabel, cpuLevel, cpuName)
 import Jelly.Settings as S
@@ -48,6 +52,7 @@ sfx = case _ of
   EvLose -> A.tone 300.0 0.5 Triangle 0.08 0.3
   EvAttack _ -> pure unit
   EvLearn _ -> pure unit
+  EvThink _ -> pure unit
 
 -- | Store a board's new state and act on its events.
 applyStep :: App -> Int -> Step -> Effect Unit
@@ -60,10 +65,48 @@ applyStep app i st = do
     case ev of
       EvAttack n -> attack app i n
       EvLearn e -> learnFrom app e
+      EvThink t -> think app t
       EvLose -> do
         when (g.players > 1) $ withView app i (_ `banner` "まけ…")
         checkEnd app
       _ -> pure unit
+
+-- | A neural CPU's looking ahead is done in a worker, so that the game does not stop for
+-- | it; the CPU meanwhile goes by its quick choice and changes its mind when the answer
+-- | comes. Without a worker it is done here and now.
+think :: App -> Thought -> Effect Unit
+think app t = do
+  g <- Ref.read app.g
+  m <- Ref.read app.brain
+  let brain = brainOf g.think m
+  st <- Ref.read app.thinker
+  mw <- case st of
+    Just w -> pure w
+    Nothing -> do
+      w <- W.spawn "js/worker.js"
+      for_ w \x -> W.onMessage x (landed app)
+      Ref.write (Just w) app.thinker
+      pure w
+  case mw of
+    Just w -> W.post w (joinWith ";" [ "P", show t.idx, show t.qi, show g.think, show brain.explore, show t.seed, show t.cur.x, show t.cur.r, show t.cur.a, show t.cur.b, show t.nx.a, show t.nx.b, joinWith "," (map show t.grid), Net.toBase64 m.net ])
+    Nothing -> settle app t.idx t.qi (planOn brain t.grid t.cur t.nx t.seed)
+
+-- | The worker's answer: "P;board;counter;column;rotation;features".
+landed :: App -> String -> Effect Unit
+landed app msg = case split (Pattern ";") msg of
+  [ "P", idx, qi, x, r, feat ]
+    | Just i <- fromString idx
+    , Just q <- fromString qi
+    , Just x' <- fromString x
+    , Just r' <- fromString r ->
+        settle app i q { x: x', r: r', t: 0.0, tries: 0, feat: mapMaybe Number.fromString (split (Pattern ",") feat) }
+  _ -> pure unit
+
+-- | Aim for the placement thought out ahead, if that board is still on the same pair.
+settle :: App -> Int -> Int -> AiPlan -> Effect Unit
+settle app idx qi p = modifyBoard app idx \b -> case b.ai of
+  Just a | b.qi == qi && b.alive && p.tries == 0 -> b { ai = Just a { x = p.x, r = p.r, feat = p.feat }, aim = map (_ { feat = p.feat }) b.aim }
+  _ -> b
 
 -- | Send garbage to the current target while a chain lasts, else to a random rival.
 attack :: App -> Int -> Int -> Effect Unit

@@ -9,6 +9,7 @@ module Jelly.AI.Neural
   , learnRate
   , newNet
   , plan
+  , planOn
   , learn
   , rewardOf
   , deathReward
@@ -93,9 +94,12 @@ outcome net r f
 -- | Choose a placement for the pair `cur` (`nx` follows it). With `deep`, the few
 -- | best-looking placements are also tried against every placement of `nx`.
 plan :: Brain -> Grid -> Piece -> Pair -> Int -> AiPlan
-plan brain grid cur nx seed =
+plan brain grid = planOn brain (toI grid)
+
+-- | The same on a grid of colours.
+planOn :: Brain -> IGrid -> Piece -> Pair -> Int -> AiPlan
+planOn brain g0 cur nx seed =
   let
-    g0 = toI grid
     options = foldl (\acc m -> case place g0 m cur.a cur.b of
       Nothing -> acc
       Just r ->

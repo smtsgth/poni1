@@ -76,6 +76,7 @@ type App =
   , music :: Ref Music.MState
   , brain :: Ref Memory
   , workers :: Ref (Array Worker) -- the practice workers, while they run
+  , thinker :: Ref (Maybe (Maybe Worker)) -- the worker that does a neural CPU's looking ahead: not asked for yet, unavailable, or running
   , notify :: String -> Effect Unit -- shows what the music is doing
   }
 
@@ -95,8 +96,9 @@ newApp set = do
   music <- Music.newMusic set.bgm
   brain <- Ref.new set.brain
   workers <- Ref.new []
+  thinker <- Ref.new Nothing
   nowEl <- byId "now"
-  pure { g, boards, views, sizes, pairs, pads, music, brain, workers, notify: setText nowEl }
+  pure { g, boards, views, sizes, pairs, pads, music, brain, workers, thinker, notify: setText nowEl }
 
 padIdle :: PadSt
 padIdle =
@@ -123,7 +125,7 @@ envOf app = do
   g <- Ref.read app.g
   ps <- Ref.read app.pairs
   m <- Ref.read app.brain
-  pure { pairs: ps, players: g.players, elapsed: g.elapsed, brain: Just (brainOf g.think m), quick: g.quick, grid: g.grid, pop: g.pop, drop: g.drop, wait: g.wait }
+  pure { pairs: ps, players: g.players, elapsed: g.elapsed, brain: Just (brainOf g.think m), quick: g.quick, grid: g.grid, pop: g.pop, drop: g.drop, wait: g.wait, ask: g.think > 0 }
 
 -- | Every board draws from the same queue of pairs; keep it ahead of them.
 ensurePairs :: App -> Effect Unit

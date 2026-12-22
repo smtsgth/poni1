@@ -2,6 +2,7 @@
 module Jelly.Logic
   ( Env
   , Ev(..)
+  , Thought
   , Action(..)
   , Step
   , newBoard
@@ -23,15 +24,20 @@ import Data.Maybe (Maybe(..), fromMaybe, isJust, isNothing, maybe)
 import Data.Tuple (Tuple(..), fst, snd)
 import Jelly.AI as AI
 import Jelly.AI.Neural (Brain, rewardOf, deathReward)
+import Jelly.AI.Sim (toI)
 import Jelly.Core (AiPlan, Board, Cell, Experience, Grid, Pair, Phase(..), Piece, clearScore, dxOf, dyOf, garbageFor, ix, allCells, byColumns, cellAt, cellIx, clearedBy, colOf, colorAt, cols, emptyGrid, findGroups, garb, newCell, nextRand, randoms, rowOf, rows)
 import Jelly.Effects (ageParticles, ageTexts, chainText, sparks)
 
 -- | What a board needs to know about the game around it. `brain` is the neural
 -- | CPU's network, if there is one; `quick` means CPUs act without any delay and
 -- | `grid` shows the dots on the board.
-type Env = { pairs :: Array Pair, players :: Int, elapsed :: Number, brain :: Maybe Brain, quick :: Boolean, grid :: Boolean, pop :: Number, drop :: Number, wait :: Number }
+type Env = { pairs :: Array Pair, players :: Int, elapsed :: Number, brain :: Maybe Brain, quick :: Boolean, grid :: Boolean, pop :: Number, drop :: Number, wait :: Number, ask :: Boolean }
 
-data Ev = EvMove | EvRotate | EvLock | EvChain Int | EvGarbage | EvLose | EvAttack Int | EvLearn Experience
+-- | A neural CPU's thinking that is done apart from the game (see `Env.ask`): the board
+-- | it is for, its placement counter, the grid, the pair to place, the next pair and the seed.
+type Thought = { idx :: Int, qi :: Int, grid :: Array Int, cur :: Piece, nx :: Pair, seed :: Int }
+
+data Ev = EvThink Thought | EvMove | EvRotate | EvLock | EvChain Int | EvGarbage | EvLose | EvAttack Int | EvLearn Experience
 
 data Action = ALeft | ARight | ADown | ARotR | ARotL | AHard
 
@@ -70,12 +76,17 @@ spawn env b =
     else
       let
         Tuple s' _ = nextRand b1.seed
-        ai = map (\lv -> noWait env (AI.plan env.brain lv b1.grid piece (pairAt env b1.qi) b1.seed)) b1.cpu
+        -- with `ask`, a CPU that looks ahead first takes the quick choice and the
+        -- looking ahead is left to whoever handles `EvThink`
+        lookingAhead = env.ask && b1.cpu == Just AI.neuralLevel && maybe false (\br -> br.deep && br.think > 0) env.brain
+        brain = if lookingAhead then map (_ { deep = false }) env.brain else env.brain
+        ai = map (\lv -> noWait env (AI.plan brain lv b1.grid piece (pairAt env b1.qi) b1.seed)) b1.cpu
+        asks = if lookingAhead then [ EvThink { idx: b.idx, qi: b1.qi, grid: toI b1.grid, cur: piece, nx: pairAt env b1.qi, seed: b1.seed } ] else []
         feat = maybe [] _.feat ai
         learned = lesson b 0.0 (if null feat then Nothing else Just feat)
       in
         { b: b1 { phase = Fall, ai = ai, seed = s', aim = if null feat then Nothing else Just { feat, score: b.score } }
-        , evs: learned
+        , evs: learned <> asks
         }
 
 -- | With `quick`, a CPU starts moving the moment its pair appears; otherwise
