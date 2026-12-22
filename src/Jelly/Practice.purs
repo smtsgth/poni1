@@ -98,7 +98,7 @@ imitate app total = do
   useNew app fresh { net = fresh.net { w2 = map (const 0.0) fresh.net.w2, b2 = 0.0 } }
   seen <- Ref.new []
   began <- D.nowMs
-  progress ("手本をまねて学習中… 0/" <> show total <> " 局（手本が遊んでいます。最初の1局がおわるまで約40秒かかります）")
+  progress ("手本をまねて学習中… 0/" <> show total <> " 局（手本が遊んでいます。最初の1局がおわるまで約20秒かかります）")
   run app total
     { ask: \seed net -> joinWith ";" [ "I", show seed, show teacherMs, net ]
     , take: \_ _ payload -> do

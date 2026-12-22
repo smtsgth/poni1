@@ -5,7 +5,7 @@ module Jelly.AI.Teacher (plan, rateWith, nextWeight) where
 
 import Prelude
 
-import Data.Array (foldl, (!!))
+import Data.Array (foldl, snoc, sortBy, (!!))
 import Data.Int (toNumber)
 import Data.Maybe (Maybe(..), fromMaybe)
 import Jelly.AI.Features (features, prior)
@@ -52,20 +52,33 @@ bestOf g p = foldl (\b m -> case place g m p.a p.b of
 nextWeight :: Number
 nextWeight = 0.6
 
+-- | How many of the best-rated placements are also looked into with the next pair
+-- | (the rest are not worth the time).
+beam :: Int
+beam = 4
+
 -- | Choose a placement: the rating of the board it leaves plus, discounted, the best
 -- | the next pair could do from there.
 plan :: Grid -> Piece -> Pair -> Int -> AiPlan
 plan grid cur nx _ =
   let
     g0 = toI grid
-    pick best m = case place g0 m cur.a cur.b of
-      Nothing -> best
+    options = foldl (\acc m -> case place g0 m cur.a cur.b of
+      Nothing -> acc
       Just r ->
-        let v = rate r + (if at r.g 2 1 >= 0 then 0.0 else nextWeight * bestOf r.g nx)
-        in case best of
-          Just b | b.v >= v -> best
-          _ -> Just { m, v, f: features r }
+        let
+          f = features r
+        in snoc acc { m, r, f, v0: rateWith f r }) [] moves
+    -- the rating that the `beam`-th best placement has: worse ones are left out
+    cut = fromMaybe (-1.0e6) (map _.v0 (sortBy (comparing (negate <<< _.v0)) options !! (beam - 1)))
+    pick best o
+      | o.v0 < cut = best
+      | otherwise =
+          let v = o.v0 + (if at o.r.g 2 1 >= 0 then 0.0 else nextWeight * bestOf o.r.g nx)
+          in case best of
+            Just b | b.v >= v -> best
+            _ -> Just { m: o.m, v }
   in
-    case foldl pick Nothing moves of
+    case foldl pick Nothing options of
       Just b -> { x: b.m.x, r: b.m.r, t: -150.0, tries: 0, feat: [] }
       Nothing -> { x: cur.x, r: cur.r, t: -150.0, tries: 6, feat: [] }
