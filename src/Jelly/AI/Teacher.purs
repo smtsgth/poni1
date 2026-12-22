@@ -1,7 +1,7 @@
 -- | A hand-made CPU that aims for long chains, as a teacher for the neural one:
 -- | it does not pop small groups early, keeps boards that one more jelly could set
 -- | off into a chain, and pops at once when the stacks get dangerously tall.
-module Jelly.AI.Teacher (plan, lookahead) where
+module Jelly.AI.Teacher (plan, rateWith, nextWeight) where
 
 import Prelude
 
@@ -14,11 +14,14 @@ import Jelly.Core (AiPlan, Grid, Pair, Piece)
 
 -- | What a placement is worth: the board it leaves, with early small pops held against it.
 rate :: Result -> Number
-rate r
+rate r = rateWith (features r) r
+
+-- | The same, given the features of the board `r` leaves.
+rateWith :: Array Number -> Result -> Number
+rateWith f r
   | at r.g 2 1 >= 0 = -1.0e6
   | otherwise =
       let
-        f = features r
         f' i = fromMaybe 0.0 (f !! i)
         danger = f' 18 > 0.5 || f' 11 > 0.7
         points = toNumber r.points / 320.0
@@ -45,10 +48,9 @@ bestOf g p = foldl (\b m -> case place g m p.a p.b of
   Nothing -> b
   Just r -> max b (rate r)) (-1.0e6) moves
 
--- | The teacher's view of a placement `r` once the pair `nx` is known: the rating of
--- | the board it leaves plus, discounted, the best the next pair could do from there.
-lookahead :: Result -> Pair -> Number
-lookahead r nx = rate r + (if at r.g 2 1 >= 0 then 0.0 else 0.6 * bestOf r.g nx)
+-- | How much the best the next pair could do counts, against the rating of the board itself.
+nextWeight :: Number
+nextWeight = 0.6
 
 -- | Choose a placement: the rating of the board it leaves plus, discounted, the best
 -- | the next pair could do from there.
@@ -59,7 +61,7 @@ plan grid cur nx _ =
     pick best m = case place g0 m cur.a cur.b of
       Nothing -> best
       Just r ->
-        let v = rate r + (if at r.g 2 1 >= 0 then 0.0 else 0.6 * bestOf r.g nx)
+        let v = rate r + (if at r.g 2 1 >= 0 then 0.0 else nextWeight * bestOf r.g nx)
         in case best of
           Just b | b.v >= v -> best
           _ -> Just { m, v, f: features r }

@@ -12,6 +12,7 @@ module Jelly.Settings
   , saveSfxVolume
   , savePop
   , saveWait
+  , saveThink
   , saveDrop
   , savePage
   , saveQuick
@@ -50,6 +51,7 @@ type Settings =
   , pop :: Number
   , drop :: Number
   , wait :: Number
+  , think :: Int
   }
 
 -- | A saved choice, or the first one if the list has changed since.
@@ -73,6 +75,7 @@ load = do
   pop <- storeGet "jelly-pop" (show popMs)
   drop <- storeGet "jelly-drop" (show fallMs)
   wait <- storeGet "jelly-wait" "0"
+  think <- storeGet "jelly-think" "0"
   let
     codes = split (Pattern ",") seats
     parsed = mapMaybe parseSeat codes
@@ -92,6 +95,7 @@ load = do
     , pop: max 0.0 (min 1000.0 (fromMaybe popMs (Number.fromString pop)))
     , drop: max 0.0 (min 300.0 (fromMaybe fallMs (Number.fromString drop)))
     , wait: max 0.0 (min 1000.0 (fromMaybe 0.0 (Number.fromString wait)))
+    , think: max 0 (min 2 (fromMaybe 0 (fromString think)))
     }
 
 saveHi :: Int -> Effect Unit
@@ -122,6 +126,9 @@ saveVolume = storeSet "jelly-vol" <<< show
 
 saveDrop :: Number -> Effect Unit
 saveDrop = storeSet "jelly-drop" <<< show
+
+saveThink :: Int -> Effect Unit
+saveThink = storeSet "jelly-think" <<< show
 
 saveWait :: Number -> Effect Unit
 saveWait = storeSet "jelly-wait" <<< show

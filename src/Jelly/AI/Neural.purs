@@ -22,30 +22,36 @@ import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Tuple (Tuple(..))
 import Jelly.AI.Features (features, nFeatures, prior)
 import Jelly.AI.Sim (IGrid, Result, at, moves, place, toI)
-import Jelly.AI.Teacher (lookahead)
+import Jelly.AI.Teacher (nextWeight, rateWith)
 import Jelly.Core (AiPlan, Experience, Grid, Pair, Piece, nextRand)
 import Jelly.Net (Net)
 import Jelly.Net as Net
 
 -- | What the neural CPU plays with: the network, how often it tries a random
 -- | placement instead (0 for serious play), and whether it looks one pair ahead.
-type Brain = { net :: Net, explore :: Number, deep :: Boolean }
+type Brain = { net :: Net, explore :: Number, deep :: Boolean, think :: Int }
 
 -- | What the neural CPU has learned so far and whether play teaches it more.
 type Memory = { id :: Int, name :: String, net :: Net, games :: Int, learn :: Boolean }
 
 -- | The brain to play a game with: it tries odd moves now and then only while learning.
-brainOf :: Memory -> Brain
-brainOf m = { net: m.net, explore: if m.learn then 0.03 else 0.0, deep: true }
+brainOf :: Int -> Memory -> Brain
+brainOf think m = { net: m.net, explore: if m.learn then 0.03 else 0.0, deep: true, think }
 
 -- | Size of each learning step.
 learnRate :: Number
 learnRate = 0.02
 
 -- | How much the teacher's rating of a placement (see `Jelly.AI.Teacher`) counts, added
--- | to the network's own, when the CPU looks a pair ahead. 0 leaves it to the network.
+-- | to the network's own, when the CPU looks a pair ahead and is set to think hard.
 teacherMix :: Number
 teacherMix = 4.0
+
+-- | How many of the best-looking placements are looked into when thinking ahead: the
+-- | usual setting (1) takes 4 and adds the teacher's rating, the strong one (2) takes 6.
+-- | The light setting (0) does not look ahead at all.
+looks :: Int -> Int
+looks think = if think >= 2 then 6 else 4
 
 -- | How much the future counts for compared with points now.
 discount :: Number
@@ -69,11 +75,14 @@ newNet seed = Net.init seed nFeatures hiddenUnits
 worth :: Net -> Array Number -> Number
 worth net f = prior f + Net.forward net f
 
--- | The best a placement of pair `p` can lead to on grid `g`, counting points now and the worth of the board left.
-bestAfter :: Net -> IGrid -> Pair -> Number
-bestAfter net g p = foldl (\best m -> case place g m p.a p.b of
+-- | What the best placement of pair `p` on grid `g` is worth to the network (as
+-- | `bestAfter`) and to the teacher, both from one pass over the placements.
+bestAfterBoth :: Net -> IGrid -> Pair -> { net :: Number, teacher :: Number }
+bestAfterBoth net g p = foldl (\best m -> case place g m p.a p.b of
   Nothing -> best
-  Just r -> max best (outcome net r (features r))) (-1.0e9) moves
+  Just r ->
+    let f = features r
+    in { net: max best.net (outcome net r f), teacher: max best.teacher (rateWith f r) }) { net: -1.0e9, teacher: -1.0e6 } moves
 
 -- | The value of ending up at `r`: points now plus the discounted worth of the board, or a loss.
 outcome :: Net -> Result -> Array Number -> Number
@@ -92,13 +101,16 @@ plan brain grid cur nx seed =
       Just r ->
         let f = features r
         in snoc acc { m, v: outcome brain.net r f, f, r }) [] moves
-    candidates = if brain.deep then take (if teacherMix > 0.0 then 6 else 4) (sortBy (comparing (negate <<< _.v)) options) else options
+    -- the light setting does not look ahead at all
+    ahead = brain.deep && brain.think > 0
+    candidates = if ahead then take (looks brain.think) (sortBy (comparing (negate <<< _.v)) options) else options
     looked o
       | at o.r.g 2 1 >= 0 = o.v
       | otherwise =
-          rewardOf o.r.points + discount * (0.5 * worth brain.net o.f + 0.5 * bestAfter brain.net o.r.g nx)
-            + (if teacherMix > 0.0 then teacherMix * lookahead o.r nx else 0.0)
-    scored = if brain.deep then map (\o -> o { v = looked o }) candidates else candidates
+          let after = bestAfterBoth brain.net o.r.g nx
+          in rewardOf o.r.points + discount * (0.5 * worth brain.net o.f + 0.5 * after.net)
+            + (if brain.think > 0 then teacherMix * (rateWith o.f o.r + nextWeight * after.teacher) else 0.0)
+    scored = if ahead then map (\o -> o { v = looked o }) candidates else candidates
     -- worse than any real placement, so any option beats it
     none = { m: { x: cur.x, r: cur.r }, v: -1.0e9, f: [], r: { g: [], chain: 0, cleared: 0, points: 0, groups: [] } }
     best = foldl (\b o -> if o.v > b.v then o else b) none scored

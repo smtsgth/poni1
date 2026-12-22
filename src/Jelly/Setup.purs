@@ -73,6 +73,7 @@ showSetup app = do
 renderQuick :: App -> Effect Unit
 renderQuick app = do
   g <- Ref.read app.g
+  for_ [ 0, 1, 2 ] \k -> D.byId ("th" <> show k) >>= \b -> D.setAttr b "aria-pressed" (show (g.think == k))
   D.byId "qon" >>= \b -> D.setAttr b "aria-pressed" (show (not g.quick))
   D.byId "qoff" >>= \b -> D.setAttr b "aria-pressed" (show g.quick)
   D.byId "gon" >>= \b -> D.setAttr b "aria-pressed" (show g.grid)
@@ -97,6 +98,10 @@ wireSetup app = do
   for_ [ Tuple "qon" false, Tuple "qoff" true ] \(Tuple id q) -> D.onClickId id do
     Ref.modify_ (_ { quick = q }) app.g
     S.saveQuick q
+    renderQuick app
+  for_ [ 0, 1, 2 ] \k -> D.onClickId ("th" <> show k) do
+    Ref.modify_ (_ { think = k }) app.g
+    S.saveThink k
     renderQuick app
   for_ [ Tuple "gon" true, Tuple "goff" false ] \(Tuple id on) -> D.onClickId id do
     Ref.modify_ (_ { grid = on }) app.g
