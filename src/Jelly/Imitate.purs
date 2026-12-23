@@ -1,3 +1,14 @@
+-- | ## How the imitation works
+-- |
+-- |   * `collect`: two teachers play; at every new pair, the features of the board each
+-- |     placement would leave are noted, along with which placement the teacher took.
+-- |     That is one `Sample` (the teacher's choice is the "right answer").
+-- |   * `lesson`/`fit`: the network's rating (`prior` + network) of the options is turned
+-- |     into probabilities (softmax); the gradient pushes the chosen one up and the others
+-- |     down. It works on the network's own output, so it keeps the hand-made `prior`.
+-- |   * `agreement`: how often the network, picking the best-rated option, would match the
+-- |     teacher. Shown while learning.
+-- |
 -- | Learning from a teacher: the chain-building hand-made CPU plays, and the network
 -- | is taught to rate the board the teacher chose above the boards it passed over.
 module Jelly.Imitate (Sample, collect, fit, lesson, agreement) where
@@ -29,6 +40,8 @@ sharpness = 4.0
 collect :: Int -> Number -> Array Sample
 collect seed ms = go (newBattle (Net.init 1 1 1) 0.0 0.0 false [ teacherLevel, teacherLevel ] seed) [ 0, 0 ] []
   where
+  -- `seen` holds, per board, the last pair counter handled, so each pair is noted once
+  -- (the teacher's plan is ready from the pair's first frame on, `tries == 0`).
   go s seen out
     | finished s || s.elapsed >= ms = out
     | otherwise =

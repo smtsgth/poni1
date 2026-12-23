@@ -11,6 +11,16 @@ import Data.Maybe (fromMaybe)
 import Jelly.AI.Sim (Result, at, heights, potential)
 import Jelly.Core (cols, garb, nColors, rows)
 
+-- | How many numbers `features` gives. Layout (index: meaning), used by `prior` and
+-- | `Jelly.AI.Teacher` by number:
+-- |   0-5   height of each column      6-10  height difference of neighbouring columns
+-- |   11    tallest column             12    total height          13  garbage count
+-- |   14    same-colour pairs side by side   15  same-colour pairs one over the other
+-- |   16/17 groups of two / of three   18    danger flag (spawn column nearly full)
+-- |   19    the spawn column's height squared
+-- |   20-23 jellies of each colour
+-- |   24    the longest chain one more jelly could start   25  how many placements would chain
+-- |   26    chain made by the placement that led here      27  jellies it cleared
 nFeatures :: Int
 nFeatures = 6 + 5 + 3 + 2 + 2 + 2 + nColors + 2 + 2
 

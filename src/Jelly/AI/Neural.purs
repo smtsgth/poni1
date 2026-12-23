@@ -1,3 +1,20 @@
+-- | ## Overview
+-- |
+-- | How a decision is made, from the outside in:
+-- |   1. `planOn` lists every placement of the falling pair (`moves` x `place` in `Jelly.AI.Sim`;
+-- |      about 22 of them: a column and a rotation each).
+-- |   2. Each placement leaves a board. `features` turns it into 28 numbers, and `worth` rates
+-- |      them: `prior` (a hand-made sense of a good board) plus what the network learned on top.
+-- |   3. `outcome` = points earned at once + discount * worth of the board; a placement that
+-- |      blocks the spawn point is a loss (`deathReward`).
+-- |   4. Thinking settings (`Brain.think`): 0 takes the best `outcome`; 1/2/3 also look at the
+-- |      next pair for the best 4/6/22 placements (`looks`) and add the teacher's rating
+-- |      (`Jelly.AI.Teacher`) scaled by `teacherMix`.
+-- |   5. While learning, with chance `Brain.explore` a random placement is taken instead.
+-- |
+-- | Learning (`learn`) is temporal-difference: the network is nudged so that a board's
+-- | worth matches the reward it led to plus the discounted worth of the board after it.
+-- |
 -- | The neural CPU. A network rates the board each placement would leave; the
 -- | CPU takes the placement with the best rating plus the points it earns at once.
 -- | The ratings are learned from play: each choice is nudged towards what the
@@ -93,6 +110,7 @@ outcome net r f
 
 -- | Choose a placement for the pair `cur` (`nx` follows it). With `deep`, the few
 -- | best-looking placements are also tried against every placement of `nx`.
+-- | The grid is given in the form used for thinking (`Jelly.AI.Sim.toI`).
 plan :: Brain -> Grid -> Piece -> Pair -> Int -> AiPlan
 plan brain grid = planOn brain (toI grid)
 
@@ -105,9 +123,13 @@ planOn brain g0 cur nx seed =
       Just r ->
         let f = features r
         in snoc acc { m, v: outcome brain.net r f, f, r }) [] moves
-    -- the light setting does not look ahead at all
+    -- `ahead` is false for the light setting (and for learning games without `deep`):
+    -- every placement is then judged by `outcome` alone.
     ahead = brain.deep && brain.think > 0
     candidates = if ahead then take (looks brain.think) (sortBy (comparing (negate <<< _.v)) options) else options
+    -- The score of a candidate once the next pair is taken into account: points now,
+    -- plus the future as half this board's worth and half the best board the next pair
+    -- could make from it; with thinking on, the teacher's view of the same two steps.
     looked o
       | at o.r.g 2 1 >= 0 = o.v
       | otherwise =
@@ -118,6 +140,7 @@ planOn brain g0 cur nx seed =
     -- worse than any real placement, so any option beats it
     none = { m: { x: cur.x, r: cur.r }, v: -1.0e9, f: [], r: { g: [], chain: 0, cleared: 0, points: 0, groups: [] } }
     best = foldl (\b o -> if o.v > b.v then o else b) none scored
+    -- two random numbers from the seed: whether to explore, and which placement to take
     Tuple s1 roll = nextRand seed
     Tuple _ pick = nextRand s1
     chosen =
@@ -125,6 +148,7 @@ planOn brain g0 cur nx seed =
         then fromMaybe best (options !! min (length options - 1) (floor (pick * toNumber (length options))))
         else best
   in
+    -- `tries: 6` marks "no placement fits"; the caller then just drops the pair where it is
     if length options == 0 then { x: cur.x, r: cur.r, t: -150.0, tries: 6, feat: [] }
     else { x: chosen.m.x, r: chosen.m.r, t: -150.0, tries: 0, feat: chosen.f }
 
@@ -132,7 +156,9 @@ planOn brain g0 cur nx seed =
 learn :: Number -> Experience -> Net -> Net
 learn lr e net = Net.train lr net e.feat target
   where
-  -- the network supplies only what the rough sense leaves out
+  -- target = (reward + discounted worth of the next board) - prior: the network is trained
+  -- only on what the rough sense `prior` leaves out, since `worth` adds the two together.
+  -- A step with no next board (the game ended) has just the reward.
   target = (case e.next of
     Just f -> e.reward + discount * worth net f
     Nothing -> e.reward) - prior e.feat

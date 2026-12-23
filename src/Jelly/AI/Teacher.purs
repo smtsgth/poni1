@@ -22,7 +22,9 @@ rateWith f r
   | at r.g 2 1 >= 0 = -1.0e6
   | otherwise =
       let
+        -- feature by number (see the layout in `Jelly.AI.Features`)
         f' i = fromMaybe 0.0 (f !! i)
+        -- danger: the spawn column is nearly full (18) or some column is above 70% (11)
         danger = f' 18 > 0.5 || f' 11 > 0.7
         points = toNumber r.points / 320.0
         popped
@@ -33,12 +35,17 @@ rateWith f r
       in
         prior f + seedWeight * f' 24 + waysWeight * f' 25 + popped
 
+-- | A pop counts as worth doing only from a chain of this many (or when in danger);
+-- | smaller early pops are penalised by 0.6 per missing link, so the teacher waits and
+-- | builds. 6 gave chains of about 6, 8 gives about 7 in 120-second games.
 longChain :: Int
 longChain = 8
 
+-- | Reward (x feature 24) for a board where one more jelly could start a long chain.
 seedWeight :: Number
 seedWeight = 3.0
 
+-- | Reward (x feature 25) for the number of ways such a chain could be started.
 waysWeight :: Number
 waysWeight = 1.0
 

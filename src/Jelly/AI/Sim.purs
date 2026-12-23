@@ -25,6 +25,8 @@ type IGrid = Array Int
 -- | and the groups of one colour left on the grid (as lists of cell indexes).
 type Result = { g :: IGrid, chain :: Int, cleared :: Int, points :: Int, groups :: Array (Array Int) }
 
+-- | Every placement of a pair: 4 rotations x the columns where both jellies fit
+-- | (rotation 0/2 put them side by side, 1/3 one over the other, so 22 in all for 6 columns).
 moves :: Array Move
 moves = do
   r <- 0 .. 3
@@ -32,11 +34,14 @@ moves = do
   let cx = x + dxOf r
   if cx >= 0 && cx < cols then [ { x, r } ] else []
 
+-- | Strip a game grid down to colours (-1 = empty; garbage has its own colour number
+-- | `garb`). The grid is a flat array, `ix x y` = cell index, rows counted from the top.
 toI :: Grid -> IGrid
 toI = map (\m -> case m of
   Just (c :: Cell) -> c.c
   Nothing -> -1)
 
+-- | The colour at column `x`, row `y`; -1 for empty or outside the grid.
 at :: IGrid -> Int -> Int -> Int
 at g x y
   | x >= 0 && x < cols && y >= 0 && y < rows = fromMaybe (-1) (g !! ix x y)

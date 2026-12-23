@@ -1,3 +1,8 @@
+-- | Weights are stored flat: `w1` is `hid` rows of `inp` numbers (row j = hidden unit j),
+-- | `b1` the hidden biases, `w2` one weight per hidden unit, `b2` the output bias. The
+-- | answer is `b2 + sum_j w2[j] * tanh(b1[j] + w1[j] . x)`. `toBase64`/`fromBase64` save
+-- | and load it as a safetensors file; a different number of hidden units loads as is.
+-- |
 -- | A small neural network: inputs, one tanh hidden layer, one number out.
 -- | It is trained by plain gradient descent, one example at a time.
 module Jelly.Net (Net, init, size, forward, train, gradient, descend, addChange, widen, toBase64, fromBase64, fromText) where
