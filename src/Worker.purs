@@ -25,7 +25,7 @@ import Jelly.Net as Net
 import FFI.Samples as Samples
 import Data.Traversable (traverse)
 import Jelly.AI.Neural (planOn)
-import Jelly.Imitate (collect)
+import Jelly.Imitate (collectValues)
 import Jelly.Train (playGame, scores)
 
 -- | How many fixed games a trial plays.
@@ -47,9 +47,10 @@ main = W.onRequest \msg -> case split (Pattern ";") msg of
   [ "I", seed, ms, text ]
     | Just s <- fromString seed
     , Just t <- Number.fromString ms
-    , Just _ <- Net.fromBase64 text ->
+    , Just net <- Net.fromBase64 text ->
+        -- the teacher's own games on even seeds, the network's games (judged by the teacher) on odd ones
         let
-          samples = collect s t
+          samples = collectValues (s `mod` 2 == 1) net s t
         in W.reply (show (length samples) <> ";" <> Samples.encode samples)
   [ "E", text ] | Just net <- Net.fromBase64 text ->
     let

@@ -43,7 +43,7 @@ import FFI.Worker as W
 import Jelly.App (App)
 import Jelly.Brain (freshId, keep, progress, renderBrain, useNew)
 import Jelly.Brains (newBrain, saveSlot)
-import Jelly.Imitate (Sample, agreement, fit)
+import Jelly.Imitate (ValueSample, fitValues, valueError)
 import Jelly.Dom as D
 import Jelly.Net (Net)
 import Jelly.Net as Net
@@ -127,21 +127,21 @@ imitate app total = do
   run app total
     { ask: \seed net -> joinWith ";" [ "I", show seed, show teacherMs, net ]
     , take: \_ _ payload -> do
-        let fresh' = Samples.decode payload :: Array Sample
+        let fresh' = Samples.decode payload :: Array ValueSample
         old <- Ref.read seen
-        -- how well the network follows the teacher on decisions it has not learned from yet
+        -- how far the network is from the teacher's worth of boards it has not learned from yet
         m0 <- Ref.read app.brain
-        let match = agreement m0.net fresh'
+        let gap = valueError m0.net fresh'
         -- teach from the new decisions and from some earlier ones, so the net does not swing with each game
-        keep app (\m -> m { net = fit imitatePasses imitateRate (fresh' <> every 3 old) m.net, games = m.games + 1 })
+        keep app (\m -> m { net = fitValues imitatePasses imitateRate (fresh' <> every 3 old) m.net, games = m.games + 1 })
         Ref.write (takeEnd keptSamples (old <> fresh')) seen
-        pure (Just [ length fresh', match, length old + length fresh' ])
+        pure (Just [ length fresh', gap, length old + length fresh' ])
     , note: \k n counts -> do
         now <- D.nowMs
         let
           left = (now - began) / toNumber k * toNumber (n - k) / 1000.0
           at i = fromMaybe 0 (counts !! i)
-        progress ("手本をまねて学習中… " <> show k <> "/" <> show n <> " 局（直前の局：集めた手 " <> show (at 0) <> "、手本との一致 " <> show (at 1) <> "%／ためた手 " <> show (at 2) <> "／残り約 " <> show (ceil' left) <> " 秒）")
+        progress ("手本をまねて学習中… " <> show k <> "/" <> show n <> " 局（直前の局：集めた盤面 " <> show (at 0) <> "、手本の点数とのずれ " <> show (toNumber (at 1) / 100.0) <> "／ためた盤面 " <> show (at 2) <> "／残り約 " <> show (ceil' left) <> " 秒）")
     , players: Nothing
     }
 
@@ -154,11 +154,11 @@ imitatePasses :: Int
 imitatePasses = 8
 
 imitateRate :: Number
-imitateRate = 0.01
+imitateRate = 0.005
 
--- | How many of the teacher's latest decisions are kept to teach from again.
+-- | How many of the latest boards (with the teacher's worth of each) are kept to teach from again.
 keptSamples :: Int
-keptSamples = 3000
+keptSamples = 12000
 
 -- | Every n-th element, starting from the first.
 every :: forall a. Int -> Array a -> Array a
