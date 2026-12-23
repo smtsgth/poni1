@@ -105,7 +105,7 @@ landed app msg = case split (Pattern ";") msg of
 -- | Aim for the placement thought out ahead, if that board is still on the same pair.
 settle :: App -> Int -> Int -> AiPlan -> Effect Unit
 settle app idx qi p = modifyBoard app idx \b -> case b.ai of
-  Just a | b.qi == qi && b.alive && p.tries == 0 -> b { ai = Just a { x = p.x, r = p.r, feat = p.feat }, aim = map (_ { feat = p.feat }) b.aim }
+  Just a | b.qi == qi && b.alive && p.tries == 0 -> b { ai = Just a { x = p.x, r = p.r, feat = p.feat, t = max a.t (-60.0) }, aim = map (_ { feat = p.feat }) b.aim }
   _ -> b
 
 -- | Send garbage to the current target while a chain lasts, else to a random rival.

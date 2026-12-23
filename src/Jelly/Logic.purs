@@ -80,7 +80,7 @@ spawn env b =
         -- looking ahead is left to whoever handles `EvThink`
         lookingAhead = env.ask && b1.cpu == Just AI.neuralLevel && maybe false (\br -> br.deep && br.think > 0) env.brain
         brain = if lookingAhead then map (_ { deep = false }) env.brain else env.brain
-        ai = map (\lv -> noWait env (AI.plan brain lv b1.grid piece (pairAt env b1.qi) b1.seed)) b1.cpu
+        ai = map (\lv -> hold lookingAhead (noWait env (AI.plan brain lv b1.grid piece (pairAt env b1.qi) b1.seed))) b1.cpu
         asks = if lookingAhead then [ EvThink { idx: b.idx, qi: b1.qi, grid: toI b1.grid, cur: piece, nx: pairAt env b1.qi, seed: b1.seed } ] else []
         feat = maybe [] _.feat ai
         learned = lesson b 0.0 (if null feat then Nothing else Just feat)
@@ -88,6 +88,10 @@ spawn env b =
         { b: b1 { phase = Fall, ai = ai, seed = s', aim = if null feat then Nothing else Just { feat, score: b.score } }
         , evs: learned <> asks
         }
+
+-- | While its look-ahead is out, a CPU waits (up to 1.2 s) for the answer.
+hold :: Boolean -> AiPlan -> AiPlan
+hold on a = if on then a { t = -1200.0 } else a
 
 -- | With `quick`, a CPU starts moving the moment its pair appears; otherwise
 -- | `env.wait` ms are added to its pause.
