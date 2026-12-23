@@ -49,10 +49,10 @@ teacherMix :: Number
 teacherMix = 4.0
 
 -- | How many of the best-looking placements are looked into when thinking ahead: the
--- | usual setting (1) takes 4 and adds the teacher's rating, the strong one (2) takes 6.
+-- | usual setting (1) takes 4 and adds the teacher's rating, the strong one (2) takes 6 and the strongest (3) all 22.
 -- | The light setting (0) does not look ahead at all.
 looks :: Int -> Int
-looks think = if think >= 2 then 6 else 4
+looks think = if think >= 3 then 22 else if think >= 2 then 6 else 4
 
 -- | How much the future counts for compared with points now.
 discount :: Number

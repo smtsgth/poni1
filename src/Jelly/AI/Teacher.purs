@@ -34,7 +34,7 @@ rateWith f r
         prior f + seedWeight * f' 24 + waysWeight * f' 25 + popped
 
 longChain :: Int
-longChain = 6
+longChain = 8
 
 seedWeight :: Number
 seedWeight = 3.0

@@ -95,7 +95,7 @@ load = do
     , pop: max 0.0 (min 1000.0 (fromMaybe popMs (Number.fromString pop)))
     , drop: max 0.0 (min 300.0 (fromMaybe fallMs (Number.fromString drop)))
     , wait: max 0.0 (min 1000.0 (fromMaybe 0.0 (Number.fromString wait)))
-    , think: max 0 (min 2 (fromMaybe 0 (fromString think)))
+    , think: max 0 (min 3 (fromMaybe 0 (fromString think)))
     }
 
 saveHi :: Int -> Effect Unit

@@ -61,7 +61,7 @@ type G =
   , grid :: Boolean -- dots on the board
   , pop :: Number -- ms a cleared jelly takes to vanish
   , wait :: Number -- extra ms a CPU waits before moving
-  , think :: Int -- how hard the neural CPU thinks: 0 light, 1 usual, 2 strong
+  , think :: Int -- how hard the neural CPU thinks: 0 light, 1 usual, 2 strong, 3 strongest
   , drop :: Number -- ms a jelly takes to fall one row
   , training :: Boolean -- the neural CPU is practising in the background
   }
