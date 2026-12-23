@@ -1,4 +1,11 @@
 -- | The settled jellies: which ones join into one body, and how that body is drawn.
+-- |
+-- | Jellies of the same colour that touch and rest become one blob: each is drawn as a
+-- | rounded square slightly grown (`e`) in the dark tone, then the same shapes again in a
+-- | vertical gradient (light at the top of the whole blob, dark at the bottom) so the
+-- | group reads as one lump. Between neighbours a pinched "neck" is drawn (a curve that
+-- | narrows in the middle), and a hole in a 2x2 corner is filled with a circle.
+-- | The jellies' faces are drawn separately (`Render.Blob`).
 module Jelly.Render.Pile (components, linked, pileKey, drawBodies) where
 
 import Prelude
@@ -21,6 +28,7 @@ joinable grid x y = case cellAt grid x y of
   Just c | y >= 1 && c.oy == 0.0 && not c.pop && c.c /= garb -> Just c
   _ -> Nothing
 
+-- | Whether the cells at (x, y) and (x+dx, y+dy) are both joinable and of one colour.
 linked :: Grid -> Int -> Int -> Int -> Int -> Boolean
 linked grid x y dx dy = case joinable grid x y, joinable grid (x + dx) (y + dy) of
   Just a, Just b -> a.c == b.c

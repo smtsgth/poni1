@@ -1,3 +1,10 @@
+-- | How an instrument gets loaded: the first time it is asked for, its script
+-- | `sounds/<name>.js` is added to the page; the script puts an object `{ midi note:
+-- | base64 mp3 }` into `window.JELLY_SF[name]` (a "soundfont", a few notes per
+-- | instrument). Each mp3 is decoded to bytes (`decodeBase64`) and then to audio with the
+-- | browser (`decodeAudioData`). Playing a note in between uses the nearest decoded one at
+-- | a changed speed (see `Jelly.Sound.note`).
+-- |
 -- | Sampled instruments: soundfont scripts in `sounds/`, decoded note by note.
 -- | Base64 text is decoded here too, as the soundfont scripts hold their notes in it.
 module Jelly.Sound.Font (Inst, instrument, load) where
@@ -45,6 +52,7 @@ import Web.HTML.Window (document)
 -- | The decoded notes of one instrument, by midi note number.
 type Inst = { notes :: Array Int, buf :: Map Int W.Buffer }
 
+-- | Add a script tag and wait until it has loaded (or failed).
 loadScript :: String -> Aff Unit
 loadScript src = makeAff \cb -> do
   doc <- window >>= document
@@ -105,6 +113,7 @@ instrument = case _ of
 
 -- ---- base64 ----
 
+-- | The value (0-63) of a base64 character code; -1 for anything else (padding, newlines).
 b64Value :: Int -> Int
 b64Value c
   | c >= 65 && c <= 90 = c - 65
@@ -114,7 +123,8 @@ b64Value c
   | c == 47 = 63
   | otherwise = -1
 
--- | Decode base64 text into bytes.
+-- | Decode base64 text into bytes: every 4 characters carry 3 bytes (6 bits each).
+-- | Done by hand because the page's own decoder would need a string round trip per note.
 base64Bytes :: String -> Array Int
 base64Bytes str = STA.run do
   out <- STA.new

@@ -1,4 +1,8 @@
 -- | Drawing helpers on top of the `canvas` library (Graphics.Canvas).
+-- | `Ctx` is a 2D drawing context; `CanvasEl` the canvas itself. The functions are thin
+-- | wrappers (one per canvas call) so that drawing code reads as a list of steps.
+-- | `cached` and `stamp` keep a small off-screen picture per key, so a shape that is drawn
+-- | many times (the same jelly at rest) is painted once and copied afterwards.
 -- | Ellipses, rounded rectangles and off-screen caching are built here in PureScript.
 module Jelly.Gfx
   ( Ctx

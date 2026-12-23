@@ -1,4 +1,19 @@
 -- | Sound effects, sampled instruments and synthesized drums on Web Audio.
+-- |
+-- | The audio graph (made on the first use, `init`, since browsers only allow sound after
+-- | a user gesture):
+-- |   effects -> `sfx` gain (the effects volume) -> speakers
+-- |   music (notes, drums) -> `out` gain (the music volume) -> compressor -> speakers
+-- | All state is in one global `Ref` (`state`): the graph, the two volumes, the shared noise
+-- | buffer and the loaded instruments. Every function is safe to call before `init` (it then
+-- | does nothing) and errors are swallowed, so a missing audio device never stops the game.
+-- |
+-- | Three kinds of sound:
+-- |   * `tone`: one short oscillator beep with a falling volume, for game effects.
+-- |   * `note`: a sample of a real instrument (loaded by `loadInsts`, see `Sound.Font`),
+-- |     moved to the wanted pitch by changing its playback rate.
+-- |   * `drum`: a kick (a sine falling in pitch), a snare (noise plus a triangle) or a
+-- |     hat (high-passed noise), made on the spot.
 module Jelly.Sound
   ( init
   , ready
@@ -41,6 +56,7 @@ import FFI.WebAudio as W
 import Jelly.Sound.Font (Inst, instrument)
 import Jelly.Sound.Font as Font
 
+-- | The Web Audio objects: the context, the effects bus and the music bus.
 type Graph = { ac :: W.AudioContext, sfx :: W.Node, out :: W.Node }
 
 type State =
@@ -59,11 +75,14 @@ state = unsafePerformEffect $ Ref.new
 withGraph :: (Graph -> Effect Unit) -> Effect Unit
 withGraph f = Ref.read state >>= \s -> for_ s.graph f
 
+-- | Run an action and ignore any error it throws.
 quiet :: Effect Unit -> Effect Unit
 quiet e = void (Ex.try e)
 
 -- ---- context ----
 
+-- | Build the audio graph (once) and start the context. The music bus runs through a
+-- | compressor (threshold -16 dB, ratio 4) so that many notes at once do not clip.
 init :: Effect Unit
 init = quiet do
   s <- Ref.read state
@@ -86,9 +105,11 @@ init = quiet do
       pure g
   W.resumeCtx g.ac
 
+-- | Whether `init` has run.
 ready :: Effect Boolean
 ready = isJust <<< _.graph <$> Ref.read state
 
+-- | The audio clock in seconds (0 before `init`); notes are scheduled against it.
 now :: Effect Number
 now = Ref.read state >>= \s -> maybe (pure 0.0) (W.currentTime <<< _.ac) s.graph
 
@@ -119,7 +140,9 @@ waveName = case _ of
   Triangle -> "triangle"
   Square -> "square"
 
--- | frequency, duration, wave shape, volume, pitch slide factor (0 = none)
+-- | A beep: frequency (Hz), duration (s), wave shape, volume, and a pitch slide factor
+-- | (the pitch glides to frequency x factor over the duration; 0 = none). The volume
+-- | falls exponentially to nearly zero, so there is no click at the end.
 tone :: Number -> Number -> Wave -> Number -> Number -> Effect Unit
 tone f d ty v slide = withGraph \g -> do
   o <- W.createOscillator g.ac
@@ -161,7 +184,10 @@ loadInsts names ok bad = do
         r <- try (traverse joinFiber fibers)
         liftEffect $ either (const bad) (const ok) r
 
--- | instrument, midi note, start time, duration, velocity, pan
+-- | Play a sample: instrument name, MIDI note number, start time (audio clock), how long
+-- | the key is held, velocity (0-1) and pan (-1 left to 1 right). The sample whose own
+-- | note is nearest is used, sped up or slowed by 2^(semitones/12); after the key is
+-- | released the sound fades out over the instrument's release time.
 note :: String -> Int -> Number -> Number -> Number -> Number -> Effect Unit
 note name m t dur vel pan = do
   s <- Ref.read state
@@ -195,6 +221,7 @@ note name m t dur vel pan = do
 
 -- ---- drums ----
 
+-- | 0.4 s of white noise, made once and reused by the snare and hat.
 noiseBuffer :: Graph -> Effect W.Buffer
 noiseBuffer g = do
   s <- Ref.read state

@@ -1,4 +1,17 @@
 -- | Drawing of boards, jellies and the next-pair preview.
+-- |
+-- | A board is painted in layers, from back to front:
+-- |   1. `bg`, a canvas under the board on the page: the grid dots and the cross over
+-- |      the spawn column. Painted again only when the dot setting or the size changes.
+-- |   2. `pile`, an off-screen canvas holding the bodies of joined jellies
+-- |      (`Jelly.Render.Pile`). Painted again only when the resting jellies change
+-- |      (`pileKey`), then copied onto the board each frame.
+-- |   3. every cell's face and (for jellies not joined) body (`Jelly.Render.Blob`), moved by
+-- |      its offset `oy` while it falls, squashed by `sq` as it lands, and shrunk while popping.
+-- |   4. the falling pair with a faint ghost of where it would land.
+-- |   5. flying lights (`parts`) and chain words (`texts`).
+-- | Sizes are in pixels: `s` is the width of one cell, the board is 6 cells wide, 12 high.
+-- | `now` is the time in ms; it only drives the idle wobble and the blinking.
 module Jelly.Render (Layers, drawBoard, drawNext, nextKey) where
 
 import Prelude
@@ -28,6 +41,9 @@ type Layers =
   , keys :: Ref { bg :: String, pile :: String }
   }
 
+-- | The settled and falling jellies of the grid. The row `y - 0.5` puts a jelly's centre
+-- | in the middle of its cell (row 0 is hidden above the top). While popping, a jelly
+-- | wobbles for the first 60% of `popLen`, then shrinks away.
 drawCells :: Layers -> Ctx -> Number -> Number -> Grid -> Number -> Number -> Boolean -> Effect Unit
 drawCells layers g s now grid popT popLen danger = do
   let
@@ -99,7 +115,8 @@ drawPiece g s now env b = case b.cur of
     blob g s now (px cur.x) (py (toNumber cur.y + f)) cur.a opts { glow = true }
   _ -> pure unit
 
--- | Lights flying off popped jellies: orbs with trails, stars and rings.
+-- | Lights flying off (kind `k`: 0 orb with a glow and a streak, 1 spinning star, 2 ring;
+-- | `l` is how much life is left, from 1 to 0, and `d` a delay before it appears) popped jellies: orbs with trails, stars and rings.
 drawParticles :: Ctx -> Number -> Board -> Effect Unit
 drawParticles g s b = do
   roundCaps g
@@ -149,7 +166,8 @@ drawParticles g s b = do
         stroke g
   globalAlpha g 1.0
 
--- | Chain words that pop up and fade, kept inside the board's width `w`.
+-- | Chain words that pop up and fade, kept inside the board's width `w`. A word grows to
+-- | 120% in its first 15% of life, settles to 100%, drifts up and fades out in the last 30%.
 drawTexts :: Ctx -> Number -> Number -> Board -> Effect Unit
 drawTexts g s w b = do
   font g (show (floor (s * 0.53)) <> "px \"Mochiy Pop One\",sans-serif")

@@ -1,3 +1,14 @@
+-- | How a jelly is painted. Each colour has three tones (`Palette`): `l` light for the
+-- | highlight, `b` base, `d` dark for the rim; the body is a radial gradient from light
+-- | at the upper left to dark at the edge, with a white gloss, a face (two eyes, a mouth,
+-- | cheeks; garbage gets crossed eyes) and a squash (`sq`: 1 right after landing, fading
+-- | to 0, a damped wobble that is wider when low and narrower when tall).
+-- |
+-- | Drawing is the costliest part of a frame, so a jelly that is plain (not squashed,
+-- | normal size) is painted once into a small picture (`stamp`, keyed by every option that
+-- | changes how it looks) and copied. Only squashed, popping or glowing jellies are
+-- | painted afresh.
+-- |
 -- | One jelly: its colours, its face and its squash, cached as a picture when it is still.
 module Jelly.Render.Blob (Palette, palette, BlobOpts, opts, blob, blinking) where
 
@@ -21,6 +32,10 @@ palette c = case c of
   4 -> { b: "#a660ff", l: "#e3cbff", d: "#6a2cc0" }
   _ -> { b: "#c3c6d6", l: "#ffffff", d: "#6f7388" }
 
+-- | `scale` size (popping shrinks it); `sq` squash from 0 to 1; `glow` white rim for the
+-- | piece in hand; `faceOnly` only the face, as the body is drawn by `Render.Pile` for a
+-- | joined group; `gloss` the highlight a joined group shows on its upper-left corner;
+-- | `noFace` for the landing ghost; `worried` a frown when the stack is near the top.
 type BlobOpts =
   { scale :: Number, sq :: Number, glow :: Boolean, faceOnly :: Boolean
   , gloss :: Boolean, noFace :: Boolean, worried :: Boolean
