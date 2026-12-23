@@ -79,10 +79,12 @@ import Web.HTML.Window as Win
 import Web.Storage.Storage (getItem, setItem)
 import Web.UIEvent.KeyboardEvent as KE
 
+-- | One controller read once: `ok` is false when none is connected; the rest say whether each button is held (left, right, down, hard drop, turn right, turn left). Sticks count as the pad directions too.
 type Pad = { ok :: Boolean, l :: Boolean, r :: Boolean, d :: Boolean, h :: Boolean, rr :: Boolean, rl :: Boolean }
 
 -- ---- elements ----
 
+-- | Make a page element of the given tag with attributes and text (not yet on the page; add it with `appendTo`).
 create :: String -> Array (Tuple String String) -> String -> Effect Element
 create tag attrs txt = do
   doc <- window >>= document
@@ -91,9 +93,11 @@ create tag attrs txt = do
   when (txt /= "") $ setTextContent txt (toNode el)
   pure el
 
+-- | Put `child` at the end of `parent`.
 appendTo :: Element -> Element -> Effect Unit
 appendTo parent child = void $ appendChild (toNode child) (toNode parent)
 
+-- | The element with this id. A missing one gives a detached stand-in, so a typo never crashes the game.
 byId :: String -> Effect Element
 byId id = do
   doc <- window >>= document
@@ -102,66 +106,81 @@ byId id = do
     Just el -> pure el
     Nothing -> create "div" [] "" -- detached stand-in, never shown
 
+-- | Replace everything in the element by this plain text.
 setText :: Element -> String -> Effect Unit
 setText el s = setTextContent s (toNode el)
 
+-- | Empty the element.
 clear :: Element -> Effect Unit
 clear el = setText el ""
 
+-- | Show or hide an element (the `hidden` attribute).
 setHidden :: Element -> Boolean -> Effect Unit
 setHidden el h = for_ (HE.fromElement el) (HE.setHidden h)
 
+-- | Whether the element is hidden (true for an element that cannot be hidden).
 isHidden :: Element -> Effect Boolean
 isHidden el = maybe (pure true) HE.hidden (HE.fromElement el)
 
+-- | Set an attribute, for example `aria-pressed` for a pressed button.
 setAttr :: Element -> String -> String -> Effect Unit
 setAttr el k v = setAttribute k v el
 
+-- | Replace the element's inline CSS with this text.
 setStyle :: Element -> String -> Effect Unit
 setStyle el css = setAttribute "style" css el
 
+-- | The value of a select box or input; empty for anything else.
 getValue :: Element -> Effect String
 getValue el = case HS.fromElement el, HI.fromElement el of
   Just s, _ -> HS.value s
   _, Just i -> HI.value i
   _, _ -> pure ""
 
+-- | Set the value of a select box or input.
 setValue :: Element -> String -> Effect Unit
 setValue el v = case HS.fromElement el, HI.fromElement el of
   Just s, _ -> HS.setValue v s
   _, Just i -> HI.setValue v i
   _, _ -> pure unit
 
+-- | Replace the choices of a select box.
 setOptions :: Element -> Array { value :: String, label :: String } -> Effect Unit
 setOptions sel opts = do
   clear sel
   for_ opts \o -> create "option" [ Tuple "value" o.value ] o.label >>= appendTo sel
 
+-- | Run an action on the body element, if the page has one.
 withBody :: (Element -> Effect Unit) -> Effect Unit
 withBody f = do
   doc <- window >>= document
   mb <- body doc
   for_ mb (f <<< HE.toElement)
 
+-- | Turn a class of the body on or off.
 bodyClass :: String -> Boolean -> Effect Unit
 bodyClass cls flag = withBody \b -> classList b >>= \cl -> void (DTL.toggleForce cl cls flag)
 
+-- | Set an attribute of the body.
 bodyAttr :: String -> String -> Effect Unit
 bodyAttr k v = withBody (setAttribute k v)
 
 -- ---- events ----
 
+-- | Listen for an event of this type on an element.
 on :: String -> Element -> (Event -> Effect Unit) -> Effect Unit
 on ty el f = do
   l <- eventListener f
   addEventListener (EventType ty) l false (toEventTarget el)
 
+-- | Listen for an event of this type on the whole window.
 onWindow :: String -> (Event -> Effect Unit) -> Effect Unit
 onWindow ty f = do
   w <- window
   l <- eventListener f
   addEventListener (EventType ty) l false (Win.toEventTarget w)
 
+-- | Run an action when the element is clicked.
 onClick :: Element -> Effect Unit -> Effect Unit
 onClick el f = on "click" el (const f)
 
@@ -169,15 +188,19 @@ onClick el f = on "click" el (const f)
 onClickId :: String -> Effect Unit -> Effect Unit
 onClickId id f = byId id >>= \el -> onClick el f
 
+-- | Run an action with the new value when a select box or input is changed and let go.
 onChange :: Element -> (String -> Effect Unit) -> Effect Unit
 onChange el f = on "change" el \_ -> getValue el >>= f
 
+-- | Run an action with the value on every change while it is being moved (for sliders).
 onInput :: Element -> (String -> Effect Unit) -> Effect Unit
 onInput el f = on "input" el \_ -> getValue el >>= f
 
+-- | Run an action when the window changes size.
 onResize :: Effect Unit -> Effect Unit
 onResize f = onWindow "resize" (const f)
 
+-- | Whether the event comes from a select box or input, where keys belong to the field and not to the game.
 typingInField :: Event -> Boolean
 typingInField e = case target e of
   Just t -> case El.fromEventTarget t of
@@ -185,6 +208,7 @@ typingInField e = case target e of
     Nothing -> false
   Nothing -> false
 
+-- | Run an action with the key code and whether it is a repeat; if it returns true, the browser's own use of the key (scrolling and so on) is stopped. Keys typed in a field are ignored.
 onKeyDown :: (String -> Boolean -> Effect Boolean) -> Effect Unit
 onKeyDown f = onWindow "keydown" \e -> case KE.fromEvent e of
   Just ke | not (typingInField e) -> do
@@ -192,19 +216,23 @@ onKeyDown f = onWindow "keydown" \e -> case KE.fromEvent e of
     when handled $ preventDefault e
   _ -> pure unit
 
+-- | Run an action with the key code when a key is let go.
 onKeyUp :: (String -> Effect Unit) -> Effect Unit
 onKeyUp f = onWindow "keyup" \e -> for_ (KE.fromEvent e) \ke -> f (KE.code ke)
 
+-- | Run `down` when the element is pressed and `up` when the press ends (let go, left the element or cancelled); used for touch buttons.
 onHold :: Element -> Effect Unit -> Effect Unit -> Effect Unit
 onHold el down up = do
   on "pointerdown" el \e -> preventDefault e *> down
   for_ [ "pointerup", "pointerleave", "pointercancel" ] \ty -> on ty el (const up)
 
+-- | Run an action when the element is pressed; if it returns true the browser's own handling (such as scrolling on touch) is stopped.
 onPointerDown :: Element -> Effect Boolean -> Effect Unit
 onPointerDown el f = on "pointerdown" el \e -> f >>= \b -> when b (preventDefault e)
 
 -- ---- window, timing, storage ----
 
+-- | The window's size in CSS pixels and its pixel ratio (limited to 1-2).
 windowSize :: Effect { w :: Number, h :: Number, dpr :: Number }
 windowSize = do
   win <- window
@@ -213,6 +241,7 @@ windowSize = do
   let dpr = either (const 1.0) identity (runExcept (readProp "devicePixelRatio" (unsafeToForeign win) >>= readNumber))
   pure { w: toNumber w, h: toNumber h, dpr: min 2.0 (max 1.0 dpr) }
 
+-- | Call the action before every screen repaint with the time in ms, for ever.
 animate :: (Number -> Effect Unit) -> Effect Unit
 animate f = loop
   where
@@ -225,12 +254,15 @@ animate f = loop
 nowMs :: Effect Number
 nowMs = (unwrap <<< unInstant) <$> now
 
+-- | Run an action every `ms` milliseconds, for ever.
 every :: Int -> Effect Unit -> Effect Unit
 every ms f = void (Timer.setInterval ms f)
 
+-- | Run an action once, `ms` milliseconds later.
 after :: Int -> Effect Unit -> Effect Unit
 after ms f = void (Timer.setTimeout ms f)
 
+-- | The saved text for a key, or the default when there is none or storage is not allowed.
 storeGet :: String -> String -> Effect String
 storeGet k d = do
   r <- try (window >>= localStorage >>= getItem k)
@@ -238,11 +270,13 @@ storeGet k d = do
     Right (Just v) -> v
     _ -> d
 
+-- | Save text under a key; a failure (storage full or not allowed) is ignored.
 storeSet :: String -> String -> Effect Unit
 storeSet k v = void $ try (window >>= localStorage >>= setItem k v)
 
 -- ---- game controllers ----
 
+-- | Read controller number `i` (an unplugged one gives all false).
 gamepad :: Int -> Effect Pad
 gamepad i = do
   pads <- B.gamepads
