@@ -1,3 +1,9 @@
+-- | The same game rules as on screen (`Jelly.Logic.update`), run in fixed steps with no
+-- | drawing: a `SelfPlay` holds the boards, the shared network, the pair queue and the time,
+-- | and `tick` advances it. Events of each board are handled here instead of by `Jelly.Game`:
+-- | a learning event teaches the network (`remember`), an attack sends garbage (`pickTarget`).
+-- | This is what practice workers, the strength trials and the offline tests run.
+-- |
 -- | Self-play without a screen: two neural CPUs play a battle, as fast as the
 -- | machine allows, and both learn from every step. Also a plain test of strength.
 module Jelly.Train
@@ -32,6 +38,7 @@ stepMs = 50.0
 limitMs :: Number
 limitMs = 300000.0
 
+-- | `n` pairs from a seed, the same for every board of a game (so a battle is fair).
 pairsFrom :: Int -> Int -> Array Pair
 pairsFrom seed n = map (\r -> { a: floor (r * 4.0) `mod` 4, b: floor (r * 4.0 * 7.0) `mod` 4 }) (randoms seed n)
 
@@ -91,6 +98,7 @@ winner s = case filter _.alive s.boards of
 tick :: SelfPlay -> SelfPlay
 tick s0 = (foldl stepBoard s0 (0 .. (length s0.boards - 1))) { elapsed = s0.elapsed + stepMs }
 
+-- | One step of board `i` (if it still lives): update it, store it, handle its events.
 stepBoard :: SelfPlay -> Int -> SelfPlay
 stepBoard s i = case s.boards !! i of
   Just b | b.alive ->
@@ -121,7 +129,8 @@ pickTarget i s = case kept of
   rivals = filter (\o -> o.idx /= i && o.alive) s.boards
   kept = find (\o -> Just o.idx == map _.target me) rivals
 
--- | Learn from a new step and from a few remembered ones.
+-- | Learn from a new step and from three remembered ones (picked by a fixed pattern), then
+-- | remember the new one (replacing the oldest once `memoryMax` are kept).
 remember :: Experience -> SelfPlay -> SelfPlay
 remember e s = s { net = net, memory = memory, seen = s.seen + 1 }
   where
@@ -130,6 +139,7 @@ remember e s = s { net = net, memory = memory, seen = s.seen + 1 }
   net = foldl (\n x -> learn s.rate x n) (learn s.rate e s.net) replays
   memory = if length s.memory < memoryMax then snoc s.memory e else fromMaybe s.memory (updateAt (s.seen `mod` memoryMax) e s.memory)
 
+-- | How many recent steps are remembered for replay.
 memoryMax :: Int
 memoryMax = 600
 

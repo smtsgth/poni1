@@ -1,4 +1,9 @@
 -- | Who sits at each board (person or CPU) and which keys they use.
+-- |
+-- | A `Seat` is a person or a CPU of some level (0 weak, 1 usual, 2 strong, 3 neural). It is
+-- | saved as a short code ("h", "c0".."c3"). `assignKeys` decides the controls from who the
+-- | people are: one person may use every key; two share the keyboard (WASD side and arrow
+-- | side); a third and fourth use controllers.
 module Jelly.Players
   ( Seat(..)
   , Keys(..)
@@ -22,6 +27,7 @@ import Data.Maybe (Maybe(..))
 import Data.String (joinWith)
 import Jelly.Logic (Action(..))
 
+-- | A person, or a CPU of the given level.
 data Seat = Human | Cpu Int
 
 derive instance eqSeat :: Eq Seat
@@ -32,6 +38,7 @@ seatCode = case _ of
   Human -> "h"
   Cpu lv -> "c" <> show lv
 
+-- | Read a saved seat code back (Nothing if it is not a known one).
 parseSeat :: String -> Maybe Seat
 parseSeat = case _ of
   "h" -> Just Human
@@ -41,9 +48,11 @@ parseSeat = case _ of
   "c3" -> Just (Cpu 3)
   _ -> Nothing
 
+-- | The first seat is a person, the others a usual CPU.
 defaultSeat :: Int -> Seat
 defaultSeat i = if i == 0 then Human else Cpu 1
 
+-- | The choices in the seat menus, in order.
 seatChoices :: Array { seat :: Seat, label :: String }
 seatChoices =
   [ { seat: Human, label: "にんげん" }
@@ -59,6 +68,7 @@ cpuLevel = case _ of
   Human -> Nothing
   Cpu lv -> Just lv
 
+-- | The name of a CPU level as shown (weak, usual, strong, neural; the teacher counts as strong).
 cpuName :: Int -> String
 cpuName = case _ of
   0 -> "よわい"
@@ -72,6 +82,7 @@ data Keys = AllKeys | LeftKeys | RightKeys | PadKeys Int | NoKeys
 
 derive instance eqKeys :: Eq Keys
 
+-- | The keys of each seat, in seat order (CPUs get none).
 assignKeys :: Array Seat -> Array Keys
 assignKeys seats = mapWithIndex keysOf seats
   where
@@ -84,6 +95,7 @@ assignKeys seats = mapWithIndex keysOf seats
       | k == 1 -> RightKeys
       | otherwise -> PadKeys (k - 2)
 
+-- | Keys of the left player (WASD): move, soft drop, turn right (W), turn left (Q), hard drop (space).
 leftAction :: String -> Maybe Action
 leftAction = case _ of
   "KeyA" -> Just ALeft
@@ -94,6 +106,7 @@ leftAction = case _ of
   "Space" -> Just AHard
   _ -> Nothing
 
+-- | Keys of the right player (arrows): turn left on `.` or `/`, hard drop on Enter.
 rightAction :: String -> Maybe Action
 rightAction = case _ of
   "ArrowLeft" -> Just ALeft
@@ -106,12 +119,14 @@ rightAction = case _ of
   "NumpadEnter" -> Just AHard
   _ -> Nothing
 
+-- | Extra keys for a lone person: Z turns left, X turns right.
 extraAction :: String -> Maybe Action
 extraAction = case _ of
   "KeyZ" -> Just ARotL
   "KeyX" -> Just ARotR
   _ -> Nothing
 
+-- | The action a key code means for a seat's keys (Nothing when it is not theirs).
 keyAction :: Keys -> String -> Maybe Action
 keyAction keys code = case keys of
   AllKeys -> oneOf [ leftAction code, rightAction code, extraAction code ]

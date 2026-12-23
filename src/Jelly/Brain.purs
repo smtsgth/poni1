@@ -1,3 +1,9 @@
+-- | The brain in use (`app.brain`, a `Memory`: number, name, network, games, whether it
+-- | learns) is held in memory while the game runs. This module changes it (`keep`,
+-- | `learnFrom`, `rememberGame`, `useBrain`, `useNew`), saves it to the browser (through
+-- | `Jelly.Brains`) and shows it on the setup screen (`renderBrain`). While a practice runs
+-- | `renderBrain` hides the buttons that must not be used meanwhile.
+-- |
 -- | What the neural CPU has learned, kept in the app and shown on the page:
 -- | the counter and buttons, learning from play, and the progress of practice.
 module Jelly.Brain
@@ -19,6 +25,7 @@ import Jelly.Core (Experience)
 import Jelly.Dom as D
 import Jelly.Brains (loadSlot, saveSlot, setCurrent, slots)
 
+-- | Set the text of the element with this id.
 text :: String -> String -> Effect Unit
 text id s = D.byId id >>= (_ `D.setText` s)
 
@@ -49,16 +56,19 @@ renderBrain app = do
   D.byId "nncount" >>= (_ `D.setHidden` g.training)
   D.byId "nnplayers" >>= (_ `D.setHidden` g.training)
 
+-- | Change the brain in use, save it and show it.
 keep :: App -> (Memory -> Memory) -> Effect Unit
 keep app f = do
   m <- Ref.modify f app.brain
   saveSlot m
   renderBrain app
 
--- | The neural CPU learns from its play while the setting is on.
+-- | The neural CPU learns from its play while the setting is on: one step of
+-- | temporal-difference learning (`Neural.learn`) from each placement's experience.
 learnFrom :: App -> Experience -> Effect Unit
 learnFrom app e = Ref.modify_ (\m -> if m.learn then m { net = learn learnRate e m.net } else m) app.brain
 
+-- | (The brain is saved when the game ends, not after every step, to spare the storage.)
 -- | A finished game counts for every neural CPU that played it; what they learned is kept.
 rememberGame :: App -> Effect Unit
 rememberGame app = do

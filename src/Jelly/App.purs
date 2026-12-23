@@ -40,9 +40,15 @@ import Jelly.Backgrounds (tileAt)
 import Jelly.View (BoardView, Sizes, drawView)
 import Jelly.View as View
 
+-- | The state of the running page, all in mutable references (`Ref`) so that event handlers
+-- | and the frame loop share it: `g` the settings and game flags, `boards`/`views` the
+-- | players' boards and their page elements, `pairs` the shared queue of falling pairs, `pads`
+-- | the controllers, `music` the player, `brain` the neural CPU in use, and the workers.
+-- |
 -- | A controller's buttons last frame, with auto-repeat timers for left and right.
 type PadSt = { buttons :: Pad, repL :: Number, repR :: Number }
 
+-- | The game's own state and the choices that can change during play.
 type G =
   { running :: Boolean
   , paused :: Boolean
@@ -80,6 +86,7 @@ type App =
   , notify :: String -> Effect Unit -- shows what the music is doing
   }
 
+-- | Build the state from the saved settings. The music's status line is the page element "now".
 newApp :: Settings -> Effect App
 newApp set = do
   g <- Ref.new

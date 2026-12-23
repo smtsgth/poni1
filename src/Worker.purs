@@ -1,3 +1,7 @@
+-- | Everything crosses the worker boundary as one string; fields are separated by ";" and
+-- | lists by ",", and the network travels as base64 text (`Net.toBase64`). A request that
+-- | does not match any form below gets an empty reply, so the page never waits for nothing.
+-- |
 -- | The practice worker: plays one self-play game per request, away from the page.
 -- | A request is "players;explore;rate;seed;network", the reply "scores;network".
 -- | A request "P;board;counter;think;explore;seed;x;rotation;a;b;next a;next b;grid;network" asks for a
@@ -25,6 +29,8 @@ import Jelly.Imitate (collect)
 import Jelly.Train (playGame, scores)
 
 -- | How many fixed games a trial plays.
+-- | A trial uses these fixed seeds (900031, 900062, ...), so networks are compared on the
+-- | same games.
 trialGames :: Int
 trialGames = 20
 

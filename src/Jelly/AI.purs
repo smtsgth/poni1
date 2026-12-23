@@ -1,3 +1,7 @@
+-- | The CPU levels: 0 weak, 1 usual, 2 strong (the hand-made ones, `classic`), 3 neural
+-- | (`Jelly.AI.Neural`) and 4 the teacher (`Jelly.AI.Teacher`). `plan` dispatches on the level.
+-- | A plan is where to put the pair (column and rotation) and how long to wait first.
+-- |
 -- | CPU opponent: tries every placement (and, when stronger, the next pair too)
 -- | and scores the resulting board.
 module Jelly.AI (plan, Traits, traits, neuralLevel, teacherLevel) where
@@ -28,6 +32,8 @@ teacherLevel = 4
 -- | presses (ms), and whether it drops the pair at once.
 type Traits = { noise :: Number, delay :: Number, stepMs :: Number, hardDrop :: Boolean }
 
+-- | The traits of a level: weak: sloppy and slow; usual: careful but slow; strong, neural
+-- | and teacher: quick (a 150 ms pause, a key every 55 ms) and they drop at once.
 traits :: Int -> Traits
 traits lv = case lv of
   0 -> { noise: 140.0, delay: 500.0, stepMs: 260.0, hardDrop: false }
@@ -35,9 +41,13 @@ traits lv = case lv of
   3 -> { noise: 0.0, delay: 150.0, stepMs: 55.0, hardDrop: true }
   _ -> { noise: 6.0, delay: 150.0, stepMs: 55.0, hardDrop: true }
 
+-- | A placement judged: the grid left, its value and the chain it made.
 type Sim = { g :: IGrid, v :: Number, chain :: Int }
 
--- | Place a pair and score the board it leaves.
+-- | Place a pair and score the board it leaves. The value rewards chains of 2 or more (squared),
+-- | pops a single chain only in danger (or when weak), rewards same-colour neighbours
+-- | (10 side by side, 12 one over the other) and punishes tall stacks (above 7), a high middle
+-- | and uneven columns. A placement that blocks the spawn point is worth -1e6.
 simPlace :: IGrid -> Move -> Int -> Int -> Int -> Boolean -> Maybe Sim
 simPlace g0 m a b lv danger = map score (place g0 m a b)
   where
@@ -72,7 +82,9 @@ plan brain lv grid cur nx seed = case brain of
   _ | lv == teacherLevel -> Teacher.plan grid cur nx seed
   _ -> classic (min 2 lv) grid cur nx seed
 
--- | The hand-made CPUs: rate each placement by rules of thumb.
+-- | The hand-made CPUs: rate each placement by rules of thumb. Level 1 and above also look at
+-- | the best the next pair could do afterwards (half of it for level 1, three quarters for
+-- | level 2); `noise` is added so weaker CPUs err. `danger` means column 2 is 8 or more high.
 classic :: Int -> Grid -> Piece -> Pair -> Int -> AiPlan
 classic lv grid cur nx seed =
   let

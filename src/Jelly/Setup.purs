@@ -1,3 +1,9 @@
+-- | Every control here is a button or slider that already exists in `index.html`; this module
+-- | finds each by its id and connects it. A choice is applied to the game's state (`app.g`),
+-- | saved (`Jelly.Settings`) and shown again (the pressed look of a button is the attribute
+-- | `aria-pressed`). Ids: np1-4 player count; qon/qoff CPU speed; gon/goff grid dots;
+-- | th0-3 neural thinking; popms/dropms/cpuwait sliders; nn* the neural CPU's card.
+-- |
 -- | The setup screen: number of players, who sits at each board, and the
 -- | neural CPU's training card (its buttons and the choices of how many
 -- | practice games and how many take part).
@@ -26,6 +32,7 @@ import Jelly.Settings as S
 import Jelly.Sound as A
 import Jelly.View (Panel(..), showPanel)
 
+-- | Change the number of players: save, redraw the setup screen and rebuild the boards.
 setPlayers :: App -> Int -> Effect Unit
 setPlayers app n = do
   Ref.modify_ (_ { players = n }) app.g
@@ -33,6 +40,7 @@ setPlayers app n = do
   renderSetup app
   build app
 
+-- | Change who sits at board `i`.
 setSeat :: App -> Int -> Seat -> Effect Unit
 setSeat app i seat = do
   g <- Ref.modify (\x -> x { seats = fromMaybe x.seats (updateAt i seat x.seats) }) app.g
@@ -91,6 +99,8 @@ wireTime sliderId labelId start keep = do
   show' start
   D.onInput slider \v -> for_ (Number.fromString v) \x -> keep x *> show' x
 
+-- | Connect the whole setup screen: player count, CPU speed, thinking, dots, the time sliders,
+-- | the start/back/menu buttons, and the neural CPU's card (`wireTrainer`).
 wireSetup :: App -> Effect Unit
 wireSetup app = do
   for_ (1 .. 4) \n -> D.byId ("np" <> show n) >>= \b -> D.onClick b (setPlayers app n)
@@ -136,9 +146,13 @@ countAt pos =
   in
     max 1 (round (toNumber (round (x / mag)) * mag))
 
+-- | The slider's first position: 10^1.7, about 50 games.
 defaultPos :: Int
 defaultPos = 170
 
+-- | The neural CPU's card: learning on/off, the count slider, how many CPUs play each
+-- | self-play game (2-4), the start buttons (self-play, imitation; imitation is capped at 400
+-- | games because a game takes long), stop, reset, and the list of weights.
 wireTrainer :: App -> Effect Unit
 wireTrainer app = do
   D.onClickId "nnlearn" (keep app (\m -> m { learn = not m.learn }))

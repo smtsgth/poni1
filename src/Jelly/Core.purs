@@ -1,4 +1,10 @@
 -- | Shared types, constants, grid helpers and the scoring rules.
+-- |
+-- | The board is a flat array of `cols * rows` cells (`Grid`), row by row from the top:
+-- | the cell at column x, row y is at index `ix x y = y * cols + x`. Row 0 is above the
+-- | visible board, where new pairs appear; rows 1-12 are what the player sees. An empty
+-- | cell is `Nothing`. Colours are numbers: 0-3 are jellies (`nColors`), 5 (`garb`) is
+-- | garbage, which never joins a group but vanishes when a group clears beside it.
 module Jelly.Core where
 
 import Prelude
@@ -13,6 +19,7 @@ import Data.Int.Bits ((.&.))
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Tuple (Tuple(..))
 
+-- | Columns of the board.
 cols :: Int
 cols = 6
 
@@ -20,9 +27,11 @@ cols = 6
 rows :: Int
 rows = 13
 
+-- | The colour number of garbage.
 garb :: Int
 garb = 5
 
+-- | How many jelly colours there are in play.
 nColors :: Int
 nColors = 4
 
@@ -34,14 +43,22 @@ popMs = 520.0
 fallMs :: Number
 fallMs = 150.0
 
+-- | One jelly: colour `c`; `oy` how far (in rows, negative) it is still above its place
+-- | and `vy` its falling speed; `sq` the squash left from landing (1 down to 0); `pop`
+-- | marks it as vanishing.
 type Cell = { c :: Int, oy :: Number, vy :: Number, sq :: Number, pop :: Boolean }
 
 type Grid = Array (Maybe Cell)
 
+-- | The two colours of a pair: `a` is the one the player steers (the pivot), `b` the other.
 type Pair = { a :: Int, b :: Int }
 
+-- | The pair in hand: pivot jelly at column `x`, row `y`, turned by `r` (0 = the other jelly
+-- | above, 1 = to the right, 2 = below, 3 = to the left; see `dxOf`/`dyOf`).
 type Piece = { x :: Int, y :: Int, r :: Int, a :: Int, b :: Int }
 
+-- | What a board is doing: nothing yet, a pair falling, cells settling, jellies popping,
+-- | or lost. See `Jelly.Logic` for how they follow one another.
 data Phase = Idle | Fall | Settle | Pop | Dead
 
 derive instance eqPhase :: Eq Phase
@@ -51,6 +68,7 @@ derive instance eqPhase :: Eq Phase
 -- | before it sets off and `life` how long it lasts in ms.
 type Particle = { x :: Number, y :: Number, vx :: Number, vy :: Number, l :: Number, r :: Number, c :: Int, k :: Int, w :: Number, d :: Number, life :: Number }
 
+-- | A chain word (such as "2れんさ") floating up from a spot, `t` ms old, with text `s`.
 type FText = { x :: Number, y :: Number, t :: Number, s :: String }
 
 -- | A CPU's chosen placement and how far it has got. `feat` describes the board
@@ -64,9 +82,17 @@ type Experience = { feat :: Array Number, reward :: Number, next :: Maybe (Array
 -- | What the neural CPU aimed for at its last choice, and the score then.
 type Aim = { feat :: Array Number, score :: Int }
 
+-- | Everything about one player's board. `cpu` is the CPU's level, or Nothing for a
+-- | person. `qi` counts the pairs taken (it indexes the shared queue). `score`, `chain` (now)
+-- | and `maxChain` (best). `acc` is time collected towards the next row of fall, `lockT`
+-- | how long the pair has rested and `lockMoves` how often a move has delayed locking.
+-- | `soft` is the down key. `popT` how long the popping has gone on. `pending` is garbage
+-- | on its way to this board and `carry` points not yet turned into garbage. `target` is
+-- | the rival this board last attacked. `ai` is the CPU's plan for the pair in hand and
+-- | `aim` what it aimed for last time (for learning). `seed` drives this board's randomness.
 type Board =
   { idx :: Int
-  , cpu :: Maybe Int -- CPU strength 0..2, or Nothing for a person
+  , cpu :: Maybe Int
   , grid :: Grid
   , cur :: Maybe Piece
   , phase :: Phase
@@ -91,12 +117,15 @@ type Board =
   , seed :: Int
   }
 
+-- | A jelly of colour `c`, resting.
 newCell :: Int -> Cell
 newCell c = { c, oy: 0.0, vy: 0.0, sq: 0.0, pop: false }
 
+-- | A board with nothing on it.
 emptyGrid :: Grid
 emptyGrid = replicate (cols * rows) Nothing
 
+-- | Index of column x, row y in a grid.
 ix :: Int -> Int -> Int
 ix x y = y * cols + x
 
@@ -111,9 +140,11 @@ rowOf i = i / cols
 allCells :: Array Int
 allCells = 0 .. (cols * rows - 1)
 
+-- | Whether (x, y) is on the board.
 inside :: Int -> Int -> Boolean
 inside x y = x >= 0 && x < cols && y >= 0 && y < rows
 
+-- | The jelly at column x, row y (Nothing if empty or outside the board).
 cellAt :: Grid -> Int -> Int -> Maybe Cell
 cellAt g x y
   | inside x y = fromMaybe Nothing (g !! ix x y)
@@ -123,23 +154,27 @@ cellAt g x y
 cellIx :: Grid -> Int -> Maybe Cell
 cellIx g i = fromMaybe Nothing (g !! i)
 
+-- | The colour at x, y (-1 if there is nothing there).
 colorAt :: Grid -> Int -> Int -> Int
 colorAt g x y = case cellAt g x y of
   Just c -> c.c
   Nothing -> -1
 
+-- | Sideways offset of the second jelly from the pivot for rotation `r`.
 dxOf :: Int -> Int
 dxOf r = case r of
   1 -> 1
   3 -> -1
   _ -> 0
 
+-- | Vertical offset (-1 = above, 1 = below) of the second jelly for rotation `r`.
 dyOf :: Int -> Int
 dyOf r = case r of
   0 -> -1
   2 -> 1
   _ -> 0
 
+-- | The four directions: right, left, down, up.
 dirs :: Array (Tuple Int Int)
 dirs = [ Tuple 1 0, Tuple (-1) 0, Tuple 0 1, Tuple 0 (-1) ]
 
@@ -224,10 +259,14 @@ randoms seed n = unfoldr next (Tuple seed n)
 -- | One group that cleared: how many jellies, and their colour.
 type Cleared = { size :: Int, color :: Int }
 
+-- | The score multiplier for each chain number: 0 for the first link (before bonuses),
+-- | then 8, 16, 32, 64, 96, ... rising by 32 per link; beyond the table, 512.
 chainTable :: Array Int
 chainTable = [ 0, 8, 16, 32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448, 480, 512 ]
 
--- | Points for the groups cleared at chain number `chain` (1 for the first).
+-- | Points for the groups cleared at chain number `chain` (1 for the first):
+-- | 10 per jelly, times the sum of three bonuses (at least 1): the chain table, +1 per jelly
+-- | above 4 in a group (up to +10), and a colour bonus (0, 3, 6, 12, 24 for 1-5 colours at once).
 -- | Longer chains, bigger groups and more colours at once multiply the points.
 clearScore :: Int -> Array Cleared -> Int
 clearScore chain groups = n * 10 * max 1 bonus
@@ -237,7 +276,7 @@ clearScore chain groups = n * 10 * max 1 bonus
     + sum (map (\gp -> if gp.size > 4 then min 10 (gp.size - 3) else 0) groups)
     + fromMaybe 24 ([ 0, 0, 3, 6, 12, 24 ] !! length (nub (map _.color groups)))
 
--- | Garbage sent for `points` (including last time's leftover), and the new leftover.
+-- | Garbage sent for `points`: one jelly per 70 points; the remainder carries over (including last time's leftover), and the new leftover.
 -- | Nothing is sent when playing alone.
 garbageFor :: Boolean -> Int -> { send :: Int, carry :: Int }
 garbageFor versus points

@@ -1,4 +1,10 @@
 -- | Keyboard, game controllers and the on-screen touch buttons.
+-- |
+-- | All three end in `Game.doInput app board action repeat`. Keys come as events
+-- | (`wireKeys`); controllers are read once a frame (`poll`), because the browser has no
+-- | button events for them; touch buttons start a hold (`wireTouch`) that `holdRepeat`
+-- | repeats every frame. Which board a key drives comes from the seats' key assignment
+-- | (`Jelly.Players`).
 module Jelly.Input (wireKeys, wireTouch, poll) where
 
 import Prelude
@@ -24,11 +30,14 @@ poll app dt = do
     pollPads app dt
     holdRepeat app dt
 
--- | Controller button for each action.
+-- | The controller button that triggers each action (`Dom.Pad` fields: l/r/d the pad
+-- | directions, h hard drop, rr/rl the two turn buttons).
 padButtons :: Array (Tuple (Pad -> Boolean) Action)
 padButtons =
   [ Tuple _.l ALeft, Tuple _.r ARight, Tuple _.d ADown, Tuple _.h AHard, Tuple _.rr ARotR, Tuple _.rl ARotL ]
 
+-- | For each seat that uses a controller: a button just pressed gives its action once;
+-- | left/right then repeat after 200 ms, every 70 ms (`repeat`). Releasing down ends the soft drop.
 pollPads :: App -> Number -> Effect Unit
 pollPads app dt = do
   g <- Ref.read app.g
@@ -66,6 +75,9 @@ holdRepeat app dt = do
       else Ref.write g { hold = Just h { t = t } } app.g
     _ -> pure unit
 
+-- | Keyboard: P/Escape pauses, Enter starts a game from the setup screen, and every other
+-- | key goes to the boards whose seat uses it. Returning true tells the browser the key was
+-- | used (so that arrow keys do not scroll the page).
 wireKeys :: App -> Effect Unit
 wireKeys app = do
   D.onKeyDown \code rep -> do
@@ -85,7 +97,8 @@ wireKeys app = do
     for_ (mapWithIndex Tuple g.keys) \(Tuple i k) ->
       when (keyAction k code == Just ADown) (stopSoftDrop app i)
 
--- | The on-screen buttons drive the first person's board.
+-- | The on-screen buttons drive the first person's board. A press acts once at once and
+-- | then, for left/right, repeats after a pause of 130 ms (`t` starts at -130).
 wireTouch :: App -> Effect Unit
 wireTouch app = for_ buttons \(Tuple id act) -> D.byId id >>= \el -> D.onHold el
   ( do

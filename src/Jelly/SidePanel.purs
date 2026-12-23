@@ -20,12 +20,16 @@ import Jelly.Settings as S
 import Jelly.Sound as A
 import Jelly.Backgrounds (names, setPage, tiles)
 
--- | Minutes and seconds, as 5:07.
+-- | Minutes and seconds, as 5:07 (rounded to whole seconds).
 mmss :: Number -> String
 mmss sec = show (t / 60) <> ":" <> (if t `mod` 60 < 10 then "0" else "") <> show (t `mod` 60)
   where
   t = round sec
 
+-- | Fill and connect the side panel: the board pattern list (with "random each game"), the
+-- | page painting list, the music list (all songs, one, or none, with each song's length), the
+-- | two volume sliders (the effects slider plays a beep so the level can be heard) and the
+-- | pause buttons.
 wireSidePanel :: App -> Settings -> Effect Unit
 wireSidePanel app set = do
   -- board background (tiled)

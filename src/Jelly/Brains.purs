@@ -1,3 +1,12 @@
+-- | Storage layout, all in the browser's local storage:
+-- |   jelly-nn-ids          the brain numbers, comma-separated
+-- |   jelly-nn-<id>         the network, as base64 text of a safetensors file
+-- |   jelly-nn-name-<id>    its name
+-- |   jelly-nn-cur          the number of the brain in use
+-- |   jelly-nnlearn         "1" if play teaches the brain
+-- | Older versions stored the network as JSON or as one line of numbers; `loadSlot` still
+-- | reads those. Networks read from a file with fewer inputs are widened (`Net.widen`).
+-- |
 -- | Neural CPU weights kept in the browser: any number of saved brains, one of
 -- | them in use. Each brain has a number, a name, its games and its network.
 module Jelly.Brains
@@ -32,6 +41,7 @@ import Jelly.Net as Net
 -- | What the list of saved brains shows.
 type Slot = { id :: Int, name :: String, games :: Int }
 
+-- | Where the list of brain numbers is stored.
 idsKey :: String
 idsKey = "jelly-nn-ids"
 
@@ -45,9 +55,11 @@ nameKey id = "jelly-nn-name-" <> show id
 newBrain :: Int -> String -> Memory
 newBrain id name = { id, name, net: newNet (2024 + id), games: 0, learn: true }
 
+-- | The saved brain numbers, in order.
 ids :: Effect (Array Int)
 ids = (sort <<< mapMaybe fromString <<< split (Pattern ",")) <$> storeGet idsKey ""
 
+-- | Store the list of brain numbers.
 writeIds :: Array Int -> Effect Unit
 writeIds = storeSet idsKey <<< joinWith "," <<< map show
 
@@ -85,6 +97,7 @@ saveSlot m = do
   is <- ids
   when (find (_ == m.id) is == Nothing) (writeIds (is <> [ m.id ]))
 
+-- | Forget a brain (its number leaves the list and the network is emptied).
 deleteSlot :: Int -> Effect Unit
 deleteSlot id = do
   is <- ids
@@ -113,6 +126,7 @@ loadBrain = do
     Just s -> { id: pick, name: s.name, net: s.net, games: s.games, learn: learn == "1" }
     Nothing -> (newBrain 1 "ニューラル1") { learn = learn == "1" }
 
+-- | The network inside a parsed file entry.
 netOf :: F.Raw -> Net.Net
 netOf b = { inp: b.inp, hid: b.hid, w1: b.w1, b1: b.b1, w2: b.w2, b2: b.b2 }
 

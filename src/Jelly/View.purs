@@ -1,4 +1,11 @@
 -- | The page around the game: board elements, their sizes, and overlays.
+-- |
+-- | Each player gets a `BoardView`, a small tree of page elements made by `makeBoard`:
+-- | a header (name, score), the garbage icons, and the well (a background canvas, the
+-- | board canvas, and an overlay for words such as "かち！") next to the next-pair canvas.
+-- | `layout` sizes everything to the window; `drawView` paints one board each frame and
+-- | touches the page's text and icons only when a value changed (`shown` remembers what is
+-- | on screen), because changing page elements is far slower than painting a canvas.
 module Jelly.View
   ( BoardView
   , Sizes
@@ -27,6 +34,9 @@ import Jelly.Logic (Env)
 import Jelly.Render (Layers, drawBoard, drawNext, nextKey)
 import Unsafe.Coerce (unsafeCoerce)
 
+-- | The pieces of one board on the page. `cv`/`nx`/`bgCv` are the canvases (the same
+-- | elements as `cvEl`/`nxEl`/`bgEl`, in the type the drawing library wants), `ctx`/`nctx` their
+-- | contexts, `layers` the extra drawing layers (`Jelly.Render.Layers`).
 type BoardView =
   { root :: Element
   , cvEl :: Element
@@ -48,9 +58,11 @@ type BoardView =
 -- | Cell size and preview size in device pixels, board height in CSS pixels.
 type Sizes = { s :: Number, h :: Number, nxw :: Number, nxh :: Number }
 
+-- | The page element that holds all boards.
 boardsHost :: Effect Element
 boardsHost = byId "boards"
 
+-- | Remove every board from the page (before building new ones).
 clearBoards :: Effect Unit
 clearBoards = boardsHost >>= clear
 
@@ -90,7 +102,12 @@ makeBoard label = do
   let layers = { bg, pile, pileEl, keys }
   pure { root, cvEl, nxEl, cv, nx, ctx, nctx, bgEl, bgCv, layers, sc, gar, ov, nm, shown }
 
--- | Fit the boards to the window and return the sizes to draw at.
+-- | Fit the boards to the window and return the sizes to draw at. The boards go in a row
+-- | (two by two on a narrow screen with three or more); each board's height is the largest
+-- | that fits, in steps of 12 so that a cell is a whole number of pixels, and the canvases
+-- | are made `devicePixelRatio` times larger than their CSS size for sharpness (at most
+-- | 1.5 with three or more boards, to keep drawing fast). A resized canvas is blank, so the
+-- | remembered drawing states are reset.
 layout :: Array BoardView -> Effect Sizes
 layout vs = do
   win <- windowSize
@@ -148,9 +165,10 @@ banner v s = do
   setText v.ov s
   setHidden v.ov false
 
--- | What covers the boards: the setup menu, a result, or nothing.
+-- | What covers the boards: the setup menu, a result (title and text), or nothing.
 data Panel = SetupPanel | ResultPanel String String | NoPanel
 
+-- | Show a panel: hide or show the overlay, the setup box and the result box as needed.
 showPanel :: Panel -> Effect Unit
 showPanel panel = do
   ov <- byId "ov"

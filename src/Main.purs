@@ -1,4 +1,10 @@
 -- | Start-up and the frame loop.
+-- |
+-- | `main` loads the saved settings, builds the app state, connects every control, starts the
+-- | music scheduler (every 25 ms) and the animation loop. Each frame (`frame`) does, in order:
+-- | read controllers, advance the game by the elapsed time (at most 50 ms, so a stalled tab
+-- | does not make a huge jump), draw (not while paused) and, every 200 ms, refresh the side
+-- | panel's numbers.
 module Main (main) where
 
 import Prelude
@@ -15,6 +21,7 @@ import Jelly.Settings as S
 import Jelly.Setup (renderSetup, wireSetup)
 import Jelly.SidePanel (wireSidePanel)
 
+-- | One animation frame at browser time `now` (ms).
 frame :: App -> Number -> Effect Unit
 frame app now = do
   g <- Ref.read app.g
