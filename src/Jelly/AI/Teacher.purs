@@ -1,7 +1,7 @@
 -- | A hand-made CPU that aims for long chains, as a teacher for the neural one:
 -- | it does not pop small groups early, keeps boards that one more jelly could set
 -- | off into a chain, and pops at once when the stacks get dangerously tall.
-module Jelly.AI.Teacher (plan, rateWith, nextWeight) where
+module Jelly.AI.Teacher (plan, planOn, rateWith, nextWeight) where
 
 import Prelude
 
@@ -67,9 +67,12 @@ beam = 4
 -- | Choose a placement: the rating of the board it leaves plus, discounted, the best
 -- | the next pair could do from there.
 plan :: Grid -> Piece -> Pair -> Int -> AiPlan
-plan grid cur nx _ =
+plan grid = planOn (toI grid)
+
+-- | The same on a grid of colours.
+planOn :: IGrid -> Piece -> Pair -> Int -> AiPlan
+planOn g0 cur nx _ =
   let
-    g0 = toI grid
     options = foldl (\acc m -> case place g0 m cur.a cur.b of
       Nothing -> acc
       Just r ->

@@ -41,6 +41,7 @@ import Data.Tuple (Tuple(..))
 import Jelly.AI.Features (features, nFeatures, prior)
 import Jelly.AI.Sim (IGrid, Result, at, moves, place, toI)
 import Jelly.AI.Teacher (nextWeight, rateWith)
+import Jelly.AI.Teacher as Teacher
 import Jelly.Core (AiPlan, Experience, Grid, Pair, Piece, nextRand)
 import Jelly.Net (Net)
 import Jelly.Net as Net
@@ -116,7 +117,17 @@ plan brain grid = planOn brain (toI grid)
 
 -- | The same on a grid of colours.
 planOn :: Brain -> IGrid -> Piece -> Pair -> Int -> AiPlan
-planOn brain g0 cur nx seed =
+planOn brain g0 cur nx seed
+  -- the strongest setting plays the teacher's way (its own rating, two pairs deep) and
+  -- leaves the network out; the features of what it chose are kept for learning
+  | brain.deep && brain.think >= 3 =
+      let
+        p = Teacher.planOn g0 cur nx seed
+        feat = case place g0 { x: p.x, r: p.r } cur.a cur.b of
+          Just r -> features r
+          Nothing -> []
+      in p { feat = feat }
+  | otherwise =
   let
     options = foldl (\acc m -> case place g0 m cur.a cur.b of
       Nothing -> acc
