@@ -120,6 +120,9 @@ stopSoftDrop app i = modifyBoard app i (_ { soft = false })
 firstHuman :: App -> Effect (Maybe Int)
 firstHuman app = map _.idx <<< find (\b -> isNothing b.cpu) <$> Ref.read app.boards
 
+-- | The settings and shared state a board needs for one update (`Logic.Env`), taken
+-- | from the current game settings. `ask` is on whenever the neural CPU thinks ahead,
+-- | so that its look-ahead is run in a worker (`Game.think`).
 envOf :: App -> Effect Env
 envOf app = do
   g <- Ref.read app.g
@@ -127,7 +130,8 @@ envOf app = do
   m <- Ref.read app.brain
   pure { pairs: ps, players: g.players, elapsed: g.elapsed, brain: Just (brainOf g.think m), quick: g.quick, grid: g.grid, pop: g.pop, drop: g.drop, wait: g.wait, ask: g.think > 0 }
 
--- | Every board draws from the same queue of pairs; keep it ahead of them.
+-- | Every board draws from the same queue of pairs (colours picked at random when first
+-- | needed); keep it at least 4 ahead of the furthest board, so a CPU can see the next pair.
 ensurePairs :: App -> Effect Unit
 ensurePairs app = do
   bs <- Ref.read app.boards
@@ -139,6 +143,7 @@ ensurePairs app = do
     Ref.write (Array.snoc ps { a, b }) app.pairs
     ensurePairs app
 
+-- | Run an action on the screen part of board `i`, if it exists.
 withView :: App -> Int -> (BoardView -> Effect Unit) -> Effect Unit
 withView app i f = Ref.read app.views >>= \vs -> for_ (vs !! i) f
 
@@ -149,6 +154,7 @@ applyTile app = do
   vs <- Ref.read app.views
   for_ vs \v -> setAttr v.bgEl "data-tile" (tileAt g.theme).code
 
+-- | Paint every board for time `now` (called each animation frame).
 draw :: App -> Number -> Effect Unit
 draw app now = do
   bs <- Ref.read app.boards

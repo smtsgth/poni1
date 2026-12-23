@@ -1,4 +1,18 @@
 -- | Pure game rules for one board, including how the falling pair moves.
+-- |
+-- | ## The life of a board (`Board.phase`)
+-- |
+-- |   Idle --spawn--> Fall --lock--> Settle --(cells landed)--> checkClear
+-- |     checkClear: groups of 4+ found -> Pop --(env.pop ms)--> finishPop --> Settle (again)
+-- |                 none left, garbage waiting -> dropGarbage --> Settle
+-- |                 none left, none waiting -> spawn the next pair (chain ends)
+-- |   Dead: the spawn point was blocked (`lose`).
+-- |
+-- | Each Settle->Pop->Settle round is one more link of a chain (`Board.chain`).
+-- | Nothing here touches the screen or the clock: `update` takes the elapsed time and
+-- | gives back the new board plus events (`Ev`) for sound, learning and so on.
+-- | The grid is a flat array of `Maybe Cell`, indexed with `ix x y`; `Cell.oy` is how far
+-- | (in rows) a cell is still above its place, so a negative value means "falling".
 module Jelly.Logic
   ( Env
   , Ev(..)
@@ -45,6 +59,8 @@ derive instance eqAction :: Eq Action
 
 type Step = { b :: Board, evs :: Array Ev }
 
+-- | The result of advancing a board: the new board and what happened (for sound, effects,
+-- | and learning); the caller must handle the events.
 -- | A step with no events.
 quiet :: Board -> Step
 quiet b = { b, evs: [] }
@@ -65,6 +81,9 @@ resetBoard env b = spawn env (newBoard b.idx b.cpu b.seed)
 fallOffset :: Env -> Board -> Number
 fallOffset env b = if grounded b then 0.0 else min 1.0 (b.acc / speed env b)
 
+-- | Bring in the next pair at column 2, row 1 (top of the board), or lose if that spot is
+-- | taken. A CPU also decides here where to put the pair (`AI.plan`); the neural CPU may
+-- | first take a quick plan and ask for a better one (`EvThink`, see `Env.ask`).
 spawn :: Env -> Board -> Step
 spawn env b =
   let
@@ -98,6 +117,7 @@ hold on a = if on then a { t = -1200.0 } else a
 noWait :: Env -> AiPlan -> AiPlan
 noWait env a = if env.quick then a { t = 0.0 } else a { t = a.t - env.wait }
 
+-- | The board is out: the neural CPU is taught that its last move was fatal (`deathReward`).
 lose :: Board -> Step
 lose b =
   { b: b { alive = false, phase = Dead, cur = Nothing, ai = Nothing, aim = Nothing }
@@ -111,6 +131,7 @@ lesson b extra next = case b.aim of
   Just m | isJust next || extra /= 0.0 -> [ EvLearn { feat: m.feat, reward: rewardOf (b.score - m.score) + extra, next } ]
   _ -> []
 
+-- | Drop the pair straight down and lock it at once; 2 points per row it fell.
 hardDrop :: Board -> Step
 hardDrop b = case b.cur of
   Just _ | b.phase == Fall -> go b 0
@@ -120,6 +141,8 @@ hardDrop b = case b.cur of
     if grounded bb then lock bb { score = bb.score + n * 2 }
     else go (bb { cur = map (\c -> c { y = c.y + 1 }) bb.cur }) (n + 1)
 
+-- | A key press for a board. `rep` is true for a key repeat (held down), which must not
+-- | hard-drop again. Down only sets `soft`; `fallTick` then falls fast while it is held.
 input :: Action -> Boolean -> Board -> Step
 input act rep b
   | not b.alive = quiet b
@@ -135,6 +158,8 @@ input act rep b
     Just b' -> { b: b', evs: [ ev ] }
     Nothing -> quiet b
 
+-- | Fix the pair in the grid (a jelly above the top edge is dropped), start the squash
+-- | animation (`sq`) and let everything fall to its place.
 lock :: Board -> Step
 lock b = case b.cur of
   Nothing -> quiet b
@@ -236,6 +261,9 @@ finishPop b =
       , seed = b.seed + length popped
       }
 
+-- | Milliseconds the pair takes to fall one row: 800 at the start, 55 faster per level,
+-- | at best 120; 40 while the down key is held. The level goes up every 25 s in battles
+-- | and every 3000 points when playing alone (at most level 12).
 speed :: Env -> Board -> Number
 speed env b =
   if b.soft then 40.0
@@ -245,7 +273,9 @@ speed env b =
     in
       max 120.0 (800.0 - toNumber lvl * 55.0)
 
--- | Advance one board by dt milliseconds.
+-- | Advance one board by dt milliseconds. What happens depends on the phase: Fall moves
+-- | the pair (and the CPU's keys), Settle lets cells land, then checks for groups, and Pop
+-- | times the popping animation. Particles, texts and squash always age.
 update :: Env -> Number -> Board -> Step
 update env dt b0 =
   let
@@ -288,6 +318,9 @@ fallCell ms dt c
 appendEvs :: Array Ev -> Step -> Step
 appendEvs evs st = st { evs = evs <> st.evs }
 
+-- | The pair falls one row per `speed` ms. Once it rests on something, it locks after
+-- | 500 ms (120 with soft drop); each move or turn restarts this timer, up to 15 times
+-- | (`touched`), so the player cannot stall forever.
 fallTick :: Env -> Number -> Board -> Step
 fallTick env dt b0 =
   let
@@ -314,6 +347,9 @@ fallTick env dt b0 =
 
 -- | A CPU board presses one key towards its planned placement every few
 -- | moments, then drops the pair.
+-- | `ai.t` counts up from a negative start (the CPU's pause, `AI.plan`/`noWait`/`hold`);
+-- | when it reaches the CPU's step time a key is pressed: first turns, then moves, then
+-- | the drop. `tries` counts blocked keys; at 6 the CPU gives up and just drops.
 think :: Boolean -> Number -> Board -> Step
 think quick dt b = case b.ai, b.cur, b.cpu of
   Just a, Just c, Just lv ->
@@ -380,8 +416,6 @@ ghostCells b = case b.cur of
         in [ { x: cur.x, y: ly, c: lower }, { x: cur.x, y: ly - 1, c: upper } ]
       else [ { x: cur.x, y: ly, c: cur.a }, { x: cx, y: landRow b.grid cx, c: cur.b } ]
 
--- | How far, in rows, the falling pair has slid towards the next row.
-
 -- | The stack has reached just below the spawn point.
 inDanger :: Board -> Boolean
 inDanger b = isJust (cellAt b.grid 2 2) || isJust (cellAt b.grid 2 3)
@@ -389,12 +423,15 @@ inDanger b = isJust (cellAt b.grid 2 2) || isJust (cellAt b.grid 2 3)
 touched :: Board -> Board
 touched b = if grounded b && b.lockMoves < 15 then b { lockT = 0.0, lockMoves = b.lockMoves + 1 } else b
 
+-- | Move the pair sideways by `d` columns; Nothing if it does not fit.
 move :: Int -> Board -> Maybe Board
 move d b = case b.cur of
   Just c | b.phase == Fall ->
     let p = c { x = c.x + d } in if fits b.grid p then Just (touched b { cur = Just p }) else Nothing
   _ -> Nothing
 
+-- | Turn the pair (+1 / -1). If it does not fit, try nudging it away from the wall or
+-- | up, and finally a half turn (so a pair against a wall or a stack can still turn).
 rotate :: Int -> Board -> Maybe Board
 rotate dir b = case b.cur of
   Just c | b.phase == Fall ->

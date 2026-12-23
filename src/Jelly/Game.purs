@@ -1,4 +1,14 @@
 -- | Game flow: building boards, starting, moves and their effects, and the end.
+-- |
+-- | The rules of one board are pure (`Jelly.Logic`); this module is the glue that runs
+-- | them against the mutable state in `App`:
+-- |   * `start` builds the boards and gives each its first pair.
+-- |   * `advance` is called every animation frame with the elapsed milliseconds; it
+-- |     updates each living board with `Logic.update`.
+-- |   * `applyStep` stores the new board and reacts to its events: sound, sending garbage
+-- |     to rivals (`attack`), teaching the neural CPU (`learnFrom`), asking the worker to
+-- |     think ahead (`think`), and checking whether the game is over (`checkEnd`).
+-- |   * `doInput` handles a key or tap of a person.
 module Jelly.Game
   ( build
   , start
@@ -54,6 +64,7 @@ sfx = case _ of
   EvLearn _ -> pure unit
   EvThink _ -> pure unit
 
+-- | The sound each event makes. In a chain, the pitch rises with its length.
 -- | Store a board's new state and act on its events.
 applyStep :: App -> Int -> Step -> Effect Unit
 applyStep app i st = do
@@ -91,7 +102,9 @@ think app t = do
     Just w -> W.post w (joinWith ";" [ "P", show t.idx, show t.qi, show g.think, show brain.explore, show t.seed, show t.cur.x, show t.cur.r, show t.cur.a, show t.cur.b, show t.nx.a, show t.nx.b, joinWith "," (map show t.grid), Net.toBase64 m.net ])
     Nothing -> settle app t.idx t.qi (planOn brain t.grid t.cur t.nx t.seed)
 
--- | The worker's answer: "P;board;counter;column;rotation;features".
+-- | The worker's answer: "P;board;counter;column;rotation;features". (The request that
+-- | `think` sends is "P;board;counter;think;explore;seed;x;rotation;colourA;colourB;
+-- | nextA;nextB;grid as comma-separated colours;network as base64".)
 landed :: App -> String -> Effect Unit
 landed app msg = case split (Pattern ";") msg of
   [ "P", idx, qi, x, r, feat ]
@@ -102,7 +115,9 @@ landed app msg = case split (Pattern ";") msg of
         settle app i q { x: x', r: r', t: 0.0, tries: 0, feat: mapMaybe Number.fromString (split (Pattern ",") feat) }
   _ -> pure unit
 
--- | Aim for the placement thought out ahead, if that board is still on the same pair.
+-- | Aim for the placement thought out ahead, if that board is still on the same pair
+-- | (`qi` is the board's pair counter; an answer for an older pair is thrown away).
+-- | The CPU's pause is cut short to 60 ms: it had been holding still for this answer.
 settle :: App -> Int -> Int -> AiPlan -> Effect Unit
 settle app idx qi p = modifyBoard app idx \b -> case b.ai of
   Just a | b.qi == qi && b.alive && p.tries == 0 -> b { ai = Just a { x = p.x, r = p.r, feat = p.feat, t = max a.t (-60.0) }, aim = map (_ { feat = p.feat }) b.aim }
@@ -136,6 +151,9 @@ doInput app i act rep = do
 
 -- ---- boards ----
 
+-- | Make fresh boards for the current seats: one canvas and one board per player, with
+-- | a random seed each (for garbage placement and the CPU's choices), the key assignment
+-- | and a tap on the first person's board that turns their pair.
 -- | Make fresh boards for the current seats.
 build :: App -> Effect Unit
 build app = do
@@ -164,6 +182,8 @@ build app = do
 
 -- ---- flow ----
 
+-- | Begin a game: new boards, a random background if chosen, the shared sequence of pairs
+-- | (every board draws the same pairs in the same order, so a battle is fair), then music.
 start :: App -> Effect Unit
 start app = do
   A.init
@@ -182,6 +202,8 @@ start app = do
   D.byId "pz" >>= (_ `D.setText` "一時停止")
   Music.start app.music app.notify
 
+-- | Move every board on by dt milliseconds (not while paused). After the game ends the
+-- | lost boards are still updated so that their particles finish.
 -- | Move every board on by dt milliseconds.
 advance :: App -> Number -> Effect Unit
 advance app dt = do
@@ -202,6 +224,8 @@ advance app dt = do
 -- | How a game stands: still going, a lone player's game over, a winner, or a draw.
 data Outcome = Going | SoloOver Board | Winner Board | Draw
 
+-- | Alone, the game ends when the board is lost. In a match it ends when at most one
+-- | board is left alive (none left: a draw).
 outcome :: Int -> Array Board -> Outcome
 outcome players bs
   | players == 1 = case bs !! 0 of
@@ -218,6 +242,8 @@ finish app hi = do
   Ref.modify_ (_ { running = false, hi = hi }) app.g
   rememberGame app
 
+-- | Called when a board loses: show the result, and keep the high score (people only,
+-- | not CPUs). In a match the result also lists every board's best chain.
 checkEnd :: App -> Effect Unit
 checkEnd app = do
   g <- Ref.read app.g
