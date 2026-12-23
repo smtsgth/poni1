@@ -1,4 +1,12 @@
 -- | Page, input, timing and storage helpers built on the web-* libraries.
+-- |
+-- | Everything that touches the browser page goes through here, so the rest of the game
+-- | never calls the web libraries directly. The groups are: finding and changing elements
+-- | (`byId`, `setText`, `setHidden`, ...), events (`onClick`, `onKeyDown`, `onHold` for
+-- | repeating keys, `onPointerDown`), the gamepad (`gamepad`, read as a `Pad`), timing
+-- | (`animate` for the frame loop, `every`, `after`, `nowMs`) and the browser's local
+-- | storage (`storeGet` with a default, `storeSet`). Anything the browser may refuse (storage
+-- | in private mode, say) is caught, so the game keeps running.
 module Jelly.Dom
   ( module Web.DOM.Element
   , Pad

@@ -1,4 +1,10 @@
 -- | Composition: scales and chords, generated melodies, and the song form.
+-- |
+-- | Pitches are kept as *scale degrees* (0 = the key note, 7 = an octave up) and turned
+-- | into semitones only when played (`semi`), so one melody works in major or minor.
+-- | A chord is given as a degree 1-7 of the scale and built from every second degree
+-- | above it (`chordSemis`). A song is made of 8-bar themes whose melody is generated from
+-- | the song's seed (`genMelody`), so a song always sounds the same.
 module Jelly.Music.Compose
   ( Part(..)
   , Sec
@@ -26,15 +32,20 @@ import Jelly.Music.Songs (Song, p1)
 
 -- ---- music theory ----
 
+-- | The semitones of the scale: natural minor or major.
 scaleOf :: Boolean -> Array Int
 scaleOf minor = if minor then [ 0, 2, 3, 5, 7, 8, 10 ] else [ 0, 2, 4, 5, 7, 9, 11 ]
 
+-- | Division that rounds down (also for negative numbers).
 fdiv :: Int -> Int -> Int
 fdiv a b = floor (toNumber a / toNumber b)
 
+-- | Semitones above the key for scale degree `d` (any integer; 7 degrees make an octave).
 semi :: Array Int -> Int -> Int
 semi sc d = fromMaybe 0 (sc !! (d - 7 * fdiv d 7)) + 12 * fdiv d 7
 
+-- | The notes of chord `deg` (1-7) in semitones: root, third, fifth (and seventh). In a
+-- | minor key the chord on the fifth gets a raised third, as in the usual cadence.
 chordSemis :: Song -> Int -> Array Int
 chordSemis s deg =
   let
@@ -44,6 +55,8 @@ chordSemis s deg =
   in
     mapWithIndex (\i n -> if s.minor && deg == 5 && i == 1 then n + 1 else n) v
 
+-- | The chord (degree) sounding in bar `bar` at step `st` of a progression; a bar with
+-- | two chords changes half-way.
 chordAt :: Array (Array Int) -> Int -> Int -> Int
 chordAt prog bar st =
   let
@@ -52,9 +65,11 @@ chordAt prog bar st =
   in
     fromMaybe 1 (a !! min (n - 1) (st * n / 16))
 
+-- | The mark at step `i` of a 16-step pattern ('.' outside it).
 ch :: String -> Int -> Char
 ch s i = fromMaybe '.' (charAt i s)
 
+-- | The notes of a rhythm cell: (start step, length in steps) for each "x".
 cellEv :: String -> Array (Tuple Int Int)
 cellEv cell =
   let
@@ -73,6 +88,8 @@ pick dflt xs seed =
   in
     Tuple (fromMaybe dflt (xs !! floor (v * toNumber (length xs)))) s'
 
+-- | The degree closest to `v` that belongs to the chord tones `ts` (in any octave), kept
+-- | within the singable range -3..11.
 near :: Int -> Array Int -> Int
 near v ts =
   let
@@ -151,6 +168,9 @@ derive instance ordPart :: Ord Part
 -- | transposition, chords per bar and melody notes by step.
 type Sec = { t :: Part, bars :: Int, n :: Int, tr :: Int, prog :: Array (Array Int), mel :: M.Map Int MNote }
 
+-- | The whole song as sections: an intro, then themes in the order A A B A C B A A (as
+-- | many as fit in the song's length) and an ending. The last 30% is transposed up when
+-- | the song asks for it (`modu`).
 arrange :: Song -> Array Sec
 arrange s =
   let
@@ -176,6 +196,7 @@ arrange s =
   in
     map (prepare s) withTr
 
+-- | Give a section its chords and melody (the second A gets a different tail, `alt`).
 prepare :: Song -> Sec -> Sec
 prepare s x = case x.t of
   Intro -> x { prog = map (\i -> fromMaybe [ 1 ] (s.progA !! i)) (0 .. 3) }
@@ -186,6 +207,7 @@ prepare s x = case x.t of
   where
   theme prog code endDeg alt = x { prog = prog, mel = genMelody s prog (s.seed * 10 + code) endDeg alt }
 
+-- | How long the song runs, in seconds (shown in the song list).
 songSeconds :: Song -> Number
 songSeconds s = toNumber (foldl (\a x -> a + x.bars) 0 (arrange s)) * 240.0 / s.bpm
 

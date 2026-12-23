@@ -1,4 +1,16 @@
 -- | Choices remembered between visits (kept in the browser's local storage).
+-- |
+-- | Each choice is one key (all start with "jelly-"), stored as text. `load` reads them all
+-- | when the page opens and fixes anything out of range (a choice that no longer exists, a
+-- | number outside its limits) by falling back to the first or the nearest allowed value;
+-- | each `save...` writes one choice when it changes. Keys:
+-- |   jelly-hi high score          jelly-tile / jelly-bgmode  board pattern (fixed or random)
+-- |   jelly-n players (1-4)        jelly-slots2  who sits at each board
+-- |   jelly-bgm music mode         jelly-vol / jelly-sfxvol  music and effects volume
+-- |   jelly-pagebg page painting   jelly-quick  CPU without delay   jelly-grid  dots
+-- |   jelly-pop / jelly-drop  popping and falling time in ms (0-1000 / 0-300)
+-- |   jelly-wait  extra CPU pause (0-1000 ms)   jelly-think  neural thinking 0-3
+-- | The neural CPU's weights are kept separately (`Jelly.Brains`).
 module Jelly.Settings
   ( Settings
   , load
@@ -54,7 +66,8 @@ type Settings =
   , think :: Int
   }
 
--- | A saved choice, or the first one if the list has changed since.
+-- | A saved list position, or the first one if the list has changed since (for instance
+-- | after a background was removed).
 inRange :: Int -> Int -> Int
 inRange n i = if i >= 0 && i < n then i else 0
 

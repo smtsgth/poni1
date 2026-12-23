@@ -1,3 +1,16 @@
+-- | ## How the music plays
+-- |
+-- | Nothing is recorded: a song (`Songs.purs`) is a set of numbers and rhythm patterns, and
+-- | `Compose.arrange` turns it into a list of sections (intro, themes, bridge, ending).
+-- | The player here steps through it one sixteenth note at a time. `tick` (called every
+-- | ~25 ms) schedules every step that falls within the next 0.2 s on the audio clock
+-- | (`Sound.now`), which keeps the timing exact even if the page stutters; `playStep` then
+-- | starts the drums, bass, chords, arpeggio and melody of that step.
+-- | A bar has 16 steps; a section is `bars` bars; the song ends when all sections are
+-- | done, and after 1.5 s the next song starts (or the same one, in one-song mode).
+-- | `token` numbers each start, so that a late "instruments loaded" or "song ended"
+-- | answer from an older start is ignored.
+-- |
 -- | Background music: five original songs composed from chord progressions and
 -- | seeded motifs, arranged to run 5-7 minutes and played on sampled instruments.
 -- | This module is the player; the songs and their composition live under Jelly.Music.
@@ -33,6 +46,8 @@ songTitles = map (\s -> { name: s.name, seconds: songSeconds s }) songs
 
 -- ---- player ----
 
+-- | What to play: every song in turn (`AllSongs`), one song on repeat, or none. Saved as
+-- | "seq", the song number, or "off".
 -- | Every song in turn, one song on repeat, or silence.
 data Bgm = AllSongs | OneSong Int | NoBgm
 
@@ -51,6 +66,9 @@ parseBgm = case _ of
     Just i | i >= 0 && i < length songs -> OneSong i
     _ -> AllSongs
 
+-- | The player's state: the mode, the song number, whether it is sounding, the start
+-- | counter, the sections of the song, where we are in it (section, bar, step) and the
+-- | audio time of the next step.
 type MState =
   { mode :: Bgm
   , idx :: Int
@@ -66,9 +84,12 @@ type MState =
 newMusic :: Bgm -> Effect (Ref MState)
 newMusic mode = Ref.new { mode, idx: 0, playing: false, token: 0, secs: [], si: 0, bar: 0, step: 0, nextT: 0.0 }
 
+-- | The instruments a song needs.
 instsOf :: Song -> Array String
 instsOf s = filter (_ /= "") [ s.lead, s.alt, s.chord, s.bass, s.arp, s.pad ]
 
+-- | Start song `i`: load its instruments first (showing "loading"), then begin 0.1 s later
+-- | and quietly load the next song's instruments in the background.
 play :: Ref MState -> (String -> Effect Unit) -> Int -> Effect Unit
 play ref notify i = do
   st <- Ref.read ref
@@ -92,9 +113,11 @@ play ref notify i = do
         (notify "BGMを読み込めませんでした")
     _ -> pure unit
 
+-- | Stop at once: a new token makes any scheduled "next song" do nothing.
 stop :: Ref MState -> Effect Unit
 stop ref = Ref.modify_ (\st -> st { token = st.token + 1, playing = false }) ref
 
+-- | Change the mode while the game runs (or before: it then starts when audio is ready).
 setMode :: Ref MState -> (String -> Effect Unit) -> Bgm -> Effect Unit
 setMode ref notify m = do
   st <- Ref.read ref
@@ -151,6 +174,15 @@ tick ref notify = do
         cur <- Ref.read ref
         when (cur.token == tok) $ play ref notify n
 
+-- | Everything that sounds on one step `step` (0-15) of bar `bar` of a section, at time `t`
+-- | (`sd` = the length of a step in seconds). Layers:
+-- |   drums: hat every step marked in the pattern, kick and snare in the main parts only
+-- |          (the bridge thins them out, the intro/ending have no kick/snare);
+-- |   bass: from the pattern, on the chord's root (R), fifth (5), octave (8) or third (3);
+-- |   chords: a chord on the steps marked in `comp`; a held pad at the start of each bar;
+-- |   arpeggio: the chord notes up and down, in the second theme and later main themes;
+-- |   melody: the generated tune; the bridge hands it to the second instrument.
+-- | `swing` delays every other eighth a little; the very last bar rings out as one chord.
 playStep :: Song -> Sec -> Int -> Int -> Number -> Number -> Effect Unit
 playStep s x bar step t sd = do
   let

@@ -57,6 +57,13 @@ names = map _.name themes
 themes :: Array Theme
 themes = patterns <> scenes
 
+-- | The page paintings are made of two lists: `patterns` (bright repeating patterns) and
+-- | `scenes` (landscapes), each entry a name and a function that paints it at a given size.
+-- | Painting is slow, so `setPage` paints once into an image, turns it into a data URL and
+-- | uses it as a fixed page background; `setPageLater` waits 250 ms so that a burst of
+-- | window resizes causes one repaint, not many. The board's own tiles are different: they
+-- | are CSS rules on `data-tile`, so changing them costs nothing.
+-- |
 -- | Paint theme i as a still picture w by h, drawn with cell-size unit s.
 paintStill :: Ctx -> Int -> Number -> Number -> Number -> Effect Unit
 paintStill g i w h s = for_ (themes !! i) \th -> th.paint g w h s

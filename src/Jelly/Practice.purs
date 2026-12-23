@@ -1,4 +1,27 @@
--- | Practice games of the neural CPU against itself, in a worker where the
+-- | ## How practice runs
+-- |
+-- | Two kinds of practice share one engine (`run`), described by a `Job`:
+-- |   * self-play (`practice`): CPUs play each other and the network is trained by
+-- |     temporal-difference learning as they go (`Jelly.Train`);
+-- |   * imitation (`imitate`): two teachers play, and only their decisions are sent back.
+-- |
+-- | `run` starts one worker per processor (up to `maxWorkers`; `drive` keeps each busy):
+-- | a worker is sent a request (`job.ask`: seed, settings, and the current network as
+-- | base64), plays one game, and sends back a reply (`job.take` reads it). Where workers are
+-- | not allowed (a page opened from a file), self-play falls back to playing on the page in
+-- | slices of `sliceMs`, which `inline` schedules; imitation then stops with a message.
+-- | `count` is the number of finished games, shared by all workers.
+-- |
+-- | Self-play changes are merged: each game started from the network as it was when sent
+-- | (`base`); when it ends, only its change (after - before) is added to the current network
+-- | (`Net.addChange`), so parallel games do not overwrite one another.
+-- | Imitation could not be merged this way (it was unstable), so workers only collect the
+-- | teacher's decisions and the page fits the network on them, one game at a time.
+-- |
+-- | `watchBest` runs one more worker that every `trialEvery` games plays trial games with
+-- | the current network and keeps the one with the longest chain in a slot of its own.
+-- |
+-- | Practice runs in a worker where the
 -- | browser allows one and on the page otherwise.
 module Jelly.Practice (practice, imitate, endPractice, pausePracticeForPlay) where
 
@@ -26,7 +49,7 @@ import Jelly.Net (Net)
 import Jelly.Net as Net
 import Jelly.Train (SelfPlay, finished, newSelfPlay, scores, tick)
 
--- | Practice runs in slices of about this many milliseconds so the page stays alive.
+-- | Practice on the page runs in slices of about this many milliseconds so the page stays alive.
 sliceMs :: Number
 sliceMs = 50.0
 
@@ -38,7 +61,7 @@ maxWorkers = 16
 trialEvery :: Int
 trialEvery = 100
 
--- | Exploration and step size while practising.
+-- | Exploration (chance of a random placement) and step size while practising.
 practiceExplore :: Number
 practiceExplore = 0.05
 
@@ -46,6 +69,7 @@ practiceRate :: Number
 practiceRate = 0.005
 
 -- | Show one finished practice game.
+-- | (`points` are the scores of the CPUs in that game.)
 gameDone :: Int -> Int -> Array Int -> Effect Unit
 gameDone k total points =
   progress ("自己対戦学習中… " <> show k <> "/" <> show total <> " 試合（直前の対戦 " <> joinWith " 対 " (map show points) <> "）")
@@ -59,6 +83,7 @@ endPractice app message = do
   progress message
   renderBrain app
 
+-- | Stop every worker at once.
 stopWorkers :: App -> Effect Unit
 stopWorkers app = do
   Ref.read app.workers >>= traverse_ W.terminate
@@ -120,6 +145,7 @@ imitate app total = do
     , players: Nothing
     }
 
+-- | `ceil` under a name that does not clash with the one used in the arguments above.
 ceil' :: Number -> Int
 ceil' = ceil
 
@@ -134,6 +160,7 @@ imitateRate = 0.01
 keptSamples :: Int
 keptSamples = 3000
 
+-- | Every n-th element, starting from the first.
 every :: forall a. Int -> Array a -> Array a
 every n xs = mapMaybe (\i -> xs !! i) (map (_ * n) (0 .. (length xs / n)))
 
@@ -145,6 +172,8 @@ teacherMs = 60000.0
 -- | and, for self-play, how many CPUs play (the page can play it when no worker can).
 type Job = { ask :: Int -> String -> String, take :: Net -> String -> String -> Effect (Maybe (Array Int)), note :: Int -> Int -> Array Int -> Effect Unit, players :: Maybe Int }
 
+-- | Run `total` games of a job: keep awake, show the busy state, start the workers (or
+-- | fall back) and end with a message when all games are done or practice is stopped.
 run :: App -> Int -> Job -> Effect Unit
 run app total job = do
   B.keepAwake
