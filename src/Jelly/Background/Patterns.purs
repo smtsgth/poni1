@@ -13,22 +13,29 @@ import Jelly.Gfx (beginPath, circle, fill, fillRect, fillStyle, lineTo, lineWidt
 import Jelly.Core (randoms)
 import Jelly.Background.Paint (Theme, cloud, flower, rv, vgrad)
 
+-- | The ten patterns. Each `paint` gets the context `g`, the picture size `w` x `h` and the cell
+-- | size `s`, and fills the whole picture; random-looking details come from `randoms` with a fixed
+-- | seed, so the picture is the same every time it is painted.
 patterns :: Array Theme
 patterns =
   [ { name: "あおぞら"
     , paint: \g w h s -> do
+        -- Blue sky: a gradient from deep to pale blue, with a pale sun (a wide faint disc and a small bright one)
+        -- at the top right. `w` and `h` are the picture size and `s` the cell size, which scales every shape.
         vgrad g w h [ "#6cc4ff", "#a8dcff", "#e2f4ff" ]
         circle g (w * 0.82) (h * 0.08) (s * 0.9) "rgba(255,250,200,.55)"
         circle g (w * 0.82) (h * 0.08) (s * 0.55) "#fff6b8"
     }
   , { name: "ソーダ"
     , paint: \g w h s -> do
+        -- Soda: a gradient from foam white to fizzy blue-green, with a pale band of light across the top.
         vgrad g w h [ "#e4fbfb", "#aeeef2", "#74d6e4" ]
         fillStyle g "rgba(255,255,255,.5)"
         fillRect g 0.0 0.0 w (s * 0.3)
     }
   , { name: "いちごミルク"
     , paint: \g w h s -> do
+        -- Strawberry milk: a pink wash with rows of darker pink dots, every other row shifted half a step.
         fillStyle g "#ffe3ec"
         fillRect g 0.0 0.0 w h
         let ny = floor (h / (s * 0.5)) + 2
@@ -38,6 +45,8 @@ patterns =
     }
   , { name: "メロン"
     , paint: \g w h s -> do
+        -- Melon: pale greens with the netting of a melon, 18 wandering white lines of 6 short strokes each
+        -- (positions come from a fixed seed, so the picture is the same every time).
         vgrad g w h [ "#e9f9d6", "#cdeeb0", "#b4e294" ]
         strokeStyle g "rgba(255,255,255,.75)"
         lineWidth g (s * 0.04)
@@ -60,6 +69,7 @@ patterns =
     }
   , { name: "ビスケット"
     , paint: \g w h s -> do
+        -- Biscuit: a baked colour with square paler biscuits in a grid, each with three small dark crumbs.
         fillStyle g "#f3d9a8"
         fillRect g 0.0 0.0 w h
         let b = s * 1.5
@@ -77,6 +87,8 @@ patterns =
     }
   , { name: "おはなばたけ"
     , paint: \g w h s -> do
+        -- Flower field: sky and two clouds, two layers of green hills made of curves, and 34 flowers in four
+        -- colours scattered over the hills; the nearer (lower) ones are drawn bigger.
         vgrad g w h [ "#9fdcff", "#d6f0ff", "#f2fbff" ]
         cloud g (w * 0.25) (h * 0.12) (s * 0.8) 0.9
         cloud g (w * 0.75) (h * 0.24) (s * 0.6) 0.9
@@ -103,6 +115,8 @@ patterns =
     }
   , { name: "うみ"
     , paint: \g w h s -> do
+        -- Sea: water that is lighter at the top, four slanted bands of sunlight, a strip of sand at the bottom
+        -- and five starfish on it.
         vgrad g w h [ "#b8f1f6", "#6fd7e6", "#3cb7d6" ]
         fillStyle g "rgba(255,255,255,.22)"
         for_ (0 .. 3) \i -> do
@@ -134,6 +148,7 @@ patterns =
     }
   , { name: "しましま"
     , paint: \g w h s -> do
+        -- Stripes: a mint base with slanting darker stripes, 1.2 cells apart, running over the whole picture.
         fillStyle g "#d9f6ee"
         fillRect g 0.0 0.0 w h
         fillStyle g "#bfeee1"
@@ -149,6 +164,7 @@ patterns =
     }
   , { name: "ゆきやま"
     , paint: \g w h s -> do
+        -- Snow mountains: sky and a cloud, white peaks, and a shaded blue side on the two nearer peaks.
         vgrad g w h [ "#8fcfff", "#c4e6ff", "#eef8ff" ]
         cloud g (w * 0.3) (h * 0.1) (s * 0.7) 0.9
         fillStyle g "#ffffff"
@@ -176,6 +192,8 @@ patterns =
     }
   , { name: "レモン"
     , paint: \g w h s -> do
+        -- Lemon: a cream base with nine lemon slices (a yellow rim, a pale inside and eight segment lines)
+        -- at random places and sizes.
         fillStyle g "#fff8d6"
         fillRect g 0.0 0.0 w h
         let rs = randoms 13 27

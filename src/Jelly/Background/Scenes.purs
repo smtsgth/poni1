@@ -20,15 +20,22 @@ skyClouds g w h s = do
   cloud g (w * 0.25) (h * 0.14) (s * 0.7) 0.85
   cloud g (w * 0.72) (h * 0.24) (s * 0.55) 0.8
 
+-- | A sun at (x, y): a faint wide glow and a pale disc of radius `r`.
 sun :: Ctx -> Number -> Number -> Number -> Effect Unit
 sun g x y r = do
   circle g x y (r * 1.6) "rgba(255,250,200,.5)"
   circle g x y r "#fff3a8"
 
+-- | The ten landscapes. Each `paint` gets the context `g`, the picture size `w` x `h` and the cell
+-- | size `s`; shapes are placed as fractions of `w` and `h` and sized as multiples of `s`, so one
+-- | description fits any window. Scattered things take their positions from `randoms` with a
+-- | fixed seed (and `rv` reads them), which makes the picture identical each time it is painted.
 scenes :: Array Theme
 scenes =
   [ { name: "にじのおか"
     , paint: \g w h s -> do
+        -- Rainbow hills: sky and clouds, six half-circle bands (red to violet, each a bit smaller than the last)
+        -- centred low on the picture, then two green hills in front that hide the rainbow's feet.
         vgrad g w h [ "#7cc8ff", "#bfe6ff", "#effaff" ]
         skyClouds g w h s
         roundCaps g
@@ -43,6 +50,8 @@ scenes =
     }
   , { name: "さくら"
     , paint: \g w h s -> do
+        -- Cherry blossoms: a pale pink sky, a grass hill, a brown branch with a side twig, and 20 five-petal
+        -- pink blossoms scattered around the branch.
         vgrad g w h [ "#ffe9f1", "#fff3f7", "#ffffff" ]
         hill g w h (h * 0.9) (s * 0.15) 1.0 "#d9f0b8"
         strokeStyle g "#b98a68"
@@ -66,6 +75,8 @@ scenes =
     }
   , { name: "ひまわり"
     , paint: \g w h s -> do
+        -- Sunflowers: sky with a small sun, two hills, and 30 sunflowers (stem, yellow petals, brown middle);
+        -- the lower ones are nearer, so they are drawn bigger.
         vgrad g w h [ "#6cc4ff", "#b4e4ff", "#f2fbff" ]
         sun g (w * 0.8) (h * 0.1) (s * 0.4)
         hill g w h (h * 0.55) (s * 0.3) 0.8 "#9ee27c"
@@ -82,6 +93,8 @@ scenes =
     }
   , { name: "もりのみち"
     , paint: \g w h s -> do
+        -- Forest path: a light green haze, a far row of 10 pale pines, a nearer row of 9 darker, bigger pines,
+        -- a grass hill, and a sandy path that narrows towards the middle.
         vgrad g w h [ "#d8f5c8", "#b8ecb0", "#8fdc98" ]
         let rs = randoms 11 60
         for_ (0 .. 9) \i -> pine g (rv rs (i * 2) * w) (h * (0.3 + rv rs (i * 2 + 1) * 0.1)) (s * 1.6) "#8cd69c"
@@ -98,6 +111,8 @@ scenes =
     }
   , { name: "ゆうやけ"
     , paint: \g w h s -> do
+        -- Sunset: an orange-to-pink sky, a big sun low in the middle, its light on the ground as seven shortening
+        -- bars (a reflection), a pink hill and two faint clouds.
         vgrad g w h [ "#ffd5a8", "#ffb4a2", "#ff9fb8" ]
         sun g (w * 0.5) (h * 0.62) (s * 0.8)
         fillStyle g "#ffc89a"
@@ -112,6 +127,7 @@ scenes =
     }
   , { name: "こうよう"
     , paint: \g w h s -> do
+        -- Autumn: a pale sky, two orange hills, eight round trees alternating red-orange and yellow, and clouds.
         vgrad g w h [ "#cfeaff", "#eaf6ff", "#fff8e8" ]
         hill g w h (h * 0.6) (s * 0.3) 0.4 "#ffc27a"
         hill g w h (h * 0.75) (s * 0.25) 1.7 "#ffa05c"
@@ -121,6 +137,8 @@ scenes =
     }
   , { name: "ふじさん"
     , paint: \g w h s -> do
+        -- Mount Fuji: sky, a blue mountain as a wide triangle with a white snow cap (a zigzag edge), a lake
+        -- below it with five faint reflection lines, and a green bank in front.
         vgrad g w h [ "#8fd0ff", "#c9ebff", "#f4fbff" ]
         fillStyle g "#7aa6d8"
         beginPath g
@@ -147,6 +165,8 @@ scenes =
     }
   , { name: "ぼくじょう"
     , paint: \g w h s -> do
+        -- Farm: sky and sun, three hills, a red barn (walls, a roof triangle and a white door), a row of
+        -- fence posts with one rail, and clouds.
         vgrad g w h [ "#8fd2ff", "#c8ecff", "#effaff" ]
         sun g (w * 0.18) (h * 0.1) (s * 0.35)
         hill g w h (h * 0.5) (s * 0.3) 0.2 "#a8e68a"
@@ -171,6 +191,7 @@ scenes =
     }
   , { name: "くさはら"
     , paint: \g w h s -> do
+        -- Meadow: sky, a far hill, a flat green field, 25 small flowers in white, pink and yellow, and clouds.
         vgrad g w h [ "#9fdcff", "#d8f2ff", "#e8fbd8" ]
         hill g w h (h * 0.6) (s * 0.25) 0.9 "#b4ee90"
         fillStyle g "#9be67c"
@@ -186,6 +207,8 @@ scenes =
     }
   , { name: "みかんばたけ"
     , paint: \g w h s -> do
+        -- Orange groves: a pale sky and far hill, then four rows of trees that grow bigger towards the front,
+        -- each tree with four small oranges, and clouds.
         vgrad g w h [ "#bfe6ff", "#e4f6ff", "#f2fbe0" ]
         hill g w h (h * 0.4) (s * 0.3) 2.5 "#bfe8a0"
         for_ (0 .. 3) \row -> do

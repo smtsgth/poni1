@@ -63,12 +63,14 @@ round g x y sz col = do
 rv :: Array Number -> Int -> Number
 rv rs k = fromMaybe 0.5 (rs !! k)
 
+-- | Fill the whole picture with a top-to-bottom gradient through the given colours, evenly spaced.
 vgrad :: Ctx -> Number -> Number -> Array String -> Effect Unit
 vgrad g w h cs = do
   let n = toNumber (length cs - 1)
   linearFill g 0.0 0.0 0.0 h (mapWithIndex (\i c -> { o: toNumber i / n, c }) cs)
   fillRect g 0.0 0.0 w h
 
+-- | A white cloud (three overlapping ellipses) centred near (x, y), `s` wide, with opacity `a`.
 cloud :: Ctx -> Number -> Number -> Number -> Number -> Effect Unit
 cloud g x y s a = do
   fillStyle g ("rgba(255,255,255," <> show a <> ")")
@@ -78,6 +80,7 @@ cloud g x y s a = do
   ellipse g (x + s * 0.3) (y - s * 0.3) (s * 0.6) (s * 0.5) 0.0
   fill g
 
+-- | A five-petal flower with petals of colour `c` and a yellow middle, `r` the petal distance.
 flower :: Ctx -> Number -> Number -> Number -> String -> Effect Unit
 flower g x y r c = do
   for_ (0 .. 4) \k -> circle g (x + cos (toNumber k * 1.257) * r) (y + sin (toNumber k * 1.257) * r) (r * 0.75) c
