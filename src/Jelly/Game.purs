@@ -234,7 +234,8 @@ checkEnd app = do
       withView app w.idx (_ `banner` "かち！")
       modifyBoard app w.idx (_ { phase = Idle, cur = Nothing })
       D.after 900 $ showPanel $ ResultPanel ("P" <> show (w.idx + 1) <> " のかち！")
-        (maybe "おめでとう！" (\lv -> "CPU " <> cpuName lv <> " のかち") w.cpu)
+        (maybe "おめでとう！" (\lv -> "CPU " <> cpuName lv <> " のかち") w.cpu
+          <> "　最大連鎖 " <> joinWith "・" (map (\x -> "P" <> show (x.idx + 1) <> " " <> show x.maxChain) bs))
     Draw -> do
       finish app g.hi
       showPanel (ResultPanel "ひきわけ" "")
