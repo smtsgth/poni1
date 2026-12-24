@@ -4,20 +4,21 @@
 -- |
 -- | CPU opponent: tries every placement (and, when stronger, the next pair too)
 -- | and scores the resulting board.
-module Jelly.AI (plan, Traits, traits, neuralLevel, teacherLevel) where
+module Jelly.AI (plan, counter, Traits, traits, neuralLevel, teacherLevel) where
 
 import Prelude
 
-import Data.Array (concatMap, foldl, (!!), (..))
+import Data.Array (all, concatMap, filter, foldl, length, null, (!!), (..))
 import Data.Foldable (maximum, minimum, sum)
 import Data.Int (toNumber)
-import Data.Maybe (Maybe(..), fromMaybe)
+import Data.Maybe (Maybe(..), fromMaybe, maybe)
 import Data.Tuple (Tuple(..))
+import Jelly.AI.Features (features)
 import Jelly.AI.Neural (Brain)
 import Jelly.AI.Neural as Neural
 import Jelly.AI.Teacher as Teacher
 import Jelly.AI.Sim (IGrid, Move, at, heights, moves, place, toI)
-import Jelly.Core (AiPlan, Grid, Pair, Piece, cols, garb, nextRand, rows)
+import Jelly.Core (AiPlan, Grid, Pair, Piece, cols, dxOf, garb, nextRand, rows)
 
 -- | The CPU strength that is played by a neural network.
 neuralLevel :: Int
@@ -119,3 +120,28 @@ classic minChain lv grid cur nx seed =
     case res.m of
       Just m -> { x: m.x, r: m.r, t: -tr.delay, tries: 0, feat: [] }
       Nothing -> { x: cur.x, r: cur.r, t: -tr.delay, tries: 6, feat: [] }
+
+-- | Garbage is announced. A plan that would clear nothing gives way to the placement
+-- | that scores the most now, however short the chain: it cancels some of what is coming,
+-- | or at least makes room for it (ties: the fewest jellies left). Only placements the
+-- | pair can still get to along its row count, and the plan stays when none of them
+-- | clears anything.
+counter :: Grid -> Piece -> AiPlan -> AiPlan
+counter grid cur p =
+  if maybe false clears (place g { x: p.x, r: p.r } cur.a cur.b) then p
+  else case foldl better Nothing moves of
+    Just o -> p { x = o.m.x, r = o.m.r, tries = 0, feat = if null p.feat then [] else features o.res }
+    Nothing -> p
+  where
+  g = toI grid
+  -- something pops, and the spawn point stays free
+  clears r = r.chain > 0 && at r.g 2 1 < 0
+  reach m =
+    let
+      xs = [ cur.x, cur.x + dxOf cur.r, m.x, m.x + dxOf m.r ]
+    in
+      all (\x -> at g x cur.y < 0) (fromMaybe 0 (minimum xs) .. fromMaybe 0 (maximum xs))
+  worth r = r.points * 100 - length (filter (_ >= 0) r.g)
+  better best m = case place g m cur.a cur.b of
+    Just res | clears res && reach m && maybe true (\b -> worth res > worth b.res) best -> Just { m, res }
+    _ -> best

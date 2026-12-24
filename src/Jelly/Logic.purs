@@ -101,7 +101,7 @@ spawn env b =
         -- looking ahead is left to whoever handles `EvThink`
         lookingAhead = env.ask && b1.cpu == Just AI.neuralLevel && maybe false (\br -> br.deep && br.think > 0) env.brain
         brain = if lookingAhead then map (_ { deep = false }) env.brain else env.brain
-        ai = map (\lv -> hold lookingAhead (noWait env (AI.plan env.minChain brain lv b1.grid piece (pairAt env b1.qi) b1.seed))) b1.cpu
+        ai = map (\lv -> hold lookingAhead (noWait env (heed env b1 lv (AI.plan env.minChain brain lv b1.grid piece (pairAt env b1.qi) b1.seed)))) b1.cpu
         asks = if lookingAhead then [ EvThink { idx: b.idx, qi: b1.qi, grid: toI b1.grid, cur: piece, nx: pairAt env b1.qi, seed: b1.seed } ] else []
         feat = maybe [] _.feat ai
         learned = lesson b 0.0 (if null feat then Nothing else Just feat)
@@ -109,6 +109,13 @@ spawn env b =
         { b: b1 { phase = Fall, ai = ai, seed = s', aim = if null feat then Nothing else Just { feat, score: b.score } }
         , evs: learned <> asks
         }
+
+-- | With garbage announced, a CPU that holds chains back (the neural one, and any CPU
+-- | under 連鎖縛り) pops with this pair if it can, however short the chain (`AI.counter`).
+heed :: Env -> Board -> Int -> AiPlan -> AiPlan
+heed env b lv p = case b.cur of
+  Just c | b.pending > 0 && (lv == AI.neuralLevel || env.minChain > 1) -> AI.counter b.grid c p
+  _ -> p
 
 -- | While its look-ahead is out, a CPU waits (up to 1.2 s) for the answer.
 hold :: Boolean -> AiPlan -> AiPlan
@@ -295,7 +302,7 @@ update env dt b0 =
     case b.phase of
       Fall ->
         let
-          st = if isJust b.cpu then think env.quick dt b else quiet b
+          st = if isJust b.cpu then think env dt b else quiet b
         in
           if st.b.phase /= Fall then st else appendEvs st.evs (fallTick env dt st.b)
       Settle ->
@@ -360,31 +367,34 @@ fallTick env dt b0 =
 -- | `ai.t` counts up from a negative start (the CPU's pause, `AI.plan`/`noWait`/`hold`);
 -- | when it reaches the CPU's step time a key is pressed: first turns, then moves, then
 -- | the drop. `tries` counts blocked keys; at 6 the CPU gives up and just drops.
-think :: Boolean -> Number -> Board -> Step
-think quick dt b = case b.ai, b.cur, b.cpu of
+think :: Env -> Number -> Board -> Step
+think env dt b = case b.ai, b.cur, b.cpu of
   Just a, Just c, Just lv ->
     let
       t = a.t + dt
-      tr = if quick then (AI.traits lv) { stepMs = 0.0 } else AI.traits lv
+      tr = if env.quick then (AI.traits lv) { stepMs = 0.0 } else AI.traits lv
     in
       if t < tr.stepMs then quiet (b { ai = Just a { t = t } })
       else
         let
-          a0 = a { t = 0.0 }
+          -- garbage may have been announced since the pair appeared
+          p = heed env b lv a
+          b0 = b { aim = map (_ { feat = p.feat }) b.aim }
+          a0 = p { t = 0.0 }
         in
-          if c.r /= a.r && a.tries < 6 then
+          if c.r /= p.r && p.tries < 6 then
             let
-              d = (a.r - c.r + 4) `mod` 4
+              d = (p.r - c.r + 4) `mod` 4
             in
-              case rotate (if d == 3 then -1 else 1) b of
+              case rotate (if d == 3 then -1 else 1) b0 of
                 Just b' -> quiet (b' { ai = Just a0 })
-                Nothing -> quiet (b { ai = Just a0 { tries = a.tries + 1 } })
-          else if c.x /= a.x && a.tries < 6 then
-            case move (if a.x > c.x then 1 else -1) b of
+                Nothing -> quiet (b0 { ai = Just a0 { tries = p.tries + 1 } })
+          else if c.x /= p.x && p.tries < 6 then
+            case move (if p.x > c.x then 1 else -1) b0 of
               Just b' -> quiet (b' { ai = Just a0 })
-              Nothing -> quiet (b { ai = Just a0 { tries = 6 } })
-          else if tr.hardDrop then hardDrop (b { ai = Nothing })
-          else quiet (b { ai = Nothing, soft = true })
+              Nothing -> quiet (b0 { ai = Just a0 { tries = 6 } })
+          else if tr.hardDrop then hardDrop (b0 { ai = Nothing })
+          else quiet (b0 { ai = Nothing, soft = true })
   _, _, _ -> quiet b
 
 -- ---- the falling pair ----

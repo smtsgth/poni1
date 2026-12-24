@@ -26,7 +26,7 @@ type IGrid = Array Int
 type Result = { g :: IGrid, chain :: Int, cleared :: Int, points :: Int, groups :: Array (Array Int) }
 
 -- | Every placement of a pair: 4 rotations x the columns where both jellies fit
--- | (rotation 0/2 put them side by side, 1/3 one over the other, so 22 in all for 6 columns).
+-- | (rotation 0/2 put them one over the other, 1/3 side by side, so 22 in all for 6 columns).
 moves :: Array Move
 moves = do
   r <- 0 .. 3
