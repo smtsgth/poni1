@@ -42,6 +42,7 @@ module Jelly.Gfx
   , drawCanvas
   , circle
   , setSize
+  , wholeCircle
   ) where
 
 import Prelude
@@ -223,16 +224,23 @@ fillText = G.fillText
 strokeText :: Ctx -> String -> Number -> Number -> Effect Unit
 strokeText = G.strokeText
 
+-- | Any end angle past 2π draws the whole circle.
+wholeCircle :: Number
+wholeCircle = 7.0
+
 -- | Fill a whole circle of the given colour: centre (x, y), radius.
 circle :: Ctx -> Number -> Number -> Number -> String -> Effect Unit
 circle c x y r col = do
   fillStyle c col
   beginPath c
-  arc c x y r 0.0 7.0
+  arc c x y r 0.0 wholeCircle
   fill c
 
 -- | Off-screen canvases painted once per key and size. Sizes change when the
--- | window does, so the store is emptied whenever it grows large.
+-- | window does, so the store is emptied whenever it grows past `cacheMax`.
+cacheMax :: Int
+cacheMax = 400
+
 cache :: Ref (M.Map String CanvasElement)
 cache = unsafePerformEffect (Ref.new M.empty)
 
@@ -259,7 +267,7 @@ snapshot w h paint = do
 drawCanvas :: Ctx -> CanvasElement -> Number -> Number -> Effect Unit
 drawCanvas c cv x y = G.drawImage c (G.canvasElementToImageSource cv) x y
 
--- | The off-screen canvas for a key and size, painted by `paint` the first time and kept; a store of more than 400 is emptied first.
+-- | The off-screen canvas for a key and size, painted by `paint` the first time and kept; a store of more than `cacheMax` is emptied first.
 offscreen :: String -> Int -> Int -> (Ctx -> Effect Unit) -> Effect CanvasElement
 offscreen key w h paint = do
   let k = key <> ":" <> show w <> "x" <> show h
@@ -270,7 +278,7 @@ offscreen key w h paint = do
       cv <- newCanvas w h
       ctx <- G.getContext2D cv
       paint ctx
-      Ref.write (M.insert k cv (if M.size m > 400 then M.empty else m)) cache
+      Ref.write (M.insert k cv (if M.size m > cacheMax then M.empty else m)) cache
       pure cv
 
 -- | Draw a w×h picture at the top-left corner, painting it only the first time.

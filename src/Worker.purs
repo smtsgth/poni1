@@ -1,6 +1,6 @@
--- | Everything crosses the worker boundary as one string; fields are separated by ";" and
--- | lists by ",", and the network travels as base64 text (`Net.toBase64`). A request that
--- | does not match any form below gets an empty reply, so the page never waits for nothing.
+-- | Everything crosses the worker boundary as one string (see `Jelly.Protocol`), and the
+-- | network travels as base64 text (`Net.toBase64`). A request that does not match any form
+-- | below gets an empty reply, so the page never waits for nothing.
 -- |
 -- | The practice worker: plays one self-play game per request, away from the page.
 -- | A request is "players;explore;rate;seed;network", the reply "scores;network".
@@ -25,38 +25,51 @@ import Jelly.Net as Net
 import FFI.Samples as Samples
 import Data.Traversable (traverse)
 import Jelly.AI.Neural (planOn)
+import Jelly.Core (spawnY)
+import Jelly.Protocol (fieldSep, imitateTag, listSep, placeTag, trialTag)
 import Jelly.Imitate (collectValues)
 import Jelly.Train (playGame, scores)
 
--- | How many fixed games a trial plays.
--- | A trial uses these fixed seeds (900031, 900062, ...), so networks are compared on the
--- | same games.
+-- | How many fixed games a trial plays, each between `trialPlayers` CPUs.
 trialGames :: Int
 trialGames = 20
 
+trialPlayers :: Int
+trialPlayers = 2
+
+-- | A trial uses fixed seeds (`trialSeed` plus a multiple of `trialSeedStep`), so networks
+-- | are compared on the same games.
+trialSeed :: Int
+trialSeed = 900000
+
+trialSeedStep :: Int
+trialSeedStep = 31
+
 main :: Effect Unit
-main = W.onRequest \msg -> case split (Pattern ";") msg of
-  [ "P", idx, qi, think, rule, explore, seed, cx, cr, ca, cb, na, nb, grid, text ]
-    | Just ns <- traverse fromString [ think, rule, seed, cx, cr, ca, cb, na, nb ]
+main = W.onRequest \msg -> case split (Pattern fieldSep) msg of
+  [ tag, idx, qi, think, rule, explore, seed, cx, cr, ca, cb, na, nb, grid, text ]
+    | tag == placeTag
+    , Just ns <- traverse fromString [ think, rule, seed, cx, cr, ca, cb, na, nb ]
     , [ th, minChain, sd, x, r, a, b, na', nb' ] <- ns
     , Just ex <- Number.fromString explore
-    , Just g <- traverse fromString (split (Pattern ",") grid)
+    , Just g <- traverse fromString (split (Pattern listSep) grid)
     , Just net <- Net.fromBase64 text ->
-        let p = planOn minChain { net, explore: ex, deep: true, think: th } g { x, y: 1, r, a, b } { a: na', b: nb' } sd
-        in W.reply (joinWith ";" [ "P", idx, qi, show p.x, show p.r, joinWith "," (map show p.feat) ])
-  [ "I", seed, ms, text ]
-    | Just s <- fromString seed
+        let p = planOn minChain { net, explore: ex, deep: true, think: th } g { x, y: spawnY, r, a, b } { a: na', b: nb' } sd
+        in W.reply (joinWith fieldSep [ placeTag, idx, qi, show p.x, show p.r, joinWith listSep (map show p.feat) ])
+  [ tag, seed, ms, text ]
+    | tag == imitateTag
+    , Just s <- fromString seed
     , Just t <- Number.fromString ms
     , Just net <- Net.fromBase64 text ->
         -- the teacher's own games on even seeds, the network's games (judged by the teacher) on odd ones
         let
           samples = collectValues (s `mod` 2 == 1) net s t
-        in W.reply (show (length samples) <> ";" <> Samples.encode samples)
-  [ "E", text ] | Just net <- Net.fromBase64 text ->
+        in W.reply (show (length samples) <> fieldSep <> Samples.encode samples)
+  [ tag, text ] | tag == trialTag, Just net <- Net.fromBase64 text ->
     let
-      boards = concatMap (\i -> (playGame net 0.0 0.0 2 (900000 + i * 31)).boards) (1 .. trialGames)
+      boards = concatMap (\i -> (playGame net 0.0 0.0 trialPlayers (trialSeed + i * trialSeedStep)).boards) (1 .. trialGames)
       mean f = sum (map f boards) / toNumber (length boards)
-    in W.reply (show (mean (toNumber <<< _.maxChain)) <> ";" <> show (mean (toNumber <<< _.score)))
+    in W.reply (show (mean (toNumber <<< _.maxChain)) <> fieldSep <> show (mean (toNumber <<< _.score)))
   [ players, explore, rate, seed, text ]
     | Just p <- fromString players
     , Just e <- Number.fromString explore
@@ -64,5 +77,5 @@ main = W.onRequest \msg -> case split (Pattern ";") msg of
     , Just s <- fromString seed
     , Just net <- Net.fromBase64 text ->
         let done = playGame net e r p s
-        in W.reply (joinWith "," (map show (scores done)) <> ";" <> Net.toBase64 done.net)
+        in W.reply (joinWith listSep (map show (scores done)) <> fieldSep <> Net.toBase64 done.net)
   _ -> W.reply ""

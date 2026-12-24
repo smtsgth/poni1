@@ -18,11 +18,12 @@ import Data.Foldable (for_, maximum)
 import Data.Maybe (Maybe(..), fromMaybe)
 import Effect (Effect)
 import Effect.Ref as Ref
-import Jelly.AI (neuralLevel)
+import Jelly.Config (neuralLevel)
 import Jelly.AI.Neural (Memory, learn, learnRate)
 import Jelly.App (App)
 import Jelly.Core (Experience)
 import Jelly.Dom as D
+import Jelly.Ids as Id
 import Jelly.Brains (builtinId, openBrain, saveSlot, setCurrent, slots)
 
 -- | Set the text of the element with this id.
@@ -34,30 +35,32 @@ renderBrain :: App -> Effect Unit
 renderBrain app = do
   m <- Ref.read app.brain
   g <- Ref.read app.g
-  text "nnstat" ("ニューラルCPU：学習ずみ " <> show m.games <> " 試合")
+  text Id.nnStat ("ニューラルCPU：学習ずみ " <> show m.games <> " 試合")
   -- the built-in weights are never changed, so what would change them is off or hidden
   let fixed = m.id == builtinId
-  D.byId "nnlearn" >>= \b -> do
+  D.byId Id.nnLearn >>= \b -> do
     D.setAttr b "aria-pressed" (show m.learn)
     D.setText b ("対戦しながら学習：" <> (if fixed then "しない（組み込みは固定）" else if m.learn then "する" else "しない"))
   -- the saved brains, the one in use, and its name
   stored <- slots
   -- a brain nobody has saved yet still appears in the list
   let saved = if any (\s -> s.id == m.id) stored then stored else stored <> [ { id: m.id, name: m.name, games: m.games } ]
-  sel <- D.byId "nnslot"
+  sel <- D.byId Id.nnSlot
   D.setOptions sel (map (\s -> { value: show s.id, label: s.name <> "（" <> show s.games <> "試合）" }) saved)
   D.setValue sel (show m.id)
-  D.byId "nnname" >>= (_ `D.setValue` m.name)
-  D.byId "nndel" >>= (_ `D.setHidden` (g.training || fixed))
-  for_ [ "nnslot", "nnnew", "nncopy", "nnfiles" ] \id -> D.byId id >>= (_ `D.setHidden` g.training)
-  D.byId "nnname" >>= (_ `D.setHidden` (g.training || fixed))
-  D.byId "nnlive" >>= (_ `D.setHidden` not g.training)
-  D.byId "nntrain" >>= (_ `D.setHidden` g.training)
-  D.byId "nnimit" >>= (_ `D.setHidden` g.training)
-  D.byId "nnstop" >>= (_ `D.setHidden` not g.training)
-  D.byId "nnreset" >>= (_ `D.setHidden` (g.training || fixed))
-  D.byId "nncount" >>= (_ `D.setHidden` g.training)
-  D.byId "nnplayers" >>= (_ `D.setHidden` g.training)
+  D.byId Id.nnName >>= (_ `D.setValue` m.name)
+  hide Id.nnDelete (g.training || fixed)
+  for_ [ Id.nnSlot, Id.nnNew, Id.nnCopy, Id.nnFiles ] \id -> hide id g.training
+  hide Id.nnName (g.training || fixed)
+  hide Id.nnLive (not g.training)
+  hide Id.nnTrain g.training
+  hide Id.nnImitate g.training
+  hide Id.nnStop (not g.training)
+  hide Id.nnReset (g.training || fixed)
+  hide Id.nnCount g.training
+  hide Id.nnPracticeSizes g.training
+  where
+  hide id hidden = D.byId id >>= (_ `D.setHidden` hidden)
 
 -- | Change the brain in use, save it and show it.
 keep :: App -> (Memory -> Memory) -> Effect Unit
@@ -83,7 +86,7 @@ rememberGame app = do
 
 -- | Practice progress, on the setup screen and in the side panel.
 progress :: String -> Effect Unit
-progress s = text "nnprog" s *> text "nnlivetxt" s
+progress s = text Id.nnProgress s *> text Id.nnLiveText s
 
 -- | The next unused slot number.
 freshId :: Effect Int

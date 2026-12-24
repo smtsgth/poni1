@@ -23,13 +23,21 @@ import Partial.Unsafe (unsafePartial)
 -- | `w1` holds `hid` rows of `inp` weights.
 type Net = { inp :: Int, hid :: Int, w1 :: Array Number, b1 :: Array Number, w2 :: Array Number, b2 :: Number }
 
+-- | The width of the range the weights start in (centred on 0).
+weightSpread :: Number
+weightSpread = 0.2
+
+-- | The most one step of training takes the error to be.
+errorLimit :: Number
+errorLimit = 2.0
+
 -- | A network with small random weights.
 init :: Int -> Int -> Int -> Net
 init seed inp hid =
   { inp, hid
-  , w1: map (\r -> (r - 0.5) * 0.2) (randoms seed (inp * hid))
+  , w1: map (\r -> (r - 0.5) * weightSpread) (randoms seed (inp * hid))
   , b1: replicateN hid 0.0
-  , w2: map (\r -> (r - 0.5) * 0.2) (randoms (seed + 1) hid)
+  , w2: map (\r -> (r - 0.5) * weightSpread) (randoms (seed + 1) hid)
   , b2: 0.0
   }
   where
@@ -92,13 +100,13 @@ widen inp n
   where
   row j = slice (j * n.inp) ((j + 1) * n.inp) n.w1 <> replicate (inp - n.inp) 0.0
 
--- | One gradient step of size `lr` towards `target` (the error is limited to ±2).
+-- | One gradient step of size `lr` towards `target` (the error is limited to ±`errorLimit`).
 train :: Number -> Net -> Array Number -> Number -> Net
 train lr n x target =
   let
     h = hidden n x
     out = n.b2 + dot n.w2 h
-    err = max (-2.0) (min 2.0 (out - target))
+    err = max (-errorLimit) (min errorLimit (out - target))
     -- gradient at each hidden unit's input
     dz = zipWith (\w hj -> err * w * (1.0 - hj * hj)) n.w2 h
   in

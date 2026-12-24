@@ -9,7 +9,7 @@ module Jelly.Input (wireKeys, wireTouch, poll) where
 
 import Prelude
 
-import Data.Array (catMaybes, length, mapWithIndex, updateAt, (!!))
+import Data.Array (catMaybes, elem, length, mapWithIndex, updateAt, (!!))
 import Data.Foldable (for_)
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Tuple (Tuple(..))
@@ -19,6 +19,7 @@ import Jelly.App (App, firstHuman, padIdle, stopSoftDrop)
 import Jelly.Dom (Pad)
 import Jelly.Dom as D
 import Jelly.Game (doInput, start, togglePause)
+import Jelly.Ids as Id
 import Jelly.Logic (Action(..))
 import Jelly.Players (Keys(..), keyAction)
 
@@ -30,6 +31,24 @@ poll app dt = do
     pollPads app dt
     holdRepeat app dt
 
+-- | How many controllers are read.
+padsMax :: Int
+padsMax = 2
+
+-- | Holding left or right repeats after `repeatDelayMs`, then every `repeatMs`.
+repeatDelayMs :: Number
+repeatDelayMs = 200.0
+
+repeatMs :: Number
+repeatMs = 70.0
+
+-- | The keys that pause, and the one that starts a game from the setup screen.
+pauseKeys :: Array String
+pauseKeys = [ "KeyP", "Escape" ]
+
+startKey :: String
+startKey = "Enter"
+
 -- | The controller button that triggers each action (`Dom.Pad` fields: l/r/d the pad
 -- | directions, h hard drop, rr/rl the two turn buttons).
 padButtons :: Array (Tuple (Pad -> Boolean) Action)
@@ -37,22 +56,22 @@ padButtons =
   [ Tuple _.l ALeft, Tuple _.r ARight, Tuple _.d ADown, Tuple _.h AHard, Tuple _.rr ARotR, Tuple _.rl ARotL ]
 
 -- | For each seat that uses a controller: a button just pressed gives its action once;
--- | left/right then repeat after 200 ms, every 70 ms (`repeat`). Releasing down ends the soft drop.
+-- | left/right then repeat (`repeat`). Releasing down ends the soft drop.
 pollPads :: App -> Number -> Effect Unit
 pollPads app dt = do
   g <- Ref.read app.g
   for_ (mapWithIndex Tuple g.keys) \(Tuple i k) -> case k of
-    PadKeys n | n < 2 -> do
+    PadKeys n | n < padsMax -> do
       p <- D.gamepad n
       when p.ok do
         ps <- Ref.read app.pads
         let
           prev = fromMaybe padIdle (ps !! i)
-          -- left/right repeat after 200ms, then every 70ms
+          -- left/right repeat after a delay, then steadily
           repeat held was r act
             | not held = pure 0.0
-            | not was = pure 200.0
-            | r - dt <= 0.0 = doInput app i act true $> 70.0
+            | not was = pure repeatDelayMs
+            | r - dt <= 0.0 = doInput app i act true $> repeatMs
             | otherwise = pure (r - dt)
         for_ padButtons \(Tuple btn act) ->
           when (btn p && not (btn prev.buttons)) (doInput app i act false)
@@ -69,7 +88,7 @@ holdRepeat app dt = do
   case g.hold of
     Just h | h.act == ALeft || h.act == ARight -> do
       let t = h.t + dt
-      if t >= 70.0 then do
+      if t >= repeatMs then do
         Ref.write g { hold = Just h { t = 0.0 } } app.g
         firstHuman app >>= \mi -> for_ mi \i -> doInput app i h.act true
       else Ref.write g { hold = Just h { t = t } } app.g
@@ -82,12 +101,12 @@ wireKeys :: App -> Effect Unit
 wireKeys app = do
   D.onKeyDown \code rep -> do
     g <- Ref.read app.g
-    if code == "KeyP" || code == "Escape" then togglePause app $> true
+    if elem code pauseKeys then togglePause app $> true
     else if not g.running then do
-      -- Enter starts a game from the setup screen
-      oh <- D.byId "ov" >>= D.isHidden
-      sh <- D.byId "setup" >>= D.isHidden
-      if code == "Enter" && not oh && not sh then start app $> true else pure false
+      -- the start key starts a game from the setup screen
+      oh <- D.byId Id.overlay >>= D.isHidden
+      sh <- D.byId Id.setupBox >>= D.isHidden
+      if code == startKey && not oh && not sh then start app $> true else pure false
     else do
       let hits = catMaybes (mapWithIndex (\i k -> Tuple i <$> keyAction k code) g.keys)
       for_ hits \(Tuple i a) -> doInput app i a rep
@@ -98,16 +117,17 @@ wireKeys app = do
       when (keyAction k code == Just ADown) (stopSoftDrop app i)
 
 -- | The on-screen buttons drive the first person's board. A press acts once at once and
--- | then, for left/right, repeats after a pause of 130 ms (`t` starts at -130).
+-- | then, for left/right, repeats after a longer pause (as long as a controller's, as `t`
+-- | starts below 0).
 wireTouch :: App -> Effect Unit
 wireTouch app = for_ buttons \(Tuple id act) -> D.byId id >>= \el -> D.onHold el
   ( do
       firstHuman app >>= \mi -> for_ mi \i -> doInput app i act false
-      Ref.modify_ (_ { hold = Just { act, t: -130.0 } }) app.g
+      Ref.modify_ (_ { hold = Just { act, t: repeatMs - repeatDelayMs } }) app.g
   )
   ( do
       Ref.modify_ (_ { hold = Nothing }) app.g
       when (act == ADown) $ firstHuman app >>= \mi -> for_ mi (stopSoftDrop app)
   )
   where
-  buttons = [ Tuple "bl" ALeft, Tuple "br" ARight, Tuple "bd" ADown, Tuple "bz" ARotL, Tuple "bx" ARotR ]
+  buttons = [ Tuple Id.touchLeft ALeft, Tuple Id.touchRight ARight, Tuple Id.touchDown ADown, Tuple Id.touchTurnLeft ARotL, Tuple Id.touchTurnRight ARotR ]

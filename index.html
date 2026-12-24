@@ -123,7 +123,7 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-o
     <div class="box solo"><b>ハイスコア</b><span id="hs">0</span></div>
     <div class="box" id="nnlive" hidden><b>自己対戦学習</b><div id="nnlivetxt"></div><button id="nnstop2">とめる</button></div>
     <div class="box"><b>盤面の点</b><div class="seg"><button id="gon" aria-pressed="true">あり</button><button id="goff" aria-pressed="false">なし</button></div></div>
-    <div class="box"><label>消えるまでの時間 <b id="popv"></b><input type="range" id="popms" min="0" max="1000" step="20"></label><label>落ちる時間（1マス） <b id="dropv"></b><input type="range" id="dropms" min="0" max="300" step="10"></label><label>CPUの操作の遅れ <b id="waitv"></b><input type="range" id="cpuwait" min="0" max="1000" step="1"></label><label>CPUが消し始める予告 <b id="alarmv"></b><input type="range" id="alarm" min="1" max="30" step="1"></label></div>
+    <div class="box"><label>消えるまでの時間 <b id="popv"></b><input type="range" id="popms" step="20"></label><label>落ちる時間（1マス） <b id="dropv"></b><input type="range" id="dropms" step="10"></label><label>CPUの操作の遅れ <b id="waitv"></b><input type="range" id="cpuwait" step="1"></label><label>CPUが消し始める予告 <b id="alarmv"></b><input type="range" id="alarm" step="1"></label></div>
     <div class="box"><b>ニューラルCPUの思考</b><div class="seg"><button id="th0" aria-pressed="true">軽い（先読みなし）</button><button id="th1" aria-pressed="false">ふつう</button><button id="th2" aria-pressed="false">強い</button><button id="th3" aria-pressed="false">最強（手本）</button></div></div>
     <div class="box"><b>CPUの操作遅延</b><div class="seg"><button id="qon" aria-pressed="true">あり</button><button id="qoff" aria-pressed="false">なし</button></div></div>
     <div class="box"><label>BGM<select id="bgm"></select></label><div id="now">スタートで再生</div><label>BGMの音量<input type="range" id="vol" min="0" max="1" step="0.05"></label><label>効果音の音量<input type="range" id="sfxvol" min="0" max="1" step="0.05"></label></div>
@@ -138,7 +138,7 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-o
   <div class="row"><select id="nnslot" aria-label="使う重み"></select><input id="nnname" maxlength="12" aria-label="重みの名前"></div>
   <div class="row"><button id="nnnew">新規</button><button id="nncopy">複製</button><button id="nndel">削除</button></div>
   <div class="row" id="nnfiles"><span role="group" aria-label="ファイルの形式"><button id="nnjson" aria-pressed="true">JSON</button><button id="nnsafe" aria-pressed="false">safetensors</button></span><button id="nnsave">ファイルに保存</button><button id="nnsaveall">全部の枠を保存</button><button id="nnload">ファイルから読込</button></div>
-  <label class="nncount" id="nncount">学習する試合数：<b id="nnnum"></b><input type="range" id="nnrange" min="0" max="600" step="1"></label>
+  <label class="nncount" id="nncount">学習する試合数：<b id="nnnum"></b><input type="range" id="nnrange" step="1"></label>
   <div class="row"><button id="nnlearn" aria-pressed="true"></button><span id="nnplayers" role="group" aria-label="学習に参加する数"><button id="nnp2" data-n="2" aria-pressed="true">2人対戦</button><button id="nnp3" data-n="3" aria-pressed="false">3人対戦</button><button id="nnp4" data-n="4" aria-pressed="false">4人対戦</button></span><button id="nntrain">自己対戦で学習</button><button id="nnimit">手本をまねて学習</button><button id="nnstop" hidden>とめる</button><button id="nnreset">学習をリセット</button></div>
   <p id="nnprog"></p>
 </div>

@@ -1,0 +1,228 @@
+-- | The ids of the elements in `index.html` that the code looks up. Import qualified
+-- | (`import Jelly.Ids as Id`): an id changed in the page is changed here and nowhere else.
+module Jelly.Ids where
+
+import Prelude
+
+-- ---- the boards and what covers them ----
+
+boards :: String
+boards = "boards"
+
+overlay :: String
+overlay = "ov"
+
+setupBox :: String
+setupBox = "setup"
+
+resultBox :: String
+resultBox = "result"
+
+resultTitle :: String
+resultTitle = "rt"
+
+resultText :: String
+resultText = "rp"
+
+pauseOverlay :: String
+pauseOverlay = "pov"
+
+-- ---- the setup screen ----
+
+-- | The buttons for the number of players.
+playersButton :: Int -> String
+playersButton n = "np" <> show n
+
+seats :: String
+seats = "slots"
+
+controlsLine :: String
+controlsLine = "ctl"
+
+minChain :: String
+minChain = "minchain"
+
+minChainNote :: String
+minChainNote = "minchainnote"
+
+start :: String
+start = "go"
+
+again :: String
+again = "again"
+
+back :: String
+back = "back"
+
+-- ---- the side panel ----
+
+bestChain :: String
+bestChain = "mc"
+
+highScore :: String
+highScore = "hs"
+
+pause :: String
+pause = "pz"
+
+resume :: String
+resume = "resume"
+
+menu :: String
+menu = "menu"
+
+gridOn :: String
+gridOn = "gon"
+
+gridOff :: String
+gridOff = "goff"
+
+quickOn :: String
+quickOn = "qon"
+
+quickOff :: String
+quickOff = "qoff"
+
+-- | The buttons for how hard the neural CPU thinks.
+thinkButton :: Int -> String
+thinkButton k = "th" <> show k
+
+popSlider :: String
+popSlider = "popms"
+
+popLabel :: String
+popLabel = "popv"
+
+fallSlider :: String
+fallSlider = "dropms"
+
+fallLabel :: String
+fallLabel = "dropv"
+
+waitSlider :: String
+waitSlider = "cpuwait"
+
+waitLabel :: String
+waitLabel = "waitv"
+
+alarmSlider :: String
+alarmSlider = "alarm"
+
+alarmLabel :: String
+alarmLabel = "alarmv"
+
+nowPlaying :: String
+nowPlaying = "now"
+
+bgm :: String
+bgm = "bgm"
+
+volume :: String
+volume = "vol"
+
+sfxVolume :: String
+sfxVolume = "sfxvol"
+
+pageBackground :: String
+pageBackground = "pagebg"
+
+boardBackground :: String
+boardBackground = "bgsel"
+
+-- ---- the touch buttons ----
+
+touchLeft :: String
+touchLeft = "bl"
+
+touchRight :: String
+touchRight = "br"
+
+touchDown :: String
+touchDown = "bd"
+
+touchTurnLeft :: String
+touchTurnLeft = "bz"
+
+touchTurnRight :: String
+touchTurnRight = "bx"
+
+-- ---- the neural CPU's card ----
+
+nnStat :: String
+nnStat = "nnstat"
+
+nnSlot :: String
+nnSlot = "nnslot"
+
+nnName :: String
+nnName = "nnname"
+
+nnNew :: String
+nnNew = "nnnew"
+
+nnCopy :: String
+nnCopy = "nncopy"
+
+nnDelete :: String
+nnDelete = "nndel"
+
+nnFiles :: String
+nnFiles = "nnfiles"
+
+nnJson :: String
+nnJson = "nnjson"
+
+nnSafetensors :: String
+nnSafetensors = "nnsafe"
+
+nnSave :: String
+nnSave = "nnsave"
+
+nnSaveAll :: String
+nnSaveAll = "nnsaveall"
+
+nnLoad :: String
+nnLoad = "nnload"
+
+nnCount :: String
+nnCount = "nncount"
+
+nnCountLabel :: String
+nnCountLabel = "nnnum"
+
+nnCountSlider :: String
+nnCountSlider = "nnrange"
+
+nnLearn :: String
+nnLearn = "nnlearn"
+
+nnPracticeSizes :: String
+nnPracticeSizes = "nnplayers"
+
+-- | The buttons for how many CPUs play each practice game.
+nnPracticeSize :: Int -> String
+nnPracticeSize k = "nnp" <> show k
+
+nnTrain :: String
+nnTrain = "nntrain"
+
+nnImitate :: String
+nnImitate = "nnimit"
+
+nnStop :: String
+nnStop = "nnstop"
+
+nnReset :: String
+nnReset = "nnreset"
+
+nnProgress :: String
+nnProgress = "nnprog"
+
+nnLive :: String
+nnLive = "nnlive"
+
+nnLiveText :: String
+nnLiveText = "nnlivetxt"
+
+nnLiveStop :: String
+nnLiveStop = "nnstop2"

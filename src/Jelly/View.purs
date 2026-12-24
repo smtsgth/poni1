@@ -27,8 +27,9 @@ import Data.Tuple (Tuple(..))
 import Effect (Effect)
 import Effect.Ref (Ref)
 import Effect.Ref as Ref
-import Jelly.Core (Board)
+import Jelly.Core (Board, cols, visibleRows)
 import Jelly.Dom (Element, appendTo, byId, clear, create, setHidden, setStyle, setText, windowSize)
+import Jelly.Ids as Id
 import Jelly.Gfx (CanvasEl, Ctx, getContext, newCanvas, setSize)
 import Jelly.Logic (Env)
 import Jelly.Render (Layers, drawBoard, drawNext, nextKey)
@@ -60,7 +61,73 @@ type Sizes = { s :: Number, h :: Number, nxw :: Number, nxh :: Number }
 
 -- | The page element that holds all boards.
 boardsHost :: Effect Element
-boardsHost = byId "boards"
+boardsHost = byId Id.boards
+
+-- ---- layout (in CSS pixels unless noted) ----
+
+-- | Below this window width the layout is narrow (the stylesheet's breakpoint).
+narrowBelow :: Number
+narrowBelow = 760.0
+
+-- | The widest the boards and side panel get together, the margin left and right of the
+-- | page, the space around the boards, the side panel's room (none when narrow) and the
+-- | stylesheet's gap between boards.
+pageMaxWidth :: Number
+pageMaxWidth = 1500.0
+
+pageMargin :: Number
+pageMargin = 32.0
+
+stageMargin :: Number
+stageMargin = 28.0
+
+sidePanelRoom :: Number
+sidePanelRoom = 190.0
+
+boardGap :: Number
+boardGap = 12.0
+
+-- | Height kept for the rest of the page, for one or several boards, narrow or wide.
+reserved :: { narrowOne :: Number, narrowMany :: Number, wideOne :: Number, wideMany :: Number }
+reserved = { narrowOne: 300.0, narrowMany: 150.0, wideOne: 230.0, wideMany: 170.0 }
+
+-- | Height of the name and garbage rows above each board.
+headerHeight :: { one :: Number, many :: Number }
+headerHeight = { one: 56.0, many: 66.0 }
+
+-- | A board with its preview is about `widthPerHeight` of its height wide, plus the
+-- | well's padding and the gap (`wellPadding`).
+widthPerHeight :: Number
+widthPerHeight = 0.72
+
+wellPadding :: Number
+wellPadding = 20.0
+
+minBoardHeight :: Number
+minBoardHeight = 150.0
+
+-- | With this many boards or more, at most `manyBoardsDpr` device pixels are drawn for
+-- | each CSS pixel, to keep drawing fast.
+manyBoards :: Int
+manyBoards = 3
+
+manyBoardsDpr :: Number
+manyBoardsDpr = 1.5
+
+-- | The next-pair preview, as shares of the board's height.
+previewShare :: { width :: Number, height :: Number }
+previewShare = { width: 0.2, height: 0.54 }
+
+-- | Garbage icons: a huge one stands for `hugeGarbage` jellies and a large one for
+-- | `largeGarbage`; at most `hugeIconsMax` huge ones are shown.
+hugeGarbage :: Int
+hugeGarbage = 30
+
+largeGarbage :: Int
+largeGarbage = 6
+
+hugeIconsMax :: Int
+hugeIconsMax = 6
 
 -- | Remove every board from the page (before building new ones).
 clearBoards :: Effect Unit
@@ -102,43 +169,47 @@ makeBoard label = do
   let layers = { bg, pile, pileEl, keys }
   pure { root, cvEl, nxEl, cv, nx, ctx, nctx, bgEl, bgCv, layers, sc, gar, ov, nm, shown }
 
+-- | Columns of boards on a narrow screen with more players than that.
+narrowColumns :: Int
+narrowColumns = 2
+
 -- | Fit the boards to the window and return the sizes to draw at. The boards go in a row
 -- | (two by two on a narrow screen with three or more); each board's height is the largest
--- | that fits, in steps of 12 so that a cell is a whole number of pixels, and the canvases
--- | are made `devicePixelRatio` times larger than their CSS size for sharpness (at most
--- | 1.5 with three or more boards, to keep drawing fast). A resized canvas is blank, so the
--- | remembered drawing states are reset.
+-- | that fits, in steps of the visible rows so that a cell is a whole number of pixels, and
+-- | the canvases are made `devicePixelRatio` times larger than their CSS size for sharpness
+-- | (at most `manyBoardsDpr` with many boards). A resized canvas is blank, so the remembered
+-- | drawing states are reset.
 layout :: Array BoardView -> Effect Sizes
 layout vs = do
   win <- windowSize
   let
     n = max 1 (length vs)
-    narrow = win.w < 760.0
-    cols = if narrow && n > 2 then 2 else n
-    rows = (n + cols - 1) / cols
-    sideW = if narrow then 0.0 else 190.0
-    availW = min (win.w - 32.0) 1500.0 - sideW - 28.0
-    perW = (availW - toNumber (cols - 1) * 12.0) / toNumber cols
-    reserve = if narrow then (if n > 1 then 150.0 else 300.0) else (if n > 1 then 170.0 else 230.0)
-    capH = (win.h - reserve) / toNumber rows - (if n > 1 then 66.0 else 56.0)
-    h0 = min capH ((perW - 20.0) / 0.72)
-    h = max 150.0 (toNumber (floor (h0 / 12.0) * 12))
-    -- with three or four boards, draw at most 1.5 device pixels per CSS pixel
-    dpr = if n >= 3 then min 1.5 win.dpr else win.dpr
-    s = toNumber (round (h * dpr / 12.0))
-    nxw = toNumber (round (h * 0.2 * dpr))
-    nxh = toNumber (round (h * 0.54 * dpr))
+    narrow = win.w < narrowBelow
+    across = if narrow && n > narrowColumns then narrowColumns else n
+    down = (n + across - 1) / across
+    sideW = if narrow then 0.0 else sidePanelRoom
+    availW = min (win.w - pageMargin) pageMaxWidth - sideW - stageMargin
+    perW = (availW - toNumber (across - 1) * boardGap) / toNumber across
+    reserve = if narrow then (if n > 1 then reserved.narrowMany else reserved.narrowOne) else (if n > 1 then reserved.wideMany else reserved.wideOne)
+    capH = (win.h - reserve) / toNumber down - (if n > 1 then headerHeight.many else headerHeight.one)
+    h0 = min capH ((perW - wellPadding) / widthPerHeight)
+    h = max minBoardHeight (toNumber (floor (h0 / toNumber visibleRows) * visibleRows))
+    dpr = if n >= manyBoards then min manyBoardsDpr win.dpr else win.dpr
+    s = toNumber (round (h * dpr / toNumber visibleRows))
+    nxw = toNumber (round (h * previewShare.width * dpr))
+    nxh = toNumber (round (h * previewShare.height * dpr))
+    boardW = h * toNumber cols / toNumber visibleRows
   host <- boardsHost
-  setStyle host ("grid-template-columns:repeat(" <> show cols <> ",auto)")
+  setStyle host ("grid-template-columns:repeat(" <> show across <> ",auto)")
   for_ vs \v -> do
-    setStyle v.cvEl (px "width" (h / 2.0) <> px "height" h)
-    setStyle v.bgEl (px "width" (h / 2.0) <> px "height" h)
-    setStyle v.nxEl (px "width" (toNumber (round (h * 0.2))) <> px "height" (toNumber (round (h * 0.54))))
-    for_ [ v.cv, v.bgCv, v.layers.pileEl ] \c -> setSize c (round (6.0 * s)) (round (12.0 * s))
+    setStyle v.cvEl (px "width" boardW <> px "height" h)
+    setStyle v.bgEl (px "width" boardW <> px "height" h)
+    setStyle v.nxEl (px "width" (toNumber (round (h * previewShare.width))) <> px "height" (toNumber (round (h * previewShare.height))))
+    for_ [ v.cv, v.bgCv, v.layers.pileEl ] \c -> setSize c (round (toNumber cols * s)) (round (toNumber visibleRows * s))
     Ref.write { bg: "", pile: "" } v.layers.keys -- resized canvases are blank
     setSize v.nx (round nxw) (round nxh)
     Ref.modify_ (_ { next = "?" }) v.shown -- a resized canvas is blank
-    setStyle v.root (px "width" (h / 2.0 + h * 0.2 + 20.0))
+    setStyle v.root (px "width" (boardW + h * previewShare.width + wellPadding))
   pure { s, h, nxw, nxh }
   where
   px k v = k <> ":" <> show v <> "px;"
@@ -154,7 +225,7 @@ drawView v z now env b = do
   when (shown.pending /= b.pending) do
     let
       p = b.pending
-      icons = replicate (min 6 (p / 30)) "g30" <> replicate ((p `mod` 30) / 6) "g6" <> replicate (p `mod` 6) "g1"
+      icons = replicate (min hugeIconsMax (p / hugeGarbage)) "g30" <> replicate ((p `mod` hugeGarbage) / largeGarbage) "g6" <> replicate (p `mod` largeGarbage) "g1"
     clear v.gar
     for_ icons \c -> create "i" [ Tuple "class" c ] "" >>= appendTo v.gar
   Ref.write { score: b.score, pending: b.pending, next } v.shown
@@ -171,9 +242,9 @@ data Panel = SetupPanel | ResultPanel String String | NoPanel
 -- | Show a panel: hide or show the overlay, the setup box and the result box as needed.
 showPanel :: Panel -> Effect Unit
 showPanel panel = do
-  ov <- byId "ov"
-  setup <- byId "setup"
-  res <- byId "result"
+  ov <- byId Id.overlay
+  setup <- byId Id.setupBox
+  res <- byId Id.resultBox
   case panel of
     NoPanel -> setHidden ov true
     SetupPanel -> do
@@ -181,8 +252,8 @@ showPanel panel = do
       setHidden setup false
       setHidden ov false
     ResultPanel title sub -> do
-      byId "rt" >>= \el -> setText el title
-      byId "rp" >>= \el -> setText el sub
+      byId Id.resultTitle >>= \el -> setText el title
+      byId Id.resultText >>= \el -> setText el sub
       setHidden setup true
       setHidden res false
       setHidden ov false

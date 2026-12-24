@@ -31,6 +31,8 @@ module Jelly.Brains
   , saveLearn
   , brainsList
   , fromFile
+  , brainLabel
+  , defaultName
   ) where
 
 import Prelude
@@ -46,16 +48,32 @@ import Effect (Effect)
 import Jelly.AI.Features (nFeatures)
 import Jelly.AI.Neural (Memory, newNet)
 import FFI.Files as F
-import Jelly.Dom (storeGet, storeSet)
+import Jelly.Dom (flagText, isFlagOn, storeGet, storeSet)
 import Jelly.Net as Net
 import Jelly.Preset as Preset
 
 -- | What the list of saved brains shows.
 type Slot = { id :: Int, name :: String, games :: Int }
 
--- | Where the list of brain numbers is stored.
+-- | Where the list of brain numbers, the number in use and the other settings are stored.
 idsKey :: String
 idsKey = "jelly-nn-ids"
+
+currentKey :: String
+currentKey = "jelly-nn-cur"
+
+learnKey :: String
+learnKey = "jelly-nnlearn"
+
+learnResetKey :: String
+learnResetKey = "jelly-nnlearn-reset"
+
+builtinKey :: String
+builtinKey = "jelly-builtin"
+
+-- | The one brain of the earliest versions.
+oldNetKey :: String
+oldNetKey = "jelly-nn"
 
 slotKey :: Int -> String
 slotKey id = "jelly-nn-" <> show id
@@ -67,13 +85,27 @@ nameKey id = "jelly-nn-name-" <> show id
 builtinId :: Int
 builtinId = 0
 
+firstId :: Int
+firstId = 1
+
+-- | What a brain with no name of its own is called (followed by its number).
+brainLabel :: String
+brainLabel = "ニューラル"
+
+defaultName :: Int -> String
+defaultName id = brainLabel <> show id
+
+-- | A brain's random starting weights are seeded with this plus its number.
+netSeed :: Int
+netSeed = 2024
+
 -- | The built-in brain's name, games and network.
 builtin :: Maybe { name :: String, games :: Int, net :: Net.Net }
 builtin = map (\b -> { name: Preset.name, games: Preset.games, net: Net.widen nFeatures (netOf b) }) (head (F.parseBase64 Preset.weights))
 
 -- | A brain that has learned nothing yet.
 newBrain :: Int -> String -> Memory
-newBrain id name = { id, name, net: newNet (2024 + id), games: 0, learn: false }
+newBrain id name = { id, name, net: newNet (netSeed + id), games: 0, learn: false }
 
 -- | The saved brain numbers, in order.
 ids :: Effect (Array Int)
@@ -93,7 +125,7 @@ loadStored id = do
   name <- storeGet (nameKey id) ""
   raw <- storeGet (slotKey id) ""
   let
-    called n = if n == "" then "ニューラル" <> show id else n
+    called n = if n == "" then defaultName id else n
   pure
     if take 1 raw == "{" then
       -- the form before safetensors: a JSON text
@@ -129,16 +161,16 @@ deleteSlot id = when (id /= builtinId) do
 
 -- | Which brain is in use.
 setCurrent :: Int -> Effect Unit
-setCurrent = storeSet "jelly-nn-cur" <<< show
+setCurrent = storeSet currentKey <<< show
 
 -- | Whether play teaches the brain in use (one setting for all brains; the built-in one is
 -- | never taught).
 learnSetting :: Effect Boolean
-learnSetting = (_ == "1") <$> storeGet "jelly-nnlearn" "0"
+learnSetting = isFlagOn <$> storeGet learnKey (flagText false)
 
 -- | Change that setting.
 saveLearn :: Boolean -> Effect Unit
-saveLearn on = storeSet "jelly-nnlearn" (if on then "1" else "0")
+saveLearn = storeSet learnKey <<< flagText
 
 -- | A brain as it is put to use.
 openBrain :: Int -> Effect (Maybe Memory)
@@ -151,27 +183,27 @@ openBrain id = do
 -- | the built-in brain is there, it becomes the one in use (the others stay in the list).
 loadBrain :: Effect Memory
 loadBrain = do
-  old <- storeGet "jelly-nn" ""
+  old <- storeGet oldNetKey ""
   is <- ids
   when (is == [] && old /= "") do
-    storeSet (slotKey 1) old
-    storeSet (nameKey 1) "ニューラル1"
-    writeIds [ 1 ]
-  seen <- storeGet "jelly-builtin" ""
+    storeSet (slotKey firstId) old
+    storeSet (nameKey firstId) (defaultName firstId)
+    writeIds [ firstId ]
+  seen <- storeGet builtinKey ""
   when (seen == "") do
-    storeSet "jelly-builtin" "1"
+    storeSet builtinKey (flagText true)
     setCurrent builtinId
   -- earlier versions saved "1" without being asked: turn it off once
-  reset <- storeGet "jelly-nnlearn-reset" ""
+  reset <- storeGet learnResetKey ""
   when (reset == "") do
-    storeSet "jelly-nnlearn-reset" "1"
+    storeSet learnResetKey (flagText true)
     saveLearn false
-  cur <- fromMaybe builtinId <<< fromString <$> storeGet "jelly-nn-cur" "0"
+  cur <- fromMaybe builtinId <<< fromString <$> storeGet currentKey (show builtinId)
   all' <- ids
   let pick = if cur == builtinId || find (_ == cur) all' /= Nothing then cur else fromMaybe builtinId (maximum all')
   loaded <- openBrain pick
   learn <- learnSetting
-  pure (fromMaybe ((newBrain 1 "ニューラル1") { learn = learn }) loaded)
+  pure (fromMaybe ((newBrain firstId (defaultName firstId)) { learn = learn }) loaded)
 
 -- | The network inside a parsed file entry.
 netOf :: F.Raw -> Net.Net

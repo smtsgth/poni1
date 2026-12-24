@@ -9,7 +9,7 @@
 -- | does nothing) and errors are swallowed, so a missing audio device never stops the game.
 -- |
 -- | Three kinds of sound:
--- |   * `tone`: one short oscillator beep with a falling volume, for game effects.
+-- |   * `beep`: one short oscillator tone with a falling volume, for game effects.
 -- |   * `note`: a sample of a real instrument (loaded by `loadInsts`, see `Sound.Font`),
 -- |     moved to the wanted pitch by changing its playback rate.
 -- |   * `drum`: a kick (a sine falling in pitch), a snare (noise plus a triangle) or a
@@ -23,7 +23,8 @@ module Jelly.Sound
   , setVolume
   , setSfxVolume
   , Wave(..)
-  , tone
+  , Beep
+  , beep
   , loadInsts
   , note
   , Drum(..)
@@ -53,6 +54,7 @@ import Effect.Ref (Ref)
 import Effect.Ref as Ref
 import Effect.Unsafe (unsafePerformEffect)
 import FFI.WebAudio as W
+import Jelly.Config (defaultSfxVolume, defaultVolume)
 import Jelly.Sound.Font (Inst, instrument)
 import Jelly.Sound.Font as Font
 
@@ -70,7 +72,30 @@ type State =
 
 state :: Ref State
 state = unsafePerformEffect $ Ref.new
-  { graph: Nothing, vol: 0.6, sfxVol: 1.0, noise: Nothing, insts: Map.empty, loading: Map.empty }
+  { graph: Nothing, vol: defaultVolume, sfxVol: defaultSfxVolume, noise: Nothing, insts: Map.empty, loading: Map.empty }
+
+-- | The music bus's compressor: above the threshold (dB), the loudness rises `ratio` times less.
+compThreshold :: Number
+compThreshold = -16.0
+
+compRatio :: Number
+compRatio = 4.0
+
+-- | A volume ramp ends here: an exponential ramp cannot reach 0.
+silence :: Number
+silence = 0.001
+
+-- | A sound is stopped this long (s) after it has faded out.
+stopTail :: Number
+stopTail = 0.02
+
+-- | A sampled note is stopped this long (s) after its release ends.
+releaseTail :: Number
+releaseTail = 0.05
+
+-- | Seconds of noise made once for the snare and hat.
+noiseSeconds :: Number
+noiseSeconds = 0.4
 
 withGraph :: (Graph -> Effect Unit) -> Effect Unit
 withGraph f = Ref.read state >>= \s -> for_ s.graph f
@@ -82,7 +107,7 @@ quiet e = void (Ex.try e)
 -- ---- context ----
 
 -- | Build the audio graph (once) and start the context. The music bus runs through a
--- | compressor (threshold -16 dB, ratio 4) so that many notes at once do not clip.
+-- | compressor so that many notes at once do not clip.
 init :: Effect Unit
 init = quiet do
   s <- Ref.read state
@@ -96,8 +121,8 @@ init = quiet do
       out <- W.createGain ac
       W.setValue (W.param "gain" out) s.vol
       comp <- W.createCompressor ac
-      W.setValue (W.param "threshold" comp) (-16.0)
-      W.setValue (W.param "ratio" comp) 4.0
+      W.setValue (W.param "threshold" comp) compThreshold
+      W.setValue (W.param "ratio" comp) compRatio
       W.connect out comp
       W.connect comp (W.destination ac)
       let g = { ac, sfx, out }
@@ -140,11 +165,14 @@ waveName = case _ of
   Triangle -> "triangle"
   Square -> "square"
 
--- | A beep: frequency (Hz), duration (s), wave shape, volume, and a pitch slide factor
--- | (the pitch glides to frequency x factor over the duration; 0 = none). The volume
--- | falls exponentially to nearly zero, so there is no click at the end.
-tone :: Number -> Number -> Wave -> Number -> Number -> Effect Unit
-tone f d ty v slide = withGraph \g -> do
+-- | A short effect: pitch (Hz), length (s), wave shape, loudness (0-1) and a pitch slide
+-- | (the pitch glides to `hz` x `slide` over the length; 0 = none).
+type Beep = { hz :: Number, sec :: Number, wave :: Wave, vol :: Number, slide :: Number }
+
+-- | Play a beep. The volume falls exponentially to nearly zero, so there is no click at
+-- | the end.
+beep :: Beep -> Effect Unit
+beep { hz: f, sec: d, wave: ty, vol: v, slide } = withGraph \g -> do
   o <- W.createOscillator g.ac
   gn <- W.createGain g.ac
   t <- W.currentTime g.ac
@@ -152,11 +180,11 @@ tone f d ty v slide = withGraph \g -> do
   W.setValueAtTime (W.param "frequency" o) f t
   when (slide > 0.0) $ W.expRamp (W.param "frequency" o) (f * slide) (t + d)
   W.setValueAtTime (W.param "gain" gn) v t
-  W.expRamp (W.param "gain" gn) 0.001 (t + d)
+  W.expRamp (W.param "gain" gn) silence (t + d)
   W.connect o gn
   W.connect gn g.sfx
   W.start o t
-  W.stop o (t + d + 0.02)
+  W.stop o (t + d + stopTail)
 
 -- ---- sampled instruments ----
 
@@ -184,6 +212,9 @@ loadInsts names ok bad = do
         r <- try (traverse joinFiber fibers)
         liftEffect $ either (const bad) (const ok) r
 
+semitonesPerOctave :: Number
+semitonesPerOctave = 12.0
+
 -- | Play a sample: instrument name, MIDI note number, start time (audio clock), how long
 -- | the key is held, velocity (0-1) and pan (-1 left to 1 right). The sample whose own
 -- | note is nearest is used, sped up or slowed by 2^(semitones/12); after the key is
@@ -200,7 +231,7 @@ note name m t dur vel pan = do
         for_ (Map.lookup base inst.buf) \buf -> do
           src <- W.createBufferSource g.ac
           W.setBuffer src buf
-          W.setValue (W.param "playbackRate" src) (pow 2.0 (toNumber (m - base) / 12.0))
+          W.setValue (W.param "playbackRate" src) (pow 2.0 (toNumber (m - base) / semitonesPerOctave))
           gn <- W.createGain g.ac
           let
             rel = (instrument name).rel
@@ -216,19 +247,19 @@ note name m t dur vel pan = do
             W.connect p g.out
           else W.connect gn g.out
           W.start src t
-          W.stop src (t + dur + rel + 0.05)
+          W.stop src (t + dur + rel + releaseTail)
     _, _ -> pure unit
 
 -- ---- drums ----
 
--- | 0.4 s of white noise, made once and reused by the snare and hat.
+-- | `noiseSeconds` of white noise, made once and reused by the snare and hat.
 noiseBuffer :: Graph -> Effect W.Buffer
 noiseBuffer g = do
   s <- Ref.read state
   case s.noise of
     Just b -> pure b
     Nothing -> do
-      let len = floor (W.sampleRate g.ac * 0.4)
+      let len = floor (W.sampleRate g.ac * noiseSeconds)
       xs <- for (replicate len unit) \_ -> map (\r -> F32.fromNumber' (r * 2.0 - 1.0)) random
       data_ :: Float32Array <- TA.fromArray xs
       b <- W.createBuffer g.ac len
@@ -240,46 +271,63 @@ data Drum = Kick | Snare | Hat
 
 derive instance eqDrum :: Eq Drum
 
+-- | The kick: a sine falling from `from` to `to` Hz over `sweep` s, fading over `decay` s.
+kickSound :: { from :: Number, to :: Number, sweep :: Number, vol :: Number, decay :: Number, length :: Number }
+kickSound = { from: 140.0, to: 42.0, sweep: 0.13, vol: 0.9, decay: 0.3, length: 0.32 }
+
+-- | The snare and hat are high-passed noise (`cutoff` Hz) fading over `decay` s.
+type NoiseHit = { decay :: Number, cutoff :: Number, vol :: Number }
+
+snareNoise :: NoiseHit
+snareNoise = { decay: 0.16, cutoff: 1200.0, vol: 0.4 }
+
+hatNoise :: NoiseHit
+hatNoise = { decay: 0.045, cutoff: 7000.0, vol: 0.13 }
+
+-- | The body of the snare: a short triangle tone under the noise.
+snareBody :: { hz :: Number, vol :: Number, decay :: Number, length :: Number }
+snareBody = { hz: 190.0, vol: 0.25, decay: 0.08, length: 0.1 }
+
 -- | Play a drum at time t with volume v.
 drum :: Drum -> Number -> Number -> Effect Unit
 drum ty t v = withGraph \g ->
   if ty == Kick then do
     o <- W.createOscillator g.ac
     gn <- W.createGain g.ac
-    W.setValueAtTime (W.param "frequency" o) 140.0 t
-    W.expRamp (W.param "frequency" o) 42.0 (t + 0.13)
-    W.setValueAtTime (W.param "gain" gn) (v * 0.9) t
-    W.expRamp (W.param "gain" gn) 0.001 (t + 0.3)
+    W.setValueAtTime (W.param "frequency" o) kickSound.from t
+    W.expRamp (W.param "frequency" o) kickSound.to (t + kickSound.sweep)
+    W.setValueAtTime (W.param "gain" gn) (v * kickSound.vol) t
+    W.expRamp (W.param "gain" gn) silence (t + kickSound.decay)
     W.connect o gn
     W.connect gn g.out
     W.start o t
-    W.stop o (t + 0.32)
+    W.stop o (t + kickSound.length)
   else do
     nb <- noiseBuffer g
     let
       sn = ty == Snare
-      d = if sn then 0.16 else 0.045
+      hit = if sn then snareNoise else hatNoise
     src <- W.createBufferSource g.ac
     f <- W.createBiquadFilter g.ac
     gn <- W.createGain g.ac
     W.setBuffer src nb
     W.setType f "highpass"
-    W.setValue (W.param "frequency" f) (if sn then 1200.0 else 7000.0)
-    W.setValueAtTime (W.param "gain" gn) (v * (if sn then 0.4 else 0.13)) t
-    W.expRamp (W.param "gain" gn) 0.001 (t + d)
+    W.setValue (W.param "frequency" f) hit.cutoff
+    W.setValueAtTime (W.param "gain" gn) (v * hit.vol) t
+    W.expRamp (W.param "gain" gn) silence (t + hit.decay)
     W.connect src f
     W.connect f gn
     W.connect gn g.out
     W.start src t
-    W.stop src (t + d + 0.02)
+    W.stop src (t + hit.decay + stopTail)
     when sn do
       o <- W.createOscillator g.ac
       g2 <- W.createGain g.ac
       W.setType o "triangle"
-      W.setValue (W.param "frequency" o) 190.0
-      W.setValueAtTime (W.param "gain" g2) (v * 0.25) t
-      W.expRamp (W.param "gain" g2) 0.001 (t + 0.08)
+      W.setValue (W.param "frequency" o) snareBody.hz
+      W.setValueAtTime (W.param "gain" g2) (v * snareBody.vol) t
+      W.expRamp (W.param "gain" g2) silence (t + snareBody.decay)
       W.connect o g2
       W.connect g2 g.out
       W.start o t
-      W.stop o (t + 0.1)
+      W.stop o (t + snareBody.length)

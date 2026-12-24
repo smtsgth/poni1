@@ -17,6 +17,11 @@ module Jelly.Music.Compose
   , ch
   , arrange
   , songSeconds
+  , stepsPerBar
+  , stepsPerBeat
+  , degreesPerOctave
+  , octave
+  , introBars
   ) where
 
 import Prelude
@@ -30,6 +35,52 @@ import Data.Tuple (Tuple(..))
 import Jelly.Core (nextRand)
 import Jelly.Music.Songs (Song, p1)
 
+-- ---- time and pitch ----
+
+-- | A bar is `stepsPerBar` sixteenth notes, a beat `stepsPerBeat` of them.
+stepsPerBar :: Int
+stepsPerBar = 16
+
+stepsPerBeat :: Int
+stepsPerBeat = 4
+
+-- | A bar's four beats times the seconds in a minute: divided by the tempo, the length
+-- | of a bar in seconds.
+barBeatSeconds :: Number
+barBeatSeconds = 240.0
+
+degreesPerOctave :: Int
+degreesPerOctave = 7
+
+octave :: Int
+octave = 12
+
+-- ---- the form of a song ----
+
+-- | The intro and the ending are `introBars` long, a theme `themeBars`.
+introBars :: Int
+introBars = 4
+
+themeBars :: Int
+themeBars = 8
+
+-- | The parts of the themes in order (as many as fit in the song's length).
+form :: Array Part
+form = [ PartA, PartA, PartB, PartA, PartC, PartB, PartA, PartA ]
+
+-- | The share of the song after which it is transposed up (if the song asks for it).
+modulateFrom :: Number
+modulateFrom = 0.7
+
+-- ---- the melody ----
+
+-- | The pitches a melody keeps within (degrees).
+lowestDegree :: Int
+lowestDegree = -3
+
+highestDegree :: Int
+highestDegree = 11
+
 -- ---- music theory ----
 
 -- | The semitones of the scale: natural minor or major.
@@ -40,9 +91,9 @@ scaleOf minor = if minor then [ 0, 2, 3, 5, 7, 8, 10 ] else [ 0, 2, 4, 5, 7, 9, 
 fdiv :: Int -> Int -> Int
 fdiv a b = floor (toNumber a / toNumber b)
 
--- | Semitones above the key for scale degree `d` (any integer; 7 degrees make an octave).
+-- | Semitones above the key for scale degree `d` (any integer).
 semi :: Array Int -> Int -> Int
-semi sc d = fromMaybe 0 (sc !! (d - 7 * fdiv d 7)) + 12 * fdiv d 7
+semi sc d = fromMaybe 0 (sc !! (d - degreesPerOctave * fdiv d degreesPerOctave)) + octave * fdiv d degreesPerOctave
 
 -- | The notes of chord `deg` (1-7) in semitones: root, third, fifth (and seventh). In a
 -- | minor key the chord on the fifth gets a raised third, as in the usual cadence.
@@ -63,9 +114,9 @@ chordAt prog bar st =
     a = fromMaybe [ 1 ] (prog !! (bar `mod` max 1 (length prog)))
     n = length a
   in
-    fromMaybe 1 (a !! min (n - 1) (st * n / 16))
+    fromMaybe 1 (a !! min (n - 1) (st * n / stepsPerBar))
 
--- | The mark at step `i` of a 16-step pattern ('.' outside it).
+-- | The mark at step `i` of a one-bar pattern ('.' outside it).
 ch :: String -> Int -> Char
 ch s i = fromMaybe '.' (charAt i s)
 
@@ -73,9 +124,12 @@ ch s i = fromMaybe '.' (charAt i s)
 cellEv :: String -> Array (Tuple Int Int)
 cellEv cell =
   let
-    on = filter (\i -> ch cell i == 'x') (0 .. 15)
+    on = filter (\i -> ch cell i == 'x') (0 .. (stepsPerBar - 1))
   in
-    map (\k -> let s = fromMaybe 0 (on !! k) in Tuple s (min 8 (fromMaybe 16 (on !! (k + 1)) - s))) (0 .. (length on - 1))
+    map (\k -> let s = fromMaybe 0 (on !! k) in Tuple s (min maxNoteSteps (fromMaybe stepsPerBar (on !! (k + 1)) - s))) (0 .. (length on - 1))
+  where
+  -- a note rings on to the next one, but no longer than half a bar
+  maxNoteSteps = stepsPerBar / 2
 
 type MNote = { len :: Int, d :: Int }
 
@@ -89,11 +143,12 @@ pick dflt xs seed =
     Tuple (fromMaybe dflt (xs !! floor (v * toNumber (length xs)))) s'
 
 -- | The degree closest to `v` that belongs to the chord tones `ts` (in any octave), kept
--- | within the singable range -3..11.
+-- | within the singable range.
 near :: Int -> Array Int -> Int
 near v ts =
   let
-    cands = filter (\c -> c >= -3 && c <= 11) (foldl (\a t -> a <> map (_ + t) [ -14, -7, 0, 7, 14 ]) [] ts)
+    octaves = map (_ * degreesPerOctave) [ -2, -1, 0, 1, 2 ]
+    cands = filter (\c -> c >= lowestDegree && c <= highestDegree) (foldl (\a t -> a <> map (_ + t) octaves) [] ts)
   in
     foldl (\b c -> if absI (c - v) < absI (b - v) then c else b) (fromMaybe v (cands !! 0)) cands
   where
@@ -101,17 +156,19 @@ near v ts =
 
 clampD :: Int -> Int
 clampD v
-  | v < -3 = -3 + (-3 - v)
-  | v > 11 = 11 - (v - 11)
+  | v < lowestDegree = lowestDegree + (lowestDegree - v)
+  | v > highestDegree = highestDegree - (v - highestDegree)
   | otherwise = v
 
 -- | 8-bar melody: motif (bars 1-2), sequence (3-4), restatement (5-6), cadence (7-8).
 genMelody :: Song -> Array (Array Int) -> Int -> Int -> Boolean -> M.Map Int MNote
 genMelody s prog seed endDeg alt =
   let
-    Tuple c0 s1 = pick "x..............." s.cells seed
-    Tuple c1 s2 = pick "x..............." s.cells s1
-    Tuple c6 s3 = pick "x..............." s.cells s2
+    oneNote = "x..............." -- a bar with one note at its start
+    Tuple c0 s1 = pick oneNote s.cells seed
+    Tuple c1 s2 = pick oneNote s.cells s1
+    Tuple c6 s3 = pick oneNote s.cells s2
+    -- the degree the melody starts from
     Tuple d0 s4 = pick 4 [ 2, 4, 4, 7 ] s3
     rh = [ c0, c1, c0, c1, c0, c1, c6, s.cad ]
     tones deg = [ deg - 1, deg + 1, deg + 3 ]
@@ -127,10 +184,10 @@ genMelody s prog seed endDeg alt =
         doEv st (Tuple i (Tuple step len)) =
           let
             ts = tones (chordAt prog bar step)
-            strong = step `mod` 4 == 0
+            strong = step `mod` stepsPerBeat == 0
           in
             if bar == 7 && i == nEv - 1 then
-              let nd = near st.d [ endDeg ] in add st step (max len 8) nd
+              let nd = near st.d [ endDeg ] in add st step (max len (stepsPerBar / 2)) nd
             else if bar < 2 || bar >= 6 then
               if strong then
                 let Tuple j s' = pick 0 [ -2, -1, 0, 1, 2 ] st.seed
@@ -149,10 +206,10 @@ genMelody s prog seed endDeg alt =
             else
               add (st { k = st.k + 1 }) step len (fromMaybe st.d (st.motif !! st.k))
           where
-          add stt stp ln nd = stt { d = nd, notes = M.insert (bar * 16 + stp) { len: ln, d: nd } stt.notes }
+          add stt stp ln nd = stt { d = nd, notes = M.insert (bar * stepsPerBar + stp) { len: ln, d: nd } stt.notes }
       in
-        foldl doEv st2 (map (\i -> Tuple i (fromMaybe (Tuple 0 4) (evs !! i))) (0 .. (nEv - 1)))
-    final = foldl doBar { seed: s4, d: d0, motif: [], shift: 0, k: 0, notes: M.empty } (0 .. 7)
+        foldl doEv st2 (map (\i -> Tuple i (fromMaybe (Tuple 0 stepsPerBeat) (evs !! i))) (0 .. (nEv - 1)))
+    final = foldl doBar { seed: s4, d: d0, motif: [], shift: 0, k: 0, notes: M.empty } (0 .. (themeBars - 1))
   in
     final.notes
 
@@ -168,30 +225,29 @@ derive instance ordPart :: Ord Part
 -- | transposition, chords per bar and melody notes by step.
 type Sec = { t :: Part, bars :: Int, n :: Int, tr :: Int, prog :: Array (Array Int), mel :: M.Map Int MNote }
 
--- | The whole song as sections: an intro, then themes in the order A A B A C B A A (as
--- | many as fit in the song's length) and an ending. The last 30% is transposed up when
--- | the song asks for it (`modu`).
+-- | The whole song as sections: an intro, then themes in the order of `form` (as many as
+-- | fit in the song's length) and an ending. The last part is transposed up when the song
+-- | asks for it (`modu`).
 arrange :: Song -> Array Sec
 arrange s =
   let
-    barSec = 240.0 / s.bpm
+    barSec = barBeatSeconds / s.bpm
     total = round (s.len / barSec)
-    form = [ PartA, PartA, PartB, PartA, PartC, PartB, PartA, PartA ]
     blank t b = { t, bars: b, n: 0, tr: 0, prog: [], mel: M.empty }
     go acc bars cnt k =
       let
-        t = fromMaybe PartA (form !! (k `mod` 8))
+        t = fromMaybe PartA (form !! (k `mod` length form))
       in
-        if bars + 8 + 4 > total then acc
+        if bars + themeBars + introBars > total then acc
         else
           let
             n = fromMaybe 0 (M.lookup t cnt)
           in
-            go (snoc acc (blank t 8) { n = n }) (bars + 8) (M.insert t (n + 1) cnt) (k + 1)
-    body = go [ blank Intro 4 ] 4 M.empty 0
-    secs = snoc body (blank Outro 4)
+            go (snoc acc (blank t themeBars) { n = n }) (bars + themeBars) (M.insert t (n + 1) cnt) (k + 1)
+    body = go [ blank Intro introBars ] introBars M.empty 0
+    secs = snoc body (blank Outro introBars)
     -- the last stretch of the song modulates up, when the song asks for it
-    modulated pos = s.modu > 0 && toNumber pos >= toNumber total * 0.7
+    modulated pos = s.modu > 0 && toNumber pos >= toNumber total * modulateFrom
     withTr = (foldl (\a x -> { out: snoc a.out x { tr = if modulated a.pos then s.modu else 0 }, pos: a.pos + x.bars }) { out: [], pos: 0 } secs).out
   in
     map (prepare s) withTr
@@ -199,15 +255,16 @@ arrange s =
 -- | Give a section its chords and melody (the second A gets a different tail, `alt`).
 prepare :: Song -> Sec -> Sec
 prepare s x = case x.t of
-  Intro -> x { prog = map (\i -> fromMaybe [ 1 ] (s.progA !! i)) (0 .. 3) }
-  Outro -> x { prog = p1 [ 4, 5, 1, 1 ], mel = M.singleton 48 { len: 16, d: 7 } }
+  Intro -> x { prog = map (\i -> fromMaybe [ 1 ] (s.progA !! i)) (0 .. (introBars - 1)) }
+  -- the ending: IV V I I, with the key note held through the last bar
+  Outro -> x { prog = p1 [ 4, 5, 1, 1 ], mel = M.singleton ((introBars - 1) * stepsPerBar) { len: stepsPerBar, d: degreesPerOctave } }
   PartB -> theme s.progB 2 4 false
   PartC -> theme s.progC 3 4 false
   PartA -> theme s.progA 1 0 (x.n `mod` 2 == 1)
   where
+  -- each theme has its own seed (`code`) and the degree its melody ends on
   theme prog code endDeg alt = x { prog = prog, mel = genMelody s prog (s.seed * 10 + code) endDeg alt }
 
 -- | How long the song runs, in seconds (shown in the song list).
 songSeconds :: Song -> Number
-songSeconds s = toNumber (foldl (\a x -> a + x.bars) 0 (arrange s)) * 240.0 / s.bpm
-
+songSeconds s = toNumber (foldl (\a x -> a + x.bars) 0 (arrange s)) * barBeatSeconds / s.bpm

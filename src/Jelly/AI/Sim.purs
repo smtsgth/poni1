@@ -12,7 +12,8 @@ import Data.Array.ST as STA
 import Data.Array.ST.Partial as STP
 import Data.Foldable (for_, sum)
 import Data.Maybe (Maybe(..), fromMaybe)
-import Jelly.Core (Cell, Grid, byColumns, clearScore, clearedBy, colOf, cols, dxOf, garb, ix, nColors, rowOf, rows)
+import Jelly.Config (groupSize)
+import Jelly.Core (Cell, Grid, byColumns, clearScore, clearedBy, colOf, cols, dxOf, firstRow, garb, ix, nColors, rowOf, rows, spawnX, spawnY, turns)
 import Partial.Unsafe (unsafePartial)
 
 -- | Where a pair goes: the column of its first jelly and its rotation.
@@ -29,7 +30,7 @@ type Result = { g :: IGrid, chain :: Int, cleared :: Int, points :: Int, groups 
 -- | (rotation 0/2 put them one over the other, 1/3 side by side, so 22 in all for 6 columns).
 moves :: Array Move
 moves = do
-  r <- 0 .. 3
+  r <- 0 .. (turns - 1)
   x <- 0 .. (cols - 1)
   let cx = x + dxOf r
   if cx >= 0 && cx < cols then [ { x, r } ] else []
@@ -77,7 +78,7 @@ groupsOf :: IGrid -> Array (Array Int)
 groupsOf g = run do
   seen <- STA.unsafeThaw (replicate (cols * rows) false)
   res <- STA.new
-  for_ (1 .. (rows - 1)) \y -> for_ (0 .. (cols - 1)) \x -> do
+  for_ (firstRow .. (rows - 1)) \y -> for_ (0 .. (cols - 1)) \x -> do
     let i0 = ix x y
         c = colourAt i0
     s0 <- seenAt seen i0
@@ -86,7 +87,7 @@ groupsOf g = run do
       stack <- STA.unsafeThaw [ i0 ]
       grp <- STA.new
       let
-        visit qx qy = when (qx >= 0 && qx < cols && qy >= 1 && qy < rows) do
+        visit qx qy = when (qx >= 0 && qx < cols && qy >= firstRow && qy < rows) do
           let j = ix qx qy
           when (colourAt j == c) do
             sq <- seenAt seen j
@@ -127,7 +128,7 @@ runChains g0 = go g0 0 0 0
   go g chain cleared points =
     let
       groups = groupsOf g
-      gs = filter (\gp -> length gp >= 4) groups
+      gs = filter (\gp -> length gp >= groupSize) groups
     in
       if length gs == 0 then { g, chain, cleared, points, groups }
       else
@@ -142,9 +143,9 @@ place :: IGrid -> Move -> Int -> Int -> Maybe Result
 place g0 m a b = map runChains placed
   where
   cx = m.x + dxOf m.r
-  lo = min 2 (min m.x cx)
-  hi = max 2 (max m.x cx)
-  reachable = all (\x -> at g0 x 1 < 0) (lo .. hi)
+  lo = min spawnX (min m.x cx)
+  hi = max spawnX (max m.x cx)
+  reachable = all (\x -> at g0 x spawnY < 0) (lo .. hi)
   placed
     | not reachable = Nothing
     | m.r == 0 || m.r == 2 =
@@ -153,7 +154,7 @@ place g0 m a b = map runChains placed
           bottom = if m.r == 0 then a else b
           upper = if m.r == 0 then b else a
         in
-          if y < 1 then Nothing else Just (set m.x (y - 1) upper (set m.x y bottom g0))
+          if y < firstRow then Nothing else Just (set m.x (y - 1) upper (set m.x y bottom g0))
     | otherwise =
         let
           y1 = colTop g0 m.x
@@ -164,7 +165,7 @@ place g0 m a b = map runChains placed
 -- | What one more jelly could set off on grid `g`, whose same-colour groups are
 -- | `groups`: the longest chain that any single jelly dropped on top of a column
 -- | would make, and in how many of the (colour, column) cases a chain of two or
--- | more follows. Only drops that join a group up to four or more are played out,
+-- | more follows. Only drops that join a group up to `groupSize` or more are played out,
 -- | and only colours that already sit beside the landing spot can do that.
 potential :: IGrid -> Array (Array Int) -> { best :: Int, ways :: Int }
 potential g groups = foldl tally { best: 0, ways: 0 } (concatMap drops (0 .. (cols - 1)))
@@ -186,7 +187,7 @@ potential g groups = foldl tally { best: 0, ways: 0 } (concatMap drops (0 .. (co
       y = colTop g x
       beside = [ at g (x - 1) y, at g (x + 1) y, at g x (y + 1) ]
     in
-      if y < 1 then [] else map (chainFrom x y) (nub (filter (\c -> c >= 0 && c < nColors) beside))
+      if y < firstRow then [] else map (chainFrom x y) (nub (filter (\c -> c >= 0 && c < nColors) beside))
   -- the chain made by a jelly of colour c landing at (x, y)
   chainFrom x y c =
     let
@@ -195,5 +196,5 @@ potential g groups = foldl tally { best: 0, ways: 0 } (concatMap drops (0 .. (co
       d = groupOf c x (y + 1)
       total = 1 + sizeOf a + (if b /= a then sizeOf b else 0) + (if d /= a && d /= b then sizeOf d else 0)
     in
-      if total >= 4 then (runChains (set x y c g)).chain else 0
+      if total >= groupSize then (runChains (set x y c g)).chain else 0
   tally t n = { best: max t.best n, ways: if n >= 2 then t.ways + 1 else t.ways }

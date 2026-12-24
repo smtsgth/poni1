@@ -3,7 +3,7 @@
 -- | ## The life of a board (`Board.phase`)
 -- |
 -- |   Idle --spawn--> Fall --lock--> Settle --(cells landed)--> checkClear
--- |     checkClear: groups of 4+ found -> Pop --(env.pop ms)--> finishPop --> Settle (again)
+-- |     checkClear: groups of `groupSize`+ found -> Pop --(env.pop ms)--> finishPop --> Settle (again)
 -- |                 none left, garbage waiting -> dropGarbage --> Settle
 -- |                 none left, none waiting -> spawn the next pair (chain ends)
 -- |   Dead: the spawn point was blocked (`lose`).
@@ -39,7 +39,8 @@ import Data.Tuple (Tuple(..), fst, snd)
 import Jelly.AI as AI
 import Jelly.AI.Neural (Brain, rewardOf, deathReward)
 import Jelly.AI.Sim (toI)
-import Jelly.Core (AiPlan, Board, Cell, Experience, Grid, Pair, Phase(..), Piece, clearScore, dxOf, dyOf, garbageFor, ix, allCells, byColumns, cellAt, cellIx, clearedBy, colOf, colorAt, cols, emptyGrid, findGroups, garb, newCell, nextRand, randoms, rowOf, rows)
+import Jelly.Config (fallAccel, fallMs, garbageDropMax, garbageJitter, hardDropPoints, levelEveryMs, levelEveryPoints, lockMs, lockResets, lookAheadWaitMs, maxSpeedLevel, maxTries, neuralLevel, noMinChain, pairLevelStepMs, pairMinMs, pairStartMs, softDropMs, softDropPoints, softLockMs, squashMs, thinkLight)
+import Jelly.Core (AiPlan, Board, Cell, Experience, Grid, Pair, Phase(..), Piece, clearScore, dxOf, dyOf, garbageFor, ix, allCells, byColumns, cellAt, cellIx, clearedBy, colOf, colorAt, cols, emptyGrid, findGroups, garb, newCell, nextRand, randoms, rowOf, rows, spawnX, spawnY, turns)
 import Jelly.Effects (ageParticles, ageTexts, chainText, sparks)
 
 -- | What a board needs to know about the game around it. `brain` is the neural
@@ -61,6 +62,18 @@ derive instance eqAction :: Eq Action
 
 type Step = { b :: Board, evs :: Array Ev }
 
+-- | Offsets that keep the random draws for garbage and sparks apart from the board's
+-- | other draws.
+garbageSalt :: Int
+garbageSalt = 7
+
+sparkSalt :: Int
+sparkSalt = 97
+
+-- | A rival not chosen yet (see `Board.target`).
+noTarget :: Int
+noTarget = -1
+
 -- | The result of advancing a board: the new board and what happened (for sound, effects,
 -- | and learning); the caller must handle the events.
 -- | A step with no events.
@@ -74,7 +87,7 @@ newBoard :: Int -> Maybe Int -> Int -> Board
 newBoard idx cpu seed =
   { idx, cpu, grid: emptyGrid, cur: Nothing, phase: Idle, qi: 0, score: 0, chain: 0, maxChain: 0
   , acc: 0.0, lockT: 0.0, lockMoves: 0, soft: false, popT: 0.0, pending: 0, carry: 0, held: 0
-  , garbDone: false, alive: true, target: -1, parts: [], texts: [], ai: Nothing, aim: Nothing, seed
+  , garbDone: false, alive: true, target: noTarget, parts: [], texts: [], ai: Nothing, aim: Nothing, seed
   }
 
 resetBoard :: Env -> Board -> Step
@@ -83,24 +96,24 @@ resetBoard env b = spawn env (newBoard b.idx b.cpu b.seed)
 fallOffset :: Env -> Board -> Number
 fallOffset env b = if grounded b then 0.0 else min 1.0 (b.acc / speed env b)
 
--- | Bring in the next pair at column 2, row 1 (top of the board), or lose if that spot is
+-- | Bring in the next pair at the spawn point (`spawnX`, `spawnY`), or lose if that spot is
 -- | taken. A CPU also decides here where to put the pair (`AI.plan`); the neural CPU may
 -- | first take a quick plan and ask for a better one (`EvThink`, see `Env.ask`).
 spawn :: Env -> Board -> Step
 spawn env b =
   let
     p = pairAt env b.qi
-    piece = { x: 2, y: 1, r: 0, a: p.a, b: p.b }
+    piece = { x: spawnX, y: spawnY, r: 0, a: p.a, b: p.b }
     -- a chain that stopped short of 連鎖縛り leaves nothing to send
     b1 = b { qi = b.qi + 1, cur = Just piece, acc = 0.0, lockT = 0.0, lockMoves = 0, garbDone = false, chain = 0, soft = false, held = 0 }
   in
-    if isJust (cellAt b.grid 2 1) then lose b1
+    if isJust (cellAt b.grid spawnX spawnY) then lose b1
     else
       let
         Tuple s' _ = nextRand b1.seed
         -- with `ask`, a CPU that looks ahead first takes the quick choice and the
         -- looking ahead is left to whoever handles `EvThink`
-        lookingAhead = env.ask && b1.cpu == Just AI.neuralLevel && maybe false (\br -> br.deep && br.think > 0) env.brain
+        lookingAhead = env.ask && b1.cpu == Just neuralLevel && maybe false (\br -> br.deep && br.think > thinkLight) env.brain
         brain = if lookingAhead then map (_ { deep = false }) env.brain else env.brain
         ai = map (\lv -> hold lookingAhead (noWait env (heed env b1 lv (AI.plan env.minChain brain lv b1.grid piece (pairAt env b1.qi) b1.seed)))) b1.cpu
         asks = if lookingAhead then [ EvThink { idx: b.idx, qi: b1.qi, grid: toI b1.grid, cur: piece, nx: pairAt env b1.qi, seed: b1.seed } ] else []
@@ -116,12 +129,12 @@ spawn env b =
 -- | (`AI.counter`). Less than that it lets fall, rather than break up what it is building.
 heed :: Env -> Board -> Int -> AiPlan -> AiPlan
 heed env b lv p = case b.cur of
-  Just c | b.pending >= env.alarm && (lv == AI.neuralLevel || env.minChain > 1) -> AI.counter b.grid c p
+  Just c | b.pending >= env.alarm && (lv == neuralLevel || env.minChain > noMinChain) -> AI.counter b.grid c p
   _ -> p
 
--- | While its look-ahead is out, a CPU waits (up to 1.2 s) for the answer.
+-- | While its look-ahead is out, a CPU waits (up to `lookAheadWaitMs`) for the answer.
 hold :: Boolean -> AiPlan -> AiPlan
-hold on a = if on then a { t = -1200.0 } else a
+hold on a = if on then a { t = -lookAheadWaitMs } else a
 
 -- | With `quick`, a CPU starts moving the moment its pair appears; otherwise
 -- | `env.wait` ms are added to its pause.
@@ -142,14 +155,14 @@ lesson b extra next = case b.aim of
   Just m | isJust next || extra /= 0.0 -> [ EvLearn { feat: m.feat, reward: rewardOf (b.score - m.score) + extra, next } ]
   _ -> []
 
--- | Drop the pair straight down and lock it at once; 2 points per row it fell.
+-- | Drop the pair straight down and lock it at once; `hardDropPoints` per row it fell.
 hardDrop :: Board -> Step
 hardDrop b = case b.cur of
   Just _ | b.phase == Fall -> go b 0
   _ -> quiet b
   where
   go bb n =
-    if grounded bb then lock bb { score = bb.score + n * 2 }
+    if grounded bb then lock bb { score = bb.score + n * hardDropPoints }
     else go (bb { cur = map (\c -> c { y = c.y + 1 }) bb.cur }) (n + 1)
 
 -- | A key press for a board. `rep` is true for a key repeat (held down), which must not
@@ -197,7 +210,7 @@ gravity g = byColumns Nothing column
     in
       replicate gap Nothing <> mapWithIndex settle cells
 
--- | Clear any groups of four, or, when none are left, drop waiting garbage
+-- | Clear any groups big enough to pop, or, when none are left, drop waiting garbage
 -- | (once per turn) or bring in the next pair.
 checkClear :: Env -> Board -> Step
 checkClear env b = case findGroups (colorAt b.grid) of
@@ -206,7 +219,7 @@ checkClear env b = case findGroups (colorAt b.grid) of
     else spawn env b
   gs -> popGroups env b gs
 
--- | Start popping the groups of four or more: score them, count the chain,
+-- | Start popping the groups that are big enough: score them, count the chain,
 -- | and send or cancel garbage with what they earn. Under 連鎖縛り (`env.minChain`) a
 -- | chain shorter than that sends nothing: its garbage can still cancel what is coming,
 -- | and the rest is held until a link reaches the number, which sends it all (it is lost
@@ -225,7 +238,7 @@ popGroups env b gs =
     att = if chain >= env.minChain then total - off else 0
     -- under 連鎖縛り the first link that can send picks its rival afresh, as the first
     -- link of a chain does without the rule
-    target = if env.minChain > 1 && chain == env.minChain then -1 else b.target
+    target = if env.minChain > noMinChain && chain == env.minChain then noTarget else b.target
     b1 = b
       { grid = foldl markPop b.grid (clearedBy (colorAt b.grid) gs)
       , chain = chain, maxChain = max b.maxChain chain, score = b.score + gained
@@ -240,12 +253,12 @@ popGroups env b gs =
     Just c -> fromMaybe g (updateAt i (Just c { pop = true }) g)
     Nothing -> g
 
--- | Drop up to 30 waiting garbage jellies, spread evenly over the columns;
+-- | Drop up to `garbageDropMax` waiting garbage jellies, spread evenly over the columns;
 -- | the leftover few go to randomly chosen columns.
 dropGarbage :: Board -> Step
 dropGarbage b =
   let
-    n = min b.pending 30
+    n = min b.pending garbageDropMax
     rs = randoms b.seed (cols + cols)
     r i = fromMaybe 0.0 (rs !! i)
     order = map fst (sortBy (comparing snd) (map (\x -> Tuple x (r x)) (0 .. (cols - 1))))
@@ -255,13 +268,13 @@ dropGarbage b =
     addCol g x =
       let
         h = height g x
-        jitter = r (cols + x) * 0.6
+        jitter = r (cols + x) * garbageJitter
         add gg k =
           let y = rows - 1 - h - k
           in if y < 0 then gg else setCell x y (Just (newCell garb) { oy = -(toNumber rows) - jitter }) gg
       in
         foldl add g (0 .. (count x - 1))
-    Tuple s' _ = nextRand (b.seed + 7)
+    Tuple s' _ = nextRand (b.seed + garbageSalt)
   in
     { b: b { grid = foldl addCol b.grid (0 .. (cols - 1)), pending = b.pending - n, seed = s' }, evs: [ EvGarbage ] }
 
@@ -270,7 +283,7 @@ finishPop :: Board -> Board
 finishPop b =
   let
     popped = filter (\i -> maybe false _.pop (cellIx b.grid i)) allCells
-    spark k i = sparks (b.seed + k + i * 97) b.chain (colOf i) (rowOf i) (fromMaybe 0 (map _.c (cellIx b.grid i)))
+    spark k i = sparks (b.seed + k + i * sparkSalt) b.chain (colOf i) (rowOf i) (fromMaybe 0 (map _.c (cellIx b.grid i)))
     cleared = map (\m -> if maybe false _.pop m then Nothing else m) b.grid
   in
     b
@@ -280,17 +293,17 @@ finishPop b =
       , seed = b.seed + length popped
       }
 
--- | Milliseconds the pair takes to fall one row: 800 at the start, 55 faster per level,
--- | at best 120; 40 while the down key is held. The level goes up every 25 s in battles
--- | and every 3000 points when playing alone (at most level 12).
+-- | Milliseconds the pair takes to fall one row: `pairStartMs` at the start and faster by
+-- | the level, or `softDropMs` while the down key is held. The level goes up with time in
+-- | battles and with points when playing alone.
 speed :: Env -> Board -> Number
 speed env b =
-  if b.soft then 40.0
+  if b.soft then softDropMs
   else
     let
-      lvl = min 12 (if env.players > 1 then floor (env.elapsed / 25000.0) else b.score / 3000)
+      lvl = min maxSpeedLevel (if env.players > 1 then floor (env.elapsed / levelEveryMs) else b.score / levelEveryPoints)
     in
-      max 120.0 (800.0 - toNumber lvl * 55.0)
+      max pairMinMs (pairStartMs - toNumber lvl * pairLevelStepMs)
 
 -- | Advance one board by dt milliseconds. What happens depends on the phase: Fall moves
 -- | the pair (and the CPU's keys), Settle lets cells land, then checks for groups, and Pop
@@ -298,7 +311,7 @@ speed env b =
 update :: Env -> Number -> Board -> Step
 update env dt b0 =
   let
-    unsquash c = if c.sq > 0.0 then c { sq = max 0.0 (c.sq - dt / 420.0) } else c
+    unsquash c = if c.sq > 0.0 then c { sq = max 0.0 (c.sq - dt / squashMs) } else c
     b = b0 { parts = ageParticles dt b0.parts, texts = ageTexts dt b0.texts, grid = map (map unsquash) b0.grid }
   in
     case b.phase of
@@ -321,15 +334,15 @@ update env dt b0 =
       _ -> quiet b
 
 -- | A jelly above its place falls faster and faster, and squashes when it lands.
--- | `ms` is how long one row takes to fall (150 is the original feel); 0 lands at once.
+-- | `ms` is how long one row takes to fall (`fallMs` is the original feel); 0 lands at once.
 fallCell :: Number -> Number -> Cell -> Cell
 fallCell ms dt c
   | c.oy >= 0.0 = c
   | ms <= 0.0 = c { oy = 0.0, vy = 0.0 }
   | otherwise =
       let
-        k = 150.0 / ms
-        vy = c.vy + dt * 0.00009 * k * k
+        k = fallMs / ms
+        vy = c.vy + dt * fallAccel * k * k
         oy = c.oy + vy * dt
       in
         if oy >= 0.0 then c { oy = 0.0, vy = 0.0, sq = 1.0 } else c { oy = oy, vy = vy }
@@ -338,8 +351,8 @@ appendEvs :: Array Ev -> Step -> Step
 appendEvs evs st = st { evs = evs <> st.evs }
 
 -- | The pair falls one row per `speed` ms. Once it rests on something, it locks after
--- | 500 ms (120 with soft drop); each move or turn restarts this timer, up to 15 times
--- | (`touched`), so the player cannot stall forever.
+-- | `lockMs` (`softLockMs` with soft drop); each move or turn restarts this timer, up to
+-- | `lockResets` times (`touched`), so the player cannot stall forever.
 fallTick :: Env -> Number -> Board -> Step
 fallTick env dt b0 =
   let
@@ -347,7 +360,7 @@ fallTick env dt b0 =
     b1 = if b0.soft && not (grounded b0) then b0 { lockT = 0.0 } else b0
     -- one row of fall per `gi` of accumulated time
     stepDown bb = bb { acc = bb.acc - gi }
-    fallOne bb = bb { cur = map (\c -> c { y = c.y + 1 }) bb.cur, score = bb.score + (if bb.soft then 1 else 0) }
+    fallOne bb = bb { cur = map (\c -> c { y = c.y + 1 }) bb.cur, score = bb.score + (if bb.soft then softDropPoints else 0) }
     drop bb
       | bb.acc < gi = bb
       | otherwise =
@@ -361,14 +374,14 @@ fallTick env dt b0 =
       let
         b3 = b2 { acc = 0.0, lockT = b2.lockT + dt }
       in
-        if b3.lockT > (if b3.soft then 120.0 else 500.0) then lock b3 else quiet b3
+        if b3.lockT > (if b3.soft then softLockMs else lockMs) then lock b3 else quiet b3
     else quiet b2
 
 -- | A CPU board presses one key towards its planned placement every few
 -- | moments, then drops the pair.
 -- | `ai.t` counts up from a negative start (the CPU's pause, `AI.plan`/`noWait`/`hold`);
 -- | when it reaches the CPU's step time a key is pressed: first turns, then moves, then
--- | the drop. `tries` counts blocked keys; at 6 the CPU gives up and just drops.
+-- | the drop. `tries` counts blocked keys; at `maxTries` the CPU gives up and just drops.
 think :: Env -> Number -> Board -> Step
 think env dt b = case b.ai, b.cur, b.cpu of
   Just a, Just c, Just lv ->
@@ -384,17 +397,17 @@ think env dt b = case b.ai, b.cur, b.cpu of
           b0 = b { aim = map (_ { feat = p.feat }) b.aim }
           a0 = p { t = 0.0 }
         in
-          if c.r /= p.r && p.tries < 6 then
+          if c.r /= p.r && p.tries < maxTries then
             let
-              d = (p.r - c.r + 4) `mod` 4
+              d = (p.r - c.r + turns) `mod` turns
             in
-              case rotate (if d == 3 then -1 else 1) b0 of
+              case rotate (if d == turns - 1 then -1 else 1) b0 of
                 Just b' -> quiet (b' { ai = Just a0 })
                 Nothing -> quiet (b0 { ai = Just a0 { tries = p.tries + 1 } })
-          else if c.x /= p.x && p.tries < 6 then
+          else if c.x /= p.x && p.tries < maxTries then
             case move (if p.x > c.x then 1 else -1) b0 of
               Just b' -> quiet (b' { ai = Just a0 })
-              Nothing -> quiet (b0 { ai = Just a0 { tries = 6 } })
+              Nothing -> quiet (b0 { ai = Just a0 { tries = maxTries } })
           else if tr.hardDrop then hardDrop (b0 { ai = Nothing })
           else quiet (b0 { ai = Nothing, soft = true })
   _, _, _ -> quiet b
@@ -440,10 +453,10 @@ ghostCells b = case b.cur of
 
 -- | The stack has reached just below the spawn point.
 inDanger :: Board -> Boolean
-inDanger b = isJust (cellAt b.grid 2 2) || isJust (cellAt b.grid 2 3)
+inDanger b = isJust (cellAt b.grid spawnX (spawnY + 1)) || isJust (cellAt b.grid spawnX (spawnY + 2))
 
 touched :: Board -> Board
-touched b = if grounded b && b.lockMoves < 15 then b { lockT = 0.0, lockMoves = b.lockMoves + 1 } else b
+touched b = if grounded b && b.lockMoves < lockResets then b { lockT = 0.0, lockMoves = b.lockMoves + 1 } else b
 
 -- | Move the pair sideways by `d` columns; Nothing if it does not fit.
 move :: Int -> Board -> Maybe Board
@@ -458,8 +471,8 @@ rotate :: Int -> Board -> Maybe Board
 rotate dir b = case b.cur of
   Just c | b.phase == Fall ->
     let
-      nr = (c.r + dir + 4) `mod` 4
-      flip = (c.r + 2) `mod` 4
+      nr = (c.r + dir + turns) `mod` turns
+      flip = (c.r + turns / 2) `mod` turns
       tries =
         [ c { r = nr }
         , c { r = nr, x = c.x - dxOf nr }

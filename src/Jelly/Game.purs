@@ -36,33 +36,82 @@ import Jelly.App (App, applyTile, ensurePairs, envOf, firstHuman, modifyBoard, p
 import Jelly.Backgrounds (tiles)
 import FFI.Worker as W
 import Jelly.AI.Neural (brainOf, planOn)
+import Jelly.Config (answeredPauseMs, seedMax)
 import Jelly.Core (AiPlan, Board, Phase(..))
 import Jelly.Net as Net
 import Jelly.Dom as D
+import Jelly.Ids as Id
+import Jelly.Protocol (fieldSep, listSep, placeTag, workerScript)
 import Jelly.Logic (Action(..), Ev(..), Step, Thought, input, newBoard, resetBoard, update)
 import Jelly.Music as Music
-import Jelly.Players (assignKeys, boardLabel, cpuLevel, cpuName)
+import Jelly.Players (assignKeys, boardLabel, cpuLevel, cpuName, playerName)
 import Jelly.Settings as S
-import Jelly.Sound (Wave(..))
+import Jelly.Sound (Beep, Wave(..))
 import Jelly.Sound as A
 import Jelly.Brain (learnFrom, rememberGame)
 import Jelly.Practice (pausePracticeForPlay)
 import Jelly.View (Panel(..), banner, clearBoards, makeBoard, showPanel)
 
+-- ---- sounds ----
+
+moveSound :: Beep
+moveSound = { hz: 330.0, sec: 0.04, wave: Triangle, vol: 0.04, slide: 0.0 }
+
+turnSound :: Beep
+turnSound = { hz: 520.0, sec: 0.06, wave: Sine, vol: 0.05, slide: 1.4 }
+
+lockSound :: Beep
+lockSound = { hz: 180.0, sec: 0.1, wave: Sine, vol: 0.08, slide: 0.6 }
+
+garbageSound :: Beep
+garbageSound = { hz: 120.0, sec: 0.25, wave: Square, vol: 0.05, slide: 0.5 }
+
+loseSound :: Beep
+loseSound = { hz: 300.0, sec: 0.5, wave: Triangle, vol: 0.08, slide: 0.3 }
+
+-- | A chain link plays the notes of `chainChord` (semitones) one after another,
+-- | `chainNoteGapMs` apart, the whole chord rising by `chainRise` semitones a link.
+chainChord :: Array Int
+chainChord = [ 0, 4, 7, 12 ]
+
+chainNoteGapMs :: Int
+chainNoteGapMs = 55
+
+chainRise :: Int
+chainRise = 2
+
+-- | The pitch the chord is built on (Hz) and each of its notes.
+chainBaseHz :: Number
+chainBaseHz = 440.0
+
+chainNote :: Number -> Beep
+chainNote hz = { hz, sec: 0.12, wave: Sine, vol: 0.07, slide: 0.0 }
+
 -- ---- events ----
 
 sfx :: Ev -> Effect Unit
 sfx = case _ of
-  EvMove -> A.tone 330.0 0.04 Triangle 0.04 0.0
-  EvRotate -> A.tone 520.0 0.06 Sine 0.05 1.4
-  EvLock -> A.tone 180.0 0.1 Sine 0.08 0.6
-  EvChain c -> for_ (zip [ 0, 4, 7, 12 ] [ 0, 55, 110, 165 ]) \(Tuple st ms) ->
-    D.after ms (A.tone (440.0 * Number.pow 2.0 (toNumber (st + c * 2) / 12.0)) 0.12 Sine 0.07 0.0)
-  EvGarbage -> A.tone 120.0 0.25 Square 0.05 0.5
-  EvLose -> A.tone 300.0 0.5 Triangle 0.08 0.3
+  EvMove -> A.beep moveSound
+  EvRotate -> A.beep turnSound
+  EvLock -> A.beep lockSound
+  EvChain c -> for_ (zip chainChord (map (_ * chainNoteGapMs) (0 .. (length chainChord - 1)))) \(Tuple st ms) ->
+    D.after ms (A.beep (chainNote (chainBaseHz * Number.pow 2.0 (toNumber (st + c * chainRise) / 12.0))))
+  EvGarbage -> A.beep garbageSound
+  EvLose -> A.beep loseSound
   EvAttack _ -> pure unit
   EvLearn _ -> pure unit
   EvThink _ -> pure unit
+
+-- | How long after the last board is lost the winner's result is shown (ms).
+resultDelayMs :: Int
+resultDelayMs = 900
+
+-- | The pause button's two labels.
+pauseLabel :: String
+pauseLabel = "一時停止"
+
+resumeLabel :: String
+resumeLabel = "つづける"
 
 -- | The sound each event makes. In a chain, the pitch rises with its length.
 -- | Store a board's new state and act on its events.
@@ -94,33 +143,34 @@ think app t = do
   mw <- case st of
     Just w -> pure w
     Nothing -> do
-      w <- W.spawn "js/worker.js"
+      w <- W.spawn workerScript
       for_ w \x -> W.onMessage x (landed app)
       Ref.write (Just w) app.thinker
       pure w
   case mw of
-    Just w -> W.post w (joinWith ";" [ "P", show t.idx, show t.qi, show g.think, show (ruleOf g), show brain.explore, show t.seed, show t.cur.x, show t.cur.r, show t.cur.a, show t.cur.b, show t.nx.a, show t.nx.b, joinWith "," (map show t.grid), Net.toBase64 m.net ])
+    Just w -> W.post w (joinWith fieldSep [ placeTag, show t.idx, show t.qi, show g.think, show (ruleOf g), show brain.explore, show t.seed, show t.cur.x, show t.cur.r, show t.cur.a, show t.cur.b, show t.nx.a, show t.nx.b, joinWith listSep (map show t.grid), Net.toBase64 m.net ])
     Nothing -> settle app t.idx t.qi (planOn (ruleOf g) brain t.grid t.cur t.nx t.seed)
 
 -- | The worker's answer: "P;board;counter;column;rotation;features". (The request that
 -- | `think` sends is "P;board;counter;think;minChain;explore;seed;x;rotation;colourA;colourB;
 -- | nextA;nextB;grid as comma-separated colours;network as base64".)
 landed :: App -> String -> Effect Unit
-landed app msg = case split (Pattern ";") msg of
-  [ "P", idx, qi, x, r, feat ]
-    | Just i <- fromString idx
+landed app msg = case split (Pattern fieldSep) msg of
+  [ tag, idx, qi, x, r, feat ]
+    | tag == placeTag
+    , Just i <- fromString idx
     , Just q <- fromString qi
     , Just x' <- fromString x
     , Just r' <- fromString r ->
-        settle app i q { x: x', r: r', t: 0.0, tries: 0, feat: mapMaybe Number.fromString (split (Pattern ",") feat) }
+        settle app i q { x: x', r: r', t: 0.0, tries: 0, feat: mapMaybe Number.fromString (split (Pattern listSep) feat) }
   _ -> pure unit
 
 -- | Aim for the placement thought out ahead, if that board is still on the same pair
 -- | (`qi` is the board's pair counter; an answer for an older pair is thrown away).
--- | The CPU's pause is cut short to 60 ms: it had been holding still for this answer.
+-- | The CPU's pause is cut short to `answeredPauseMs`: it had been holding still for this answer.
 settle :: App -> Int -> Int -> AiPlan -> Effect Unit
 settle app idx qi p = modifyBoard app idx \b -> case b.ai of
-  Just a | b.qi == qi && b.alive && p.tries == 0 -> b { ai = Just a { x = p.x, r = p.r, feat = p.feat, t = max a.t (-60.0) }, aim = map (_ { feat = p.feat }) b.aim }
+  Just a | b.qi == qi && b.alive && p.tries == 0 -> b { ai = Just a { x = p.x, r = p.r, feat = p.feat, t = max a.t (-answeredPauseMs) }, aim = map (_ { feat = p.feat }) b.aim }
   _ -> b
 
 -- | Send garbage to the current target while a chain lasts, else to a random rival.
@@ -166,7 +216,7 @@ build app = do
   vs <- for (zip idxs (zip seats keys)) \(Tuple i (Tuple seat k)) ->
     makeBoard (boardLabel g.players i seat k)
   bs <- for (zip idxs seats) \(Tuple i seat) ->
-    newBoard i (cpuLevel seat) <$> randomInt 1 2000000000
+    newBoard i (cpuLevel seat) <$> randomInt 1 seedMax
   Ref.write bs app.boards
   Ref.write vs app.views
   Ref.write (replicate g.players padIdle) app.pads
@@ -199,7 +249,7 @@ start app = do
   bs <- Ref.read app.boards
   for_ bs \b -> applyStep app b.idx (resetBoard env b)
   showPanel NoPanel
-  D.byId "pz" >>= (_ `D.setText` "一時停止")
+  D.byId Id.pause >>= (_ `D.setText` pauseLabel)
   Music.start app.music app.notify
 
 -- | Move every board on by dt milliseconds (not while paused). After the game ends the
@@ -259,9 +309,9 @@ checkEnd app = do
       finish app g.hi
       withView app w.idx (_ `banner` "かち！")
       modifyBoard app w.idx (_ { phase = Idle, cur = Nothing })
-      D.after 900 $ showPanel $ ResultPanel ("P" <> show (w.idx + 1) <> " のかち！")
+      D.after resultDelayMs $ showPanel $ ResultPanel (playerName w.idx <> " のかち！")
         (maybe "おめでとう！" (\lv -> "CPU " <> cpuName lv <> " のかち") w.cpu
-          <> "　最大連鎖 " <> joinWith "・" (map (\x -> "P" <> show (x.idx + 1) <> " " <> show x.maxChain) bs))
+          <> "　最大連鎖 " <> joinWith "・" (map (\x -> playerName x.idx <> " " <> show x.maxChain) bs))
     Draw -> do
       finish app g.hi
       showPanel (ResultPanel "ひきわけ" "")
@@ -272,8 +322,8 @@ togglePause app = do
   when g.running do
     let p = not g.paused
     Ref.write g { paused = p } app.g
-    D.byId "pz" >>= (_ `D.setText` (if p then "つづける" else "一時停止"))
-    D.byId "pov" >>= (_ `D.setHidden` (not p))
+    D.byId Id.pause >>= (_ `D.setText` (if p then resumeLabel else pauseLabel))
+    D.byId Id.pauseOverlay >>= (_ `D.setHidden` (not p))
     if p then A.suspend else A.resume
 
 -- | Best chain and high score in the side panel (shown for one player).
@@ -282,6 +332,6 @@ updSide app = do
   g <- Ref.read app.g
   bs <- Ref.read app.boards
   let b0 = bs !! 0
-  D.byId "mc" >>= (_ `D.setText` show (fromMaybe 0 (map _.maxChain b0)))
-  D.byId "hs" >>= (_ `D.setText` show (max g.hi (if g.players == 1 then fromMaybe 0 (map _.score b0) else 0)))
+  D.byId Id.bestChain >>= (_ `D.setText` show (fromMaybe 0 (map _.maxChain b0)))
+  D.byId Id.highScore >>= (_ `D.setText` show (max g.hi (if g.players == 1 then fromMaybe 0 (map _.score b0) else 0)))
 

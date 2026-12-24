@@ -32,6 +32,48 @@ palette c = case c of
   4 -> { b: "#a660ff", l: "#e3cbff", d: "#6a2cc0" }
   _ -> { b: "#c3c6d6", l: "#ffffff", d: "#6f7388" }
 
+-- ---- the look of a jelly ----
+
+-- | A jelly's radius as a share of a cell: a little over half, so that neighbours touch.
+radiusShare :: Number
+radiusShare = 0.515
+
+-- | A landing jelly wobbles `squashSwings` times as it settles, up to `squashDepth` wider
+-- | and narrower.
+squashSwings :: Number
+squashSwings = 3.0
+
+squashDepth :: Number
+squashDepth = 0.28
+
+-- | Room around a jelly in its cached picture: a share of its size plus some pixels.
+stampSlack :: Number
+stampSlack = 1.06
+
+stampPad :: Int
+stampPad = 4
+
+-- | Eyes close for `blinkFor` seconds every `blinkEvery`; the position of a jelly shifts
+-- | its moment (by these seconds per pixel), so that neighbours do not blink together.
+blinkEvery :: Number
+blinkEvery = 4.0
+
+blinkFor :: Number
+blinkFor = 0.12
+
+blinkShift :: { x :: Number, y :: Number }
+blinkShift = { x: 0.0031, y: 0.0009 }
+
+faceColour :: String
+faceColour = "#24122e"
+
+-- | How far the eyes and cheeks sit from the middle (in radii).
+eyeSpread :: Number
+eyeSpread = 0.27
+
+cheekSpread :: Number
+cheekSpread = 0.5
+
 -- | `scale` size (popping shrinks it); `sq` squash from 0 to 1; `glow` white rim for the
 -- | piece in hand; `faceOnly` only the face, as the body is drawn by `Render.Pile` for a
 -- | joined group; `gloss` the highlight a joined group shows on its upper-left corner;
@@ -50,7 +92,7 @@ blob :: Ctx -> Number -> Number -> Number -> Number -> Int -> BlobOpts -> Effect
 blob g s now x y c o =
   if o.sq == 0.0 && (o.scale == 1.0 || o.noFace) then do
     let
-      n = ceil (s * o.scale * 1.06) + 4
+      n = ceil (s * o.scale * stampSlack) + stampPad
       half = toNumber n / 2.0
       key = "blob" <> show c <> "/" <> show s <> "/" <> show o.scale <> "/" <> show blink
         <> show o.worried <> show o.faceOnly <> show o.gloss <> show o.noFace <> show o.glow
@@ -62,19 +104,19 @@ blob g s now x y c o =
     paintBlob g s c o blink
     restore g
   where
-  blink = blinking (now / 1000.0 + x * 0.0031 + y * 0.0009)
+  blink = blinking (now / 1000.0 + x * blinkShift.x + y * blinkShift.y)
 
--- | Eyes close briefly every four seconds; `phase` is in seconds.
+-- | Eyes close briefly every `blinkEvery` seconds; `phase` is in seconds.
 blinking :: Number -> Boolean
-blinking phase = phase - 4.0 * toNumber (floor (phase / 4.0)) < 0.12
+blinking phase = phase - blinkEvery * toNumber (floor (phase / blinkEvery)) < blinkFor
 
 paintBlob :: Ctx -> Number -> Int -> BlobOpts -> Boolean -> Effect Unit
 paintBlob g s c o blink = do
   let
     k = palette c
-    r = s * 0.515 * o.scale
+    r = s * radiusShare * o.scale
     tt = 1.0 - o.sq
-    w = sin (tt * pi * 3.0) * o.sq * 0.28
+    w = sin (tt * pi * squashSwings) * o.sq * squashDepth
     sx = 1.0 + w
     sy = 1.0 - w
   save g
@@ -97,12 +139,12 @@ paintBlob g s c o blink = do
     ellipse g (-r * 0.38) (-r * 0.45) (r * 0.22) (r * 0.13) (-0.6)
     fill g
   when (not o.noFace) do
-    fillStyle g "#24122e"
-    strokeStyle g "#24122e"
+    fillStyle g faceColour
+    strokeStyle g faceColour
     lineWidth g (r * 0.06)
     roundCaps g
     if c == garb then do
-      for_ [ -0.27, 0.27 ] \ex -> do
+      for_ [ -eyeSpread, eyeSpread ] \ex -> do
         beginPath g
         moveTo g (ex * r - r * 0.1) (-r * 0.08)
         lineTo g (ex * r + r * 0.1) (r * 0.04)
@@ -115,7 +157,7 @@ paintBlob g s c o blink = do
       quadTo g (r * 0.07) (r * 0.4) (r * 0.15) (r * 0.32)
       stroke g
     else do
-      for_ [ -0.27, 0.27 ] \ex -> do
+      for_ [ -eyeSpread, eyeSpread ] \ex -> do
         beginPath g
         ellipse g (ex * r) (-0.02 * r) (r * 0.09) (if blink then r * 0.02 else r * 0.14) 0.0
         fill g
@@ -123,7 +165,7 @@ paintBlob g s c o blink = do
       if o.worried then arc g 0.0 (r * 0.38) (r * 0.1) 3.6 5.8 else arc g 0.0 (r * 0.2) (r * 0.12) 0.3 2.84
       stroke g
       fillStyle g "rgba(255,90,140,.35)"
-      for_ [ -0.5, 0.5 ] \ex -> do
+      for_ [ -cheekSpread, cheekSpread ] \ex -> do
         beginPath g
         ellipse g (ex * r) (r * 0.2) (r * 0.12) (r * 0.07) 0.0
         fill g

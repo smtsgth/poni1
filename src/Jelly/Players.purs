@@ -1,6 +1,6 @@
 -- | Who sits at each board (person or CPU) and which keys they use.
 -- |
--- | A `Seat` is a person or a CPU of some level (0 weak, 1 usual, 2 strong, 3 neural). It is
+-- | A `Seat` is a person or a CPU of some level (`Jelly.Config`). It is
 -- | saved as a short code ("h", "c0".."c3"). `assignKeys` decides the controls from who the
 -- | people are: one person may use every key; two share the keyboard (WASD side and arrow
 -- | side); a third and fourth use controllers.
@@ -17,14 +17,16 @@ module Jelly.Players
   , keyAction
   , boardLabel
   , controlsHelp
+  , playerName
   ) where
 
 import Prelude
 
-import Data.Array (catMaybes, elemIndex, filter, length, mapWithIndex, (..), (!!))
+import Data.Array (catMaybes, elemIndex, filter, find, length, mapWithIndex, (:), (..), (!!))
 import Data.Foldable (oneOf)
 import Data.Maybe (Maybe(..))
 import Data.String (joinWith)
+import Jelly.Config (neuralLevel, strongLevel, usualLevel, weakLevel)
 import Jelly.Logic (Action(..))
 
 -- | A person, or a CPU of the given level.
@@ -38,29 +40,22 @@ seatCode = case _ of
   Human -> "h"
   Cpu lv -> "c" <> show lv
 
--- | Read a saved seat code back (Nothing if it is not a known one).
+-- | Read a saved seat code back (Nothing if it is not one of the choices).
 parseSeat :: String -> Maybe Seat
-parseSeat = case _ of
-  "h" -> Just Human
-  "c0" -> Just (Cpu 0)
-  "c1" -> Just (Cpu 1)
-  "c2" -> Just (Cpu 2)
-  "c3" -> Just (Cpu 3)
-  _ -> Nothing
+parseSeat code = map _.seat (find (\c -> seatCode c.seat == code) seatChoices)
 
 -- | The first seat is a person, the others a usual CPU.
 defaultSeat :: Int -> Seat
-defaultSeat i = if i == 0 then Human else Cpu 1
+defaultSeat i = if i == 0 then Human else Cpu usualLevel
+
+-- | The CPU strengths offered in the seat menus.
+menuLevels :: Array Int
+menuLevels = [ weakLevel, usualLevel, strongLevel, neuralLevel ]
 
 -- | The choices in the seat menus, in order.
 seatChoices :: Array { seat :: Seat, label :: String }
 seatChoices =
-  [ { seat: Human, label: "にんげん" }
-  , { seat: Cpu 0, label: "CPU " <> cpuName 0 }
-  , { seat: Cpu 1, label: "CPU " <> cpuName 1 }
-  , { seat: Cpu 2, label: "CPU " <> cpuName 2 }
-  , { seat: Cpu 3, label: "CPU " <> cpuName 3 }
-  ]
+  { seat: Human, label: "にんげん" } : map (\lv -> { seat: Cpu lv, label: "CPU " <> cpuName lv }) menuLevels
 
 -- | CPU strength as boards store it: Nothing for a person.
 cpuLevel :: Seat -> Maybe Int
@@ -70,17 +65,21 @@ cpuLevel = case _ of
 
 -- | The name of a CPU level as shown (weak, usual, strong, neural; the teacher counts as strong).
 cpuName :: Int -> String
-cpuName = case _ of
-  0 -> "よわい"
-  1 -> "ふつう"
-  3 -> "ニューラル"
-  _ -> "つよい"
+cpuName lv
+  | lv == weakLevel = "よわい"
+  | lv == usualLevel = "ふつう"
+  | lv == neuralLevel = "ニューラル"
+  | otherwise = "つよい"
 
 -- | Keys for each seat. A lone person may use every key; with several,
 -- | the first two share the keyboard and the rest use game controllers.
 data Keys = AllKeys | LeftKeys | RightKeys | PadKeys Int | NoKeys
 
 derive instance eqKeys :: Eq Keys
+
+-- | How many people the keyboard serves (WASD and arrows); further ones use controllers.
+keyboardPlayers :: Int
+keyboardPlayers = 2
 
 -- | The keys of each seat, in seat order (CPUs get none).
 assignKeys :: Array Seat -> Array Keys
@@ -93,7 +92,7 @@ assignKeys seats = mapWithIndex keysOf seats
       | length humans == 1 -> AllKeys
       | k == 0 -> LeftKeys
       | k == 1 -> RightKeys
-      | otherwise -> PadKeys (k - 2)
+      | otherwise -> PadKeys (k - keyboardPlayers)
 
 -- | Keys of the left player (WASD): move, soft drop, turn right (W), turn left (Q), hard drop (space).
 leftAction :: String -> Maybe Action
@@ -145,7 +144,11 @@ boardLabel players i seat keys = case players, seat, keys of
   _, _, PadKeys k -> p <> "（パッド" <> show (k + 1) <> "）"
   _, _, _ -> p
   where
-  p = "P" <> show (i + 1)
+  p = playerName i
+
+-- | The short name of the player at board `i` (from 0).
+playerName :: Int -> String
+playerName i = "P" <> show (i + 1)
 
 -- | The controls line on the setup screen.
 controlsHelp :: Array Seat -> String
@@ -154,7 +157,7 @@ controlsHelp seats = case length (filter (_ == Human) seats) of
   1 -> "操作：←→ 移動 ／ ↓ はやく ／ ↑・X 右回転 ／ Z 左回転 ／ スペース 一気に落とす"
   _ -> joinWith "　" (catMaybes (mapWithIndex help (assignKeys seats)))
   where
-  help i k = map (\d -> "P" <> show (i + 1) <> "：" <> d) case k of
+  help i k = map (\d -> playerName i <> "：" <> d) case k of
     LeftKeys -> Just "A D 移動・S はやく・W Q 回転・スペース 一気"
     RightKeys -> Just "←→ 移動・↓ はやく・↑ . 回転・Enter 一気"
     PadKeys n -> Just ("ゲームパッド" <> show (n + 1))

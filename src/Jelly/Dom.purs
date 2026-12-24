@@ -36,6 +36,8 @@ module Jelly.Dom
   , after
   , storeGet
   , storeSet
+  , flagText
+  , isFlagOn
   , onKeyDown
   , onKeyUp
   , onHold
@@ -232,14 +234,22 @@ onPointerDown el f = on "pointerdown" el \e -> f >>= \b -> when b (preventDefaul
 
 -- ---- window, timing, storage ----
 
--- | The window's size in CSS pixels and its pixel ratio (limited to 1-2).
+-- | The pixel ratio used for drawing is kept within these: below 1 would blur, and above
+-- | 2 costs more than it shows.
+dprMin :: Number
+dprMin = 1.0
+
+dprMax :: Number
+dprMax = 2.0
+
+-- | The window's size in CSS pixels and its pixel ratio (limited to `dprMin`-`dprMax`).
 windowSize :: Effect { w :: Number, h :: Number, dpr :: Number }
 windowSize = do
   win <- window
   w <- innerWidth win
   h <- innerHeight win
-  let dpr = either (const 1.0) identity (runExcept (readProp "devicePixelRatio" (unsafeToForeign win) >>= readNumber))
-  pure { w: toNumber w, h: toNumber h, dpr: min 2.0 (max 1.0 dpr) }
+  let dpr = either (const dprMin) identity (runExcept (readProp "devicePixelRatio" (unsafeToForeign win) >>= readNumber))
+  pure { w: toNumber w, h: toNumber h, dpr: min dprMax (max dprMin dpr) }
 
 -- | Call the action before every screen repaint with the time in ms, for ever.
 animate :: (Number -> Effect Unit) -> Effect Unit
@@ -270,11 +280,29 @@ storeGet k d = do
     Right (Just v) -> v
     _ -> d
 
+-- | A switch is saved as "1" (on) or "0".
+flagText :: Boolean -> String
+flagText b = if b then "1" else "0"
+
+isFlagOn :: String -> Boolean
+isFlagOn = (_ == "1")
+
 -- | Save text under a key; a failure (storage full or not allowed) is ignored.
 storeSet :: String -> String -> Effect Unit
 storeSet k v = void $ try (window >>= localStorage >>= setItem k v)
 
 -- ---- game controllers ----
+
+-- | Button numbers in the browser's standard gamepad layout, the two axes of the left
+-- | stick, and how far the stick must be pushed to count.
+padButton :: { a :: Int, b :: Int, x :: Int, y :: Int, up :: Int, down :: Int, left :: Int, right :: Int }
+padButton = { a: 0, b: 1, x: 2, y: 3, up: 12, down: 13, left: 14, right: 15 }
+
+stickAxis :: { x :: Int, y :: Int }
+stickAxis = { x: 0, y: 1 }
+
+stickThreshold :: Number
+stickThreshold = 0.5
 
 -- | Read controller number `i` (an unplugged one gives all false).
 gamepad :: Int -> Effect Pad
@@ -293,11 +321,11 @@ gamepad i = do
       ax k = either (const 0.0) identity (runExcept (axes ! k >>= readNumber))
     pure
       { ok: true
-      , l: bt 14 || ax 0 < -0.5
-      , r: bt 15 || ax 0 > 0.5
-      , d: bt 13 || ax 1 > 0.5
-      , h: bt 12 || bt 3
-      , rr: bt 0
-      , rl: bt 1 || bt 2
+      , l: bt padButton.left || ax stickAxis.x < -stickThreshold
+      , r: bt padButton.right || ax stickAxis.x > stickThreshold
+      , d: bt padButton.down || ax stickAxis.y > stickThreshold
+      , h: bt padButton.up || bt padButton.y
+      , rr: bt padButton.a
+      , rl: bt padButton.b || bt padButton.x
       }
 

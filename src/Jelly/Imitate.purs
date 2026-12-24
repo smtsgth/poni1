@@ -20,13 +20,13 @@ import Data.Foldable (sum)
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Int (round, toNumber)
 import Data.Number (exp)
-import Jelly.AI (neuralLevel, teacherLevel)
 import Jelly.AI.Teacher as Teacher
 import Jelly.AI.Features (features, prior)
 import Jelly.AI.Sim (at, moves, place, toI)
 import Jelly.Net (Net)
 import Jelly.Net as Net
-import Jelly.Core (Board, Piece)
+import Jelly.Config (lostWorth, neuralLevel, noRating, teacherLevel)
+import Jelly.Core (Board, Piece, spawnX, spawnY)
 import Jelly.Train (SelfPlay, finished, newBattle, tick)
 
 -- | One decision of the teacher: the features of the board each placement would
@@ -41,6 +41,14 @@ type ValueSample = { f :: Array Number, v :: Number }
 sharpness :: Number
 sharpness = 4.0
 
+-- | How often the network, playing for examples, strays onto a random placement.
+straying :: Number
+straying = 0.05
+
+-- | The teacher's worths are kept within this of zero.
+valueLimit :: Number
+valueLimit = 10.0
+
 -- | Let two teachers play for `ms` of game time (or until one loses) and note each
 -- | decision they make.
 collect :: Int -> Number -> Array Sample
@@ -51,7 +59,7 @@ collect seed ms = gather (newBattle (Net.init 1 1 1) 0.0 0.0 false [ teacherLeve
 -- | would have placed at each of them. Learning from these answers fixes what imitation of the
 -- | teacher's own play cannot: the mistakes the network makes once it is off the teacher's path.
 collectOwn :: Net -> Int -> Number -> Array Sample
-collectOwn net seed ms = gather (newBattle net 0.05 0.0 false [ neuralLevel, neuralLevel ] seed) ms \s b c _ ->
+collectOwn net seed ms = gather (newBattle net straying 0.0 false [ neuralLevel, neuralLevel ] seed) ms \s b c _ ->
   let
     nx = fromMaybe { a: 0, b: 0 } (s.pairs !! b.qi)
     p = Teacher.planOn (toI b.grid) c nx 0
@@ -96,7 +104,7 @@ lesson lr net smp = Net.descend lr net (mapWithIndex bump smp.options)
   weights =
     let
       ss = map (_ * sharpness) (scores net)
-      top = foldl max (-1.0e9) ss
+      top = foldl max noRating ss
       es = map (\v -> exp (v - top)) ss
       total = sum es
     in map (_ / total) es
@@ -118,17 +126,17 @@ agreement net samples
   | otherwise = round (100.0 * toNumber (length (filter matches samples)) / toNumber (length samples))
   where
   matches smp = best smp == smp.pick
-  best smp = _.k (foldl (\top (Tuple' k f) -> let v = prior f + Net.forward net f in if v > top.v then { k, v } else top) { k: 0, v: -1.0e9 } (mapWithIndex Tuple' smp.options))
+  best smp = _.k (foldl (\top (Tuple' k f) -> let v = prior f + Net.forward net f in if v > top.v then { k, v } else top) { k: 0, v: noRating } (mapWithIndex Tuple' smp.options))
 
 -- | (A board from which every next placement loses would be worth about -600000; worths are
--- | limited to -10..10, the range the teacher's rating normally has, so they do not wreck the fit.)
+-- | kept within `valueLimit`, the range the teacher's rating normally has, so they do not wreck the fit.)
 -- | The teacher's own worth of every placement at every decision of a battle that the
 -- | teacher plays (`own` false) or that the network plays (`own` true, with a little
 -- | exploration, so that it strays into positions of its own).
 collectValues :: Boolean -> Net -> Int -> Number -> Array ValueSample
 collectValues own net seed ms = go start [ 0, 0 ] []
   where
-  start = if own then newBattle net 0.05 0.0 false [ neuralLevel, neuralLevel ] seed
+  start = if own then newBattle net straying 0.0 false [ neuralLevel, neuralLevel ] seed
           else newBattle (Net.init 1 1 1) 0.0 0.0 false [ teacherLevel, teacherLevel ] seed
   go s seen out
     | finished s || s.elapsed >= ms = out
@@ -141,13 +149,13 @@ collectValues own net seed ms = go start [ 0, 0 ] []
                 g0 = toI b.grid
                 nx = fromMaybe { a: 0, b: 0 } (s'.pairs !! b.qi)
                 vals = foldl (\xs m -> case place g0 m c.a c.b of
-                  Just res | at res.g 2 1 < 0 ->
+                  Just res | at res.g spawnX spawnY < 0 ->
                     let
                       f = features res
                       later = foldl (\best m2 -> case place res.g m2 nx.a nx.b of
                         Just r2 -> max best (Teacher.rateWith (features r2) r2)
-                        Nothing -> best) (-1.0e6) moves
-                    in snoc xs { f, v: max (-10.0) (min 10.0 (Teacher.rateWith f res + Teacher.nextWeight * later)) }
+                        Nothing -> best) lostWorth moves
+                    in snoc xs { f, v: max (-valueLimit) (min valueLimit (Teacher.rateWith f res + Teacher.nextWeight * later)) }
                   _ -> xs) [] moves
               in
                 { seen: setAt b.idx b.qi acc.seen, out: acc.out <> vals }

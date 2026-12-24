@@ -31,8 +31,10 @@ import Effect.Ref (Ref)
 import Effect.Ref as Ref
 import FFI.Worker (Worker)
 import Jelly.AI.Neural (Memory, brainOf)
+import Jelly.Config (noMinChain, thinkLight)
 import Jelly.Core (Board, Pair, nColors)
 import Jelly.Dom (Pad, byId, setAttr, setText)
+import Jelly.Ids as Id
 import Jelly.Logic (Action, Env)
 import Jelly.Music as Music
 import Jelly.Players (Keys, Seat, defaultSeat)
@@ -68,7 +70,7 @@ type G =
   , grid :: Boolean -- dots on the board
   , pop :: Number -- ms a cleared jelly takes to vanish
   , wait :: Number -- extra ms a CPU waits before moving
-  , think :: Int -- how hard the neural CPU thinks: 0 light, 1 usual, 2 strong, 3 strongest
+  , think :: Int -- how hard the neural CPU thinks (`thinkLight` .. `thinkBest`)
   , minChain :: Int -- the shortest chain that sends garbage (連鎖縛り; 1 = no rule)
   , alarm :: Int -- announced garbage that makes a holding CPU pop what it can
   , drop :: Number -- ms a jelly takes to fall one row
@@ -89,7 +91,11 @@ type App =
   , notify :: String -> Effect Unit -- shows what the music is doing
   }
 
--- | Build the state from the saved settings. The music's status line is the page element "now".
+-- | How many pairs are made ready beyond the furthest board, so a CPU can see the next.
+pairsAhead :: Int
+pairsAhead = 4
+
+-- | Build the state from the saved settings. The music's status line is the element `Id.nowPlaying`.
 newApp :: Settings -> Effect App
 newApp set = do
   g <- Ref.new
@@ -107,7 +113,7 @@ newApp set = do
   brain <- Ref.new set.brain
   workers <- Ref.new []
   thinker <- Ref.new Nothing
-  nowEl <- byId "now"
+  nowEl <- byId Id.nowPlaying
   pure { g, boards, views, sizes, pairs, pads, music, brain, workers, thinker, notify: setText nowEl }
 
 padIdle :: PadSt
@@ -133,7 +139,7 @@ firstHuman app = map _.idx <<< find (\b -> isNothing b.cpu) <$> Ref.read app.boa
 -- | The 連鎖縛り in force: the chosen one in a match, none when playing alone (there is
 -- | nobody to send garbage to, so the CPU need not wait for longer chains).
 ruleOf :: G -> Int
-ruleOf g = if g.players > 1 then g.minChain else 1
+ruleOf g = if g.players > 1 then g.minChain else noMinChain
 
 -- | The settings and shared state a board needs for one update (`Logic.Env`), taken
 -- | from the current game settings. `ask` is on whenever the neural CPU thinks ahead,
@@ -143,15 +149,15 @@ envOf app = do
   g <- Ref.read app.g
   ps <- Ref.read app.pairs
   m <- Ref.read app.brain
-  pure { pairs: ps, players: g.players, elapsed: g.elapsed, brain: Just (brainOf g.think m), quick: g.quick, grid: g.grid, pop: g.pop, drop: g.drop, wait: g.wait, ask: g.think > 0, minChain: ruleOf g, alarm: g.alarm }
+  pure { pairs: ps, players: g.players, elapsed: g.elapsed, brain: Just (brainOf g.think m), quick: g.quick, grid: g.grid, pop: g.pop, drop: g.drop, wait: g.wait, ask: g.think > thinkLight, minChain: ruleOf g, alarm: g.alarm }
 
 -- | Every board draws from the same queue of pairs (colours picked at random when first
--- | needed); keep it at least 4 ahead of the furthest board, so a CPU can see the next pair.
+-- | needed); keep it at least `pairsAhead` beyond the furthest board.
 ensurePairs :: App -> Effect Unit
 ensurePairs app = do
   bs <- Ref.read app.boards
   ps <- Ref.read app.pairs
-  let need = fromMaybe 0 (maximum (map _.qi bs)) + 4
+  let need = fromMaybe 0 (maximum (map _.qi bs)) + pairsAhead
   when (length ps < need) do
     a <- randomInt 0 (nColors - 1)
     b <- randomInt 0 (nColors - 1)

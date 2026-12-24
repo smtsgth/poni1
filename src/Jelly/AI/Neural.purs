@@ -42,7 +42,8 @@ import Jelly.AI.Features (features, nFeatures, prior)
 import Jelly.AI.Sim (IGrid, Result, at, moves, place, toI)
 import Jelly.AI.Teacher (nextWeight, rateWith)
 import Jelly.AI.Teacher as Teacher
-import Jelly.Core (AiPlan, Experience, Grid, Pair, Piece, nextRand)
+import Jelly.Config (lostWorth, maxTries, noRating, ordinaryClearPoints, quickPauseMs, thinkBest, thinkLight, thinkStrong)
+import Jelly.Core (AiPlan, Experience, Grid, Pair, Piece, nextRand, spawnX, spawnY)
 import Jelly.Net (Net)
 import Jelly.Net as Net
 
@@ -55,7 +56,11 @@ type Memory = { id :: Int, name :: String, net :: Net, games :: Int, learn :: Bo
 
 -- | The brain to play a game with: it tries odd moves now and then only while learning.
 brainOf :: Int -> Memory -> Brain
-brainOf think m = { net: m.net, explore: if m.learn then 0.03 else 0.0, deep: true, think }
+brainOf think m = { net: m.net, explore: if m.learn then learningExplore else 0.0, deep: true, think }
+
+-- | How often a CPU that is still learning tries a random placement.
+learningExplore :: Number
+learningExplore = 0.03
 
 -- | Size of each learning step.
 learnRate :: Number
@@ -67,18 +72,36 @@ teacherMix :: Number
 teacherMix = 4.0
 
 -- | How many of the best-looking placements are looked into when thinking ahead: the
--- | usual setting (1) takes 4 and adds the teacher's rating, the strong one (2) takes 6 and the strongest (3) all 22.
--- | The light setting (0) does not look ahead at all.
+-- | usual setting takes `usualLooks` and adds the teacher's rating, the strong one
+-- | `strongLooks` and the strongest all of them.
+-- | The light setting does not look ahead at all.
 looks :: Int -> Int
-looks think = if think >= 3 then 22 else if think >= 2 then 6 else 4
+looks think = if think >= thinkBest then length moves else if think >= thinkStrong then strongLooks else usualLooks
+
+usualLooks :: Int
+usualLooks = 4
+
+strongLooks :: Int
+strongLooks = 6
+
+-- | Looking ahead, a board's worth and the best board the next pair could make from it
+-- | share the future between them.
+boardShare :: Number
+boardShare = 0.5
+
+nextShare :: Number
+nextShare = 0.5
 
 -- | How much the future counts for compared with points now.
 discount :: Number
 discount = 0.95
 
--- | Points scaled so that an ordinary clear is worth about 1.
+-- | Points scaled so that an ordinary clear is worth about 1, up to `rewardMax`.
 rewardOf :: Int -> Number
-rewardOf pts = min 6.0 (toNumber pts / 320.0)
+rewardOf pts = min rewardMax (toNumber pts / ordinaryClearPoints)
+
+rewardMax :: Number
+rewardMax = 6.0
 
 -- | The points that draw the choice: under 連鎖縛り a chain too short to send garbage
 -- | counts for nothing, so the CPU would rather build on.
@@ -106,12 +129,12 @@ bestAfterBoth minChain net g p = foldl (\best m -> case place g m p.a p.b of
   Nothing -> best
   Just r ->
     let f = features r
-    in { net: max best.net (outcome minChain net r f), teacher: max best.teacher (rateWith f r) }) { net: -1.0e9, teacher: -1.0e6 } moves
+    in { net: max best.net (outcome minChain net r f), teacher: max best.teacher (rateWith f r) }) { net: noRating, teacher: lostWorth } moves
 
 -- | The value of ending up at `r`: points now plus the discounted worth of the board, or a loss.
 outcome :: Int -> Net -> Result -> Array Number -> Number
 outcome minChain net r f
-  | at r.g 2 1 >= 0 = deathReward
+  | at r.g spawnX spawnY >= 0 = deathReward
   | otherwise = gain minChain r + discount * worth net f
 
 -- | Choose a placement for the pair `cur` (`nx` follows it). With `deep`, the few
@@ -126,7 +149,7 @@ planOn :: Int -> Brain -> IGrid -> Piece -> Pair -> Int -> AiPlan
 planOn minChain brain g0 cur nx seed
   -- the strongest setting plays the teacher's way (its own rating, two pairs deep) and
   -- leaves the network out; the features of what it chose are kept for learning
-  | brain.deep && brain.think >= 3 =
+  | brain.deep && brain.think >= thinkBest =
       let
         p = Teacher.planOn g0 cur nx seed
         feat = case place g0 { x: p.x, r: p.r } cur.a cur.b of
@@ -142,20 +165,20 @@ planOn minChain brain g0 cur nx seed
         in snoc acc { m, v: outcome minChain brain.net r f, f, r }) [] moves
     -- `ahead` is false for the light setting (and for learning games without `deep`):
     -- every placement is then judged by `outcome` alone.
-    ahead = brain.deep && brain.think > 0
+    ahead = brain.deep && brain.think > thinkLight
     candidates = if ahead then take (looks brain.think) (sortBy (comparing (negate <<< _.v)) options) else options
     -- The score of a candidate once the next pair is taken into account: points now,
-    -- plus the future as half this board's worth and half the best board the next pair
-    -- could make from it; with thinking on, the teacher's view of the same two steps.
+    -- plus the future as `boardShare` of this board's worth and `nextShare` of the best board
+    -- the next pair could make from it; with thinking on, the teacher's view of the same two steps.
     looked o
-      | at o.r.g 2 1 >= 0 = o.v
+      | at o.r.g spawnX spawnY >= 0 = o.v
       | otherwise =
           let after = bestAfterBoth minChain brain.net o.r.g nx
-          in gain minChain o.r + discount * (0.5 * worth brain.net o.f + 0.5 * after.net)
-            + (if brain.think > 0 then teacherMix * (rateWith o.f o.r + nextWeight * after.teacher) else 0.0)
+          in gain minChain o.r + discount * (boardShare * worth brain.net o.f + nextShare * after.net)
+            + (if brain.think > thinkLight then teacherMix * (rateWith o.f o.r + nextWeight * after.teacher) else 0.0)
     scored = if ahead then map (\o -> o { v = looked o }) candidates else candidates
     -- worse than any real placement, so any option beats it
-    none = { m: { x: cur.x, r: cur.r }, v: -1.0e9, f: [], r: { g: [], chain: 0, cleared: 0, points: 0, groups: [] } }
+    none = { m: { x: cur.x, r: cur.r }, v: noRating, f: [], r: { g: [], chain: 0, cleared: 0, points: 0, groups: [] } }
     best = foldl (\b o -> if o.v > b.v then o else b) none scored
     -- two random numbers from the seed: whether to explore, and which placement to take
     Tuple s1 roll = nextRand seed
@@ -165,9 +188,9 @@ planOn minChain brain g0 cur nx seed
         then fromMaybe best (options !! min (length options - 1) (floor (pick * toNumber (length options))))
         else best
   in
-    -- `tries: 6` marks "no placement fits"; the caller then just drops the pair where it is
-    if length options == 0 then { x: cur.x, r: cur.r, t: -150.0, tries: 6, feat: [] }
-    else { x: chosen.m.x, r: chosen.m.r, t: -150.0, tries: 0, feat: chosen.f }
+    -- `maxTries` marks "no placement fits"; the caller then just drops the pair where it is
+    if length options == 0 then { x: cur.x, r: cur.r, t: -quickPauseMs, tries: maxTries, feat: [] }
+    else { x: chosen.m.x, r: chosen.m.r, t: -quickPauseMs, tries: 0, feat: chosen.f }
 
 -- | Learn from one step of experience.
 learn :: Number -> Experience -> Net -> Net

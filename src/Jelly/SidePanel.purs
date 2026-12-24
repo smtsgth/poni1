@@ -13,6 +13,7 @@ import Effect.Random (randomInt)
 import Effect.Ref as Ref
 import Jelly.App (App, applyTile)
 import Jelly.Dom as D
+import Jelly.Ids as Id
 import Jelly.Game (togglePause)
 import Jelly.Music as Music
 import Jelly.Settings (Settings)
@@ -26,6 +27,10 @@ mmss sec = show (t / 60) <> ":" <> (if t `mod` 60 < 10 then "0" else "") <> show
   where
   t = round sec
 
+-- | The beep that lets the player hear the effects volume while setting it.
+volumeTest :: A.Beep
+volumeTest = { hz: 660.0, sec: 0.12, wave: A.Sine, vol: 0.2, slide: 1.5 }
+
 -- | Fill and connect the side panel: the board pattern list (with "random each game"), the
 -- | page painting list, the music list (all songs, one, or none, with each song's length), the
 -- | two volume sliders (the effects slider plays a beep so the level can be heard) and the
@@ -33,9 +38,9 @@ mmss sec = show (t / 60) <> ":" <> (if t `mod` 60 < 10 then "0" else "") <> show
 wireSidePanel :: App -> Settings -> Effect Unit
 wireSidePanel app set = do
   -- board background (tiled)
-  bgsel <- D.byId "bgsel"
-  D.setOptions bgsel (mapWithIndex (\i t -> { value: show i, label: t.name }) tiles <> [ { value: "rand", label: "ゲームごとにランダム" } ])
-  D.setValue bgsel (if set.randomTheme then "rand" else show set.theme)
+  bgsel <- D.byId Id.boardBackground
+  D.setOptions bgsel (mapWithIndex (\i t -> { value: show i, label: t.name }) tiles <> [ { value: S.randomTile, label: "ゲームごとにランダム" } ])
+  D.setValue bgsel (if set.randomTheme then S.randomTile else show set.theme)
   D.onChange bgsel \v -> do
     case fromString v of
       Just t -> do
@@ -47,7 +52,7 @@ wireSidePanel app set = do
         S.saveRandomTheme
     applyTile app
   -- page background (paintings)
-  pagebg <- D.byId "pagebg"
+  pagebg <- D.byId Id.pageBackground
   D.setOptions pagebg (mapWithIndex (\i n -> { value: show i, label: n }) names)
   D.setValue pagebg (show set.page)
   D.bodyAttr "data-page" "on"
@@ -57,7 +62,7 @@ wireSidePanel app set = do
     S.savePage i
     setPage i
   -- music
-  bgm <- D.byId "bgm"
+  bgm <- D.byId Id.bgm
   D.setOptions bgm
     ( [ { value: Music.bgmCode Music.AllSongs, label: "全曲じゅんばん" } ]
         <> mapWithIndex (\i s -> { value: Music.bgmCode (Music.OneSong i), label: show (i + 1) <> ". " <> s.name <> "（" <> mmss s.seconds <> "）" }) Music.songTitles
@@ -69,18 +74,18 @@ wireSidePanel app set = do
     S.saveBgm m
     Music.setMode app.music app.notify m
   -- volume
-  vol <- D.byId "vol"
+  vol <- D.byId Id.volume
   D.setValue vol (show set.volume)
   A.setVolume set.volume
   D.onInput vol \v -> for_ (Number.fromString v) \x -> do
     A.setVolume x
     S.saveVolume x
-  sfx <- D.byId "sfxvol"
+  sfx <- D.byId Id.sfxVolume
   D.setValue sfx (show set.sfxVolume)
   A.setSfxVolume set.sfxVolume
   D.onInput sfx \v -> for_ (Number.fromString v) \x -> do
     A.setSfxVolume x
     S.saveSfxVolume x
-    A.tone 660.0 0.12 A.Sine 0.2 1.5
+    A.beep volumeTest
   -- pause
-  for_ [ "pz", "resume" ] \id -> D.byId id >>= \el -> D.onClick el (togglePause app)
+  for_ [ Id.pause, Id.resume ] \id -> D.byId id >>= \el -> D.onClick el (togglePause app)

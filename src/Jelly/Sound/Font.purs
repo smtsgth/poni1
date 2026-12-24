@@ -52,6 +52,13 @@ import Web.HTML.Window (document)
 -- | The decoded notes of one instrument, by midi note number.
 type Inst = { notes :: Array Int, buf :: Map Int W.Buffer }
 
+-- | Where the soundfont scripts are, and the global object they add their notes to.
+soundDir :: String
+soundDir = "sounds/"
+
+soundFontGlobal :: String
+soundFontGlobal = "JELLY_SF"
+
 -- | Add a script tag and wait until it has loaded (or failed).
 loadScript :: String -> Aff Unit
 loadScript src = makeAff \cb -> do
@@ -72,14 +79,14 @@ soundFont :: String -> Effect (Maybe Foreign)
 soundFont name = do
   w <- window
   pure $ either (const Nothing) Just $ runExcept do
-    sf <- readProp "JELLY_SF" (unsafeToForeign w)
+    sf <- readProp soundFontGlobal (unsafeToForeign w)
     readProp name sf >>= \o -> keys o $> o
 
 -- | Fetch (once) and decode every note of the named instrument.
 load :: W.AudioContext -> String -> Aff Inst
 load ac name = do
   have <- liftEffect (soundFont name)
-  when (not (isJust have)) (loadScript ("sounds/" <> name <> ".js"))
+  when (not (isJust have)) (loadScript (soundDir <> name <> ".js"))
   raw <- liftEffect (soundFont name) >>= maybe' (error ("no samples for " <> name))
   ks <- either (const (pure [])) pure (runExcept (keys raw))
   pairs <- for ks \k -> do

@@ -43,6 +43,8 @@ import FFI.Worker as W
 import Jelly.App (App)
 import Jelly.Brain (freshId, keep, progress, renderBrain, useNew)
 import Jelly.Brains (learnSetting, newBrain, saveSlot)
+import Jelly.Config (seedMax)
+import Jelly.Protocol (fieldSep, imitateTag, listSep, trialTag, workerScript)
 import Jelly.Imitate (ValueSample, fitValues, valueError)
 import Jelly.Dom as D
 import Jelly.Net (Net)
@@ -67,6 +69,22 @@ practiceExplore = 0.05
 
 practiceRate :: Number
 practiceRate = 0.005
+
+-- | Where the longest chain found while practising the brain `id`, and the slot holding
+-- | the network that made it, are stored.
+bestChainKey :: Int -> String
+bestChainKey id = "jelly-bestchain-" <> show id
+
+bestSlotKey :: Int -> String
+bestSlotKey id = "jelly-bestslot-" <> show id
+
+-- | On the page, the clock is checked after every this many steps of practice.
+ticksPerCheck :: Int
+ticksPerCheck = 20
+
+-- | Of the earlier boards kept for imitation, every this many is learned from again.
+reuseEvery :: Int
+reuseEvery = 3
 
 -- | Show one finished practice game.
 -- | (`points` are the scores of the CPUs in that game.)
@@ -103,11 +121,11 @@ pausePracticeForPlay app = do
 -- | began; its learning is added to the current network when the game ends.
 practice :: App -> Int -> Int -> Effect Unit
 practice app total players = run app total
-  { ask: \seed net -> joinWith ";" [ show players, show practiceExplore, show practiceRate, show seed, net ]
+  { ask: \seed net -> joinWith fieldSep [ show players, show practiceExplore, show practiceRate, show seed, net ]
   , take: \before head payload -> case Net.fromBase64 payload of
       Just net -> do
         keep app (\m -> m { net = Net.addChange m.net before net, games = m.games + 1 })
-        pure (Just (mapMaybe fromString (split (Pattern ",") head)))
+        pure (Just (mapMaybe fromString (split (Pattern listSep) head)))
       Nothing -> pure Nothing
   , note: gameDone
   , players: Just players
@@ -126,7 +144,7 @@ imitate app total = do
   began <- D.nowMs
   progress ("手本をまねて学習中… 0/" <> show total <> " 局（手本が遊んでいます。最初の1局がおわるまで約20秒かかります）")
   run app total
-    { ask: \seed net -> joinWith ";" [ "I", show seed, show teacherMs, net ]
+    { ask: \seed net -> joinWith fieldSep [ imitateTag, show seed, show teacherMs, net ]
     , take: \_ _ payload -> do
         let fresh' = Samples.decode payload :: Array ValueSample
         old <- Ref.read seen
@@ -134,7 +152,7 @@ imitate app total = do
         m0 <- Ref.read app.brain
         let gap = valueError m0.net fresh'
         -- teach from the new decisions and from some earlier ones, so the net does not swing with each game
-        keep app (\m -> m { net = fitValues imitatePasses imitateRate (fresh' <> every 3 old) m.net, games = m.games + 1 })
+        keep app (\m -> m { net = fitValues imitatePasses imitateRate (fresh' <> every reuseEvery old) m.net, games = m.games + 1 })
         Ref.write (takeEnd keptSamples (old <> fresh')) seen
         pure (Just [ length fresh', gap, length old + length fresh' ])
     , note: \k n counts -> do
@@ -181,7 +199,7 @@ run app total job = do
   Ref.modify_ (_ { training = true }) app.g
   renderBrain app
   n <- poolSize
-  ws <- traverse (const (W.spawn "js/worker.js")) (1 .. n)
+  ws <- traverse (const (W.spawn workerScript)) (1 .. n)
   case sequence ws of
     Just pool | not (null pool) -> inWorkers pool
     _ -> do
@@ -208,12 +226,12 @@ run app total job = do
   -- A separate worker tries the network every so often, and the network with the
   -- longest chain so far is kept in a slot of its own.
   watchBest count onGame = do
-    mw <- W.spawn "js/worker.js"
+    mw <- W.spawn workerScript
     for_ mw \w -> do
       cur <- Ref.read app.brain
       let
-        bestKey = "jelly-bestchain-" <> show cur.id
-        slotKey = "jelly-bestslot-" <> show cur.id
+        bestKey = bestChainKey cur.id
+        slotKey = bestSlotKey cur.id
       best <- Ref.new (-1.0)
       saved <- D.storeGet bestKey ""
       for_ (Number.fromString saved) (\b -> Ref.write b best)
@@ -230,10 +248,10 @@ run app total job = do
             Ref.write true busy
             m <- Ref.read app.brain
             Ref.write { net: m.net, games: m.games } pending
-            W.post w ("E;" <> Net.toBase64 m.net)
+            W.post w (joinWith fieldSep [ trialTag, Net.toBase64 m.net ])
       W.onMessage w \msg -> do
         Ref.write false busy
-        case split (Pattern ";") msg of
+        case split (Pattern fieldSep) msg of
           [ c, _ ] | Just chain <- Number.fromString c -> do
             b <- Ref.read best
             when (chain > b) do
@@ -263,7 +281,7 @@ run app total job = do
           Ref.write (n + 1) sent
           m <- Ref.read app.brain
           Ref.write m.net base
-          seed <- randomInt 1 2000000000
+          seed <- randomInt 1 seedMax
           W.post w (job.ask seed (Net.toBase64 m.net))
       learned head payload = do
         before <- Ref.read base
@@ -277,7 +295,7 @@ run app total job = do
             if k >= total then endPractice app done else request
     W.onMessage w \msg -> do
       g <- Ref.read app.g
-      when g.training case split (Pattern ";") msg of
+      when g.training case split (Pattern fieldSep) msg of
         [ head, payload ] -> learned head payload
         _ -> switchToPage count
     W.onError w (switchToPage count)
@@ -297,7 +315,7 @@ run app total job = do
     where
     game k = do
       m <- Ref.read app.brain
-      seed <- randomInt 1 2000000000
+      seed <- randomInt 1 seedMax
       play k (newSelfPlay m.net practiceExplore practiceRate players seed)
     play k sp = do
       g <- Ref.read app.g
@@ -312,7 +330,7 @@ run app total job = do
     slice t0 sp
       | finished sp = pure sp
       | otherwise = do
-          let sp' = ticks 20 sp
+          let sp' = ticks ticksPerCheck sp
           t <- D.nowMs
           if t - t0 > sliceMs then pure sp' else slice t0 sp'
     ticks :: Int -> SelfPlay -> SelfPlay

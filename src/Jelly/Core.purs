@@ -1,4 +1,5 @@
--- | Shared types, constants, grid helpers and the scoring rules.
+-- | Shared types, the board's shape, grid helpers and the scoring rules. The numbers
+-- | of the rules themselves (points, group size, garbage) are in `Jelly.Config`.
 -- |
 -- | The board is a flat array of `cols * rows` cells (`Grid`), row by row from the top:
 -- | the cell at column x, row y is at index `ix x y = y * cols + x`. Row 0 is above the
@@ -14,10 +15,11 @@ import Data.Array (concat, concatMap, filter, length, mapMaybe, nub, replicate, 
 import Data.Unfoldable (unfoldr)
 import Data.Array.ST as STA
 import Data.Foldable (for_, sum)
-import Data.Int (toNumber)
+import Data.Int (floor, toNumber)
 import Data.Int.Bits ((.&.))
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Tuple (Tuple(..))
+import Jelly.Config (chainBonus, chainBonusMax, colourBonus, colourBonusMax, groupBonusMax, groupSize, pointsPerGarbage, pointsPerJelly)
 
 -- | Columns of the board.
 cols :: Int
@@ -35,18 +37,23 @@ garb = 5
 nColors :: Int
 nColors = 4
 
--- | How long cleared jellies take to vanish unless the player changes it, in ms.
-popMs :: Number
-popMs = 520.0
+-- | The first row the player sees (the rows above it are hidden).
+firstRow :: Int
+firstRow = 1
 
--- | How long one row takes to fall unless the player changes it, in ms.
-fallMs :: Number
-fallMs = 150.0
+visibleRows :: Int
+visibleRows = rows - firstRow
 
--- | How much announced garbage makes a CPU that holds chains back pop what it can, unless
--- | chosen otherwise (the slider goes from 1 to 30).
-alarmAt :: Int
-alarmAt = 1
+-- | Where a new pair appears (its pivot); a jelly already there loses the game.
+spawnX :: Int
+spawnX = 2
+
+spawnY :: Int
+spawnY = firstRow
+
+-- | How many ways a pair can be turned.
+turns :: Int
+turns = 4
 
 -- | One jelly: colour `c`; `oy` how far (in rows, negative) it is still above its place
 -- | and `vy` its falling speed; `sq` the squash left from landing (1 down to 0); `pop`
@@ -57,6 +64,14 @@ type Grid = Array (Maybe Cell)
 
 -- | The two colours of a pair: `a` is the one the player steers (the pivot), `b` the other.
 type Pair = { a :: Int, b :: Int }
+
+-- | Draws the second colour of a pair out of the same random number as the first.
+secondColourMix :: Number
+secondColourMix = 7.0
+
+-- | A pair from a random number in [0,1).
+pairFrom :: Number -> Pair
+pairFrom r = { a: floor (r * toNumber nColors) `mod` nColors, b: floor (r * toNumber nColors * secondColourMix) `mod` nColors }
 
 -- | The pair in hand: pivot jelly at column `x`, row `y`, turned by `r` (0 = the other jelly
 -- | above, 1 = to the right, 2 = below, 3 = to the left; see `dxOf`/`dyOf`).
@@ -225,13 +240,13 @@ regions top member joined = run do
       void $ STA.push g res
   STA.unsafeFreeze res
 
--- | Groups of 4 or more same-coloured (non-garbage) cells in the visible rows.
+-- | Groups of `groupSize` or more same-coloured (non-garbage) cells in the visible rows.
 findGroups :: (Int -> Int -> Int) -> Array (Array Int)
-findGroups = filter (\g -> length g >= 4) <<< colourGroups
+findGroups = filter (\g -> length g >= groupSize) <<< colourGroups
 
 -- | Groups of any size of same-coloured (non-garbage) cells in the visible rows.
 colourGroups :: (Int -> Int -> Int) -> Array (Array Int)
-colourGroups col = regions 1 member joined
+colourGroups col = regions firstRow member joined
   where
   member x y = let c = col x y in c >= 0 && c /= garb
   joined x y qx qy = col qx qy == col x y
@@ -243,15 +258,29 @@ clearedBy col groups = cells <> concatMap touching cells
   where
   cells = concat groups
   touching i = mapMaybe garbageAt (neighbours (colOf i) (rowOf i))
-  garbageAt (Tuple x y) = if y >= 1 && col x y == garb then Just (ix x y) else Nothing
+  garbageAt (Tuple x y) = if y >= firstRow && col x y == garb then Just (ix x y) else Nothing
+
+-- | The multiplier and increment of `nextRand` (those of the classic C library).
+randMultiplier :: Int
+randMultiplier = 1103515245
+
+randIncrement :: Int
+randIncrement = 12345
+
+-- | A seed is 31 bits, and one past its largest value (to scale it to [0,1)).
+randMask :: Int
+randMask = 2147483647
+
+randRange :: Number
+randRange = 2147483648.0
 
 -- | Small deterministic random generator: returns the next seed and a number in [0,1).
 nextRand :: Int -> Tuple Int Number
 nextRand s =
   let
-    s' = (s * 1103515245 + 12345) .&. 2147483647
+    s' = (s * randMultiplier + randIncrement) .&. randMask
   in
-    Tuple s' (toNumber s' / 2147483648.0)
+    Tuple s' (toNumber s' / randRange)
 
 -- | The first n numbers from `nextRand` starting at `seed`.
 randoms :: Int -> Int -> Array Number
@@ -266,26 +295,21 @@ randoms seed n = unfoldr next (Tuple seed n)
 -- | One group that cleared: how many jellies, and their colour.
 type Cleared = { size :: Int, color :: Int }
 
--- | The score multiplier for each chain number: 0 for the first link (before bonuses),
--- | then 8, 16, 32, 64, 96, ... rising by 32 per link; beyond the table, 512.
-chainTable :: Array Int
-chainTable = [ 0, 8, 16, 32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448, 480, 512 ]
-
 -- | Points for the groups cleared at chain number `chain` (1 for the first):
--- | 10 per jelly, times the sum of three bonuses (at least 1): the chain table, +1 per jelly
--- | above 4 in a group (up to +10), and a colour bonus (0, 3, 6, 12, 24 for 1-5 colours at once).
+-- | `pointsPerJelly` per jelly, times the sum of three bonuses (at least 1): the chain
+-- | table, one for big groups and one for several colours at once.
 -- | Longer chains, bigger groups and more colours at once multiply the points.
 clearScore :: Int -> Array Cleared -> Int
-clearScore chain groups = n * 10 * max 1 bonus
+clearScore chain groups = n * pointsPerJelly * max 1 bonus
   where
   n = sum (map _.size groups)
-  bonus = fromMaybe 512 (chainTable !! (chain - 1))
-    + sum (map (\gp -> if gp.size > 4 then min 10 (gp.size - 3) else 0) groups)
-    + fromMaybe 24 ([ 0, 0, 3, 6, 12, 24 ] !! length (nub (map _.color groups)))
+  bonus = fromMaybe chainBonusMax (chainBonus !! (chain - 1))
+    + sum (map (\gp -> if gp.size > groupSize then min groupBonusMax (gp.size - (groupSize - 1)) else 0) groups)
+    + fromMaybe colourBonusMax (colourBonus !! length (nub (map _.color groups)))
 
--- | Garbage sent for `points`: one jelly per 70 points; the remainder carries over (including last time's leftover), and the new leftover.
+-- | Garbage sent for `points`: one jelly per `pointsPerGarbage` points; the remainder carries over (including last time's leftover), and the new leftover.
 -- | Nothing is sent when playing alone.
 garbageFor :: Boolean -> Int -> { send :: Int, carry :: Int }
 garbageFor versus points
-  | versus = { send: points / 70, carry: points `mod` 70 }
+  | versus = { send: points / pointsPerGarbage, carry: points `mod` pointsPerGarbage }
   | otherwise = { send: 0, carry: 0 }
