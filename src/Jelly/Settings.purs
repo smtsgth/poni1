@@ -10,6 +10,7 @@
 -- |   jelly-pagebg page painting   jelly-quick  CPU without delay   jelly-grid  dots
 -- |   jelly-pop / jelly-drop  popping and falling time in ms (0-1000 / 0-300)
 -- |   jelly-wait  extra CPU pause (0-1000 ms)   jelly-think  neural thinking 0-3
+-- |   jelly-minchain  shortest chain that sends garbage (連鎖縛り; 1 = none, up to 8)
 -- | The neural CPU's weights are kept separately (`Jelly.Brains`).
 module Jelly.Settings
   ( Settings
@@ -25,6 +26,8 @@ module Jelly.Settings
   , savePop
   , saveWait
   , saveThink
+  , saveMinChain
+  , maxMinChain
   , saveDrop
   , savePage
   , saveQuick
@@ -64,7 +67,12 @@ type Settings =
   , drop :: Number
   , wait :: Number
   , think :: Int
+  , minChain :: Int
   }
+
+-- | The strictest 連鎖縛り offered (the teacher CPU builds chains this long).
+maxMinChain :: Int
+maxMinChain = 8
 
 -- | A saved list position, or the first one if the list has changed since (for instance
 -- | after a background was removed).
@@ -89,6 +97,7 @@ load = do
   drop <- storeGet "jelly-drop" (show fallMs)
   wait <- storeGet "jelly-wait" "0"
   think <- storeGet "jelly-think" "0"
+  minChain <- storeGet "jelly-minchain" "1"
   let
     codes = split (Pattern ",") seats
     parsed = mapMaybe parseSeat codes
@@ -109,6 +118,7 @@ load = do
     , drop: max 0.0 (min 300.0 (fromMaybe fallMs (Number.fromString drop)))
     , wait: max 0.0 (min 1000.0 (fromMaybe 0.0 (Number.fromString wait)))
     , think: max 0 (min 3 (fromMaybe 0 (fromString think)))
+    , minChain: max 1 (min maxMinChain (fromMaybe 1 (fromString minChain)))
     }
 
 saveHi :: Int -> Effect Unit
@@ -142,6 +152,9 @@ saveDrop = storeSet "jelly-drop" <<< show
 
 saveThink :: Int -> Effect Unit
 saveThink = storeSet "jelly-think" <<< show
+
+saveMinChain :: Int -> Effect Unit
+saveMinChain = storeSet "jelly-minchain" <<< show
 
 saveWait :: Number -> Effect Unit
 saveWait = storeSet "jelly-wait" <<< show

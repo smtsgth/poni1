@@ -87,7 +87,8 @@ type Aim = { feat :: Array Number, score :: Int }
 -- | and `maxChain` (best). `acc` is time collected towards the next row of fall, `lockT`
 -- | how long the pair has rested and `lockMoves` how often a move has delayed locking.
 -- | `soft` is the down key. `popT` how long the popping has gone on. `pending` is garbage
--- | on its way to this board and `carry` points not yet turned into garbage. `target` is
+-- | on its way to this board and `carry` points not yet turned into garbage. `held` is garbage
+-- | this chain has earned but is too short to send yet (連鎖縛り, `Jelly.Logic`). `target` is
 -- | the rival this board last attacked. `ai` is the CPU's plan for the pair in hand and
 -- | `aim` what it aimed for last time (for learning). `seed` drives this board's randomness.
 type Board =
@@ -107,6 +108,7 @@ type Board =
   , popT :: Number
   , pending :: Int
   , carry :: Int
+  , held :: Int
   , garbDone :: Boolean
   , alive :: Boolean
   , target :: Int

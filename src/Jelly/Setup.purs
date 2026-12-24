@@ -2,7 +2,8 @@
 -- | finds each by its id and connects it. A choice is applied to the game's state (`app.g`),
 -- | saved (`Jelly.Settings`) and shown again (the pressed look of a button is the attribute
 -- | `aria-pressed`). Ids: np1-4 player count; qon/qoff CPU speed; gon/goff grid dots;
--- | th0-3 neural thinking; popms/dropms/cpuwait sliders; nn* the neural CPU's card.
+-- | th0-3 neural thinking; minchain 連鎖縛り; popms/dropms/cpuwait sliders; nn* the neural
+-- | CPU's card.
 -- |
 -- | The setup screen: number of players, who sits at each board, and the
 -- | neural CPU's training card (its buttons and the choices of how many
@@ -48,7 +49,7 @@ setSeat app i seat = do
   renderSetup app
   build app
 
--- | Show the player-count buttons, a seat menu per player and the controls line.
+-- | Show the player-count buttons, a seat menu per player, the controls line and 連鎖縛り.
 renderSetup :: App -> Effect Unit
 renderSetup app = do
   g <- Ref.read app.g
@@ -66,7 +67,19 @@ renderSetup app = do
     D.appendTo lab sel
     D.appendTo host lab
   D.byId "ctl" >>= (_ `D.setText` controlsHelp seats)
+  renderRule g.players g.minChain
   renderBrain app
+
+-- | Say what the chosen 連鎖縛り does (nothing when there is none).
+renderRule :: Int -> Int -> Effect Unit
+renderRule players n = do
+  D.byId "minchain" >>= (_ `D.setValue` show n)
+  D.byId "minchainnote" >>= (_ `D.setText` note)
+  where
+  note
+    | n <= 1 = ""
+    | players == 1 = "対戦で使うルールです"
+    | otherwise = show n <> "連鎖未満では、おじゃまを送れません（相殺は可）"
 
 -- | Leave a game for the setup screen.
 showSetup :: App -> Effect Unit
@@ -105,6 +118,12 @@ wireSetup :: App -> Effect Unit
 wireSetup app = do
   for_ (1 .. 4) \n -> D.byId ("np" <> show n) >>= \b -> D.onClick b (setPlayers app n)
   wireTrainer app
+  rule <- D.byId "minchain"
+  D.setOptions rule (map (\n -> { value: show n, label: if n == 1 then "なし" else show n <> "連鎖以上" }) (1 .. S.maxMinChain))
+  D.onChange rule \v -> for_ (fromString v) \n -> do
+    g <- Ref.modify (_ { minChain = n }) app.g
+    S.saveMinChain n
+    renderRule g.players n
   for_ [ Tuple "qon" false, Tuple "qoff" true ] \(Tuple id q) -> D.onClickId id do
     Ref.modify_ (_ { quick = q }) app.g
     S.saveQuick q

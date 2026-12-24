@@ -10,6 +10,7 @@ module Jelly.App
   , stopSoftDrop
   , firstHuman
   , envOf
+  , ruleOf
   , ensurePairs
   , withView
   , draw
@@ -68,6 +69,7 @@ type G =
   , pop :: Number -- ms a cleared jelly takes to vanish
   , wait :: Number -- extra ms a CPU waits before moving
   , think :: Int -- how hard the neural CPU thinks: 0 light, 1 usual, 2 strong, 3 strongest
+  , minChain :: Int -- the shortest chain that sends garbage (連鎖縛り; 1 = no rule)
   , drop :: Number -- ms a jelly takes to fall one row
   , training :: Boolean -- the neural CPU is practising in the background
   }
@@ -93,7 +95,7 @@ newApp set = do
     { running: false, paused: false, elapsed: 0.0
     , theme: set.theme, page: set.page, randomTheme: set.randomTheme, hi: set.hi
     , players: set.players, seats: set.seats
-    , keys: [], last: 0.0, sideT: 0.0, hold: Nothing, quick: set.quick, grid: set.grid, pop: set.pop, drop: set.drop, wait: set.wait, think: set.think, training: false
+    , keys: [], last: 0.0, sideT: 0.0, hold: Nothing, quick: set.quick, grid: set.grid, pop: set.pop, drop: set.drop, wait: set.wait, think: set.think, minChain: set.minChain, training: false
     }
   boards <- Ref.new []
   views <- Ref.new []
@@ -127,6 +129,11 @@ stopSoftDrop app i = modifyBoard app i (_ { soft = false })
 firstHuman :: App -> Effect (Maybe Int)
 firstHuman app = map _.idx <<< find (\b -> isNothing b.cpu) <$> Ref.read app.boards
 
+-- | The 連鎖縛り in force: the chosen one in a match, none when playing alone (there is
+-- | nobody to send garbage to, so the CPU need not wait for longer chains).
+ruleOf :: G -> Int
+ruleOf g = if g.players > 1 then g.minChain else 1
+
 -- | The settings and shared state a board needs for one update (`Logic.Env`), taken
 -- | from the current game settings. `ask` is on whenever the neural CPU thinks ahead,
 -- | so that its look-ahead is run in a worker (`Game.think`).
@@ -135,7 +142,7 @@ envOf app = do
   g <- Ref.read app.g
   ps <- Ref.read app.pairs
   m <- Ref.read app.brain
-  pure { pairs: ps, players: g.players, elapsed: g.elapsed, brain: Just (brainOf g.think m), quick: g.quick, grid: g.grid, pop: g.pop, drop: g.drop, wait: g.wait, ask: g.think > 0 }
+  pure { pairs: ps, players: g.players, elapsed: g.elapsed, brain: Just (brainOf g.think m), quick: g.quick, grid: g.grid, pop: g.pop, drop: g.drop, wait: g.wait, ask: g.think > 0, minChain: ruleOf g }
 
 -- | Every board draws from the same queue of pairs (colours picked at random when first
 -- | needed); keep it at least 4 ahead of the furthest board, so a CPU can see the next pair.

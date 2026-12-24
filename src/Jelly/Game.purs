@@ -32,7 +32,7 @@ import Data.Tuple (Tuple(..))
 import Effect (Effect)
 import Effect.Random (randomInt)
 import Effect.Ref as Ref
-import Jelly.App (App, applyTile, ensurePairs, envOf, firstHuman, modifyBoard, padIdle, relayout, seatsInPlay, withView)
+import Jelly.App (App, applyTile, ensurePairs, envOf, firstHuman, modifyBoard, padIdle, relayout, ruleOf, seatsInPlay, withView)
 import Jelly.Backgrounds (tiles)
 import FFI.Worker as W
 import Jelly.AI.Neural (brainOf, planOn)
@@ -99,11 +99,11 @@ think app t = do
       Ref.write (Just w) app.thinker
       pure w
   case mw of
-    Just w -> W.post w (joinWith ";" [ "P", show t.idx, show t.qi, show g.think, show brain.explore, show t.seed, show t.cur.x, show t.cur.r, show t.cur.a, show t.cur.b, show t.nx.a, show t.nx.b, joinWith "," (map show t.grid), Net.toBase64 m.net ])
-    Nothing -> settle app t.idx t.qi (planOn brain t.grid t.cur t.nx t.seed)
+    Just w -> W.post w (joinWith ";" [ "P", show t.idx, show t.qi, show g.think, show (ruleOf g), show brain.explore, show t.seed, show t.cur.x, show t.cur.r, show t.cur.a, show t.cur.b, show t.nx.a, show t.nx.b, joinWith "," (map show t.grid), Net.toBase64 m.net ])
+    Nothing -> settle app t.idx t.qi (planOn (ruleOf g) brain t.grid t.cur t.nx t.seed)
 
 -- | The worker's answer: "P;board;counter;column;rotation;features". (The request that
--- | `think` sends is "P;board;counter;think;explore;seed;x;rotation;colourA;colourB;
+-- | `think` sends is "P;board;counter;think;minChain;explore;seed;x;rotation;colourA;colourB;
 -- | nextA;nextB;grid as comma-separated colours;network as base64".)
 landed :: App -> String -> Effect Unit
 landed app msg = case split (Pattern ";") msg of

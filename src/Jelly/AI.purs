@@ -44,21 +44,24 @@ traits lv = case lv of
 -- | A placement judged: the grid left, its value and the chain it made.
 type Sim = { g :: IGrid, v :: Number, chain :: Int }
 
--- | Place a pair and score the board it leaves. The value rewards chains of 2 or more (squared),
--- | pops a single chain only in danger (or when weak), rewards same-colour neighbours
--- | (10 side by side, 12 one over the other) and punishes tall stacks (above 7), a high middle
--- | and uneven columns. A placement that blocks the spawn point is worth -1e6.
-simPlace :: IGrid -> Move -> Int -> Int -> Int -> Boolean -> Maybe Sim
-simPlace g0 m a b lv danger = map score (place g0 m a b)
+-- | Place a pair and score the board it leaves. The value rewards chains of 2 or more
+-- | (squared; under 連鎖縛り, only chains long enough to send), pops a shorter one only in
+-- | danger (or when weak), rewards same-colour neighbours (10 side by side, 12 one over the
+-- | other) and punishes tall stacks (above 7), a high middle and uneven columns. A placement
+-- | that blocks the spawn point is worth -1e6.
+simPlace :: Int -> IGrid -> Move -> Int -> Int -> Int -> Boolean -> Maybe Sim
+simPlace minChain g0 m a b lv danger = map score (place g0 m a b)
   where
+  -- the shortest chain worth going for: 2, or more under 連鎖縛り
+  wanted = max 2 minChain
   score r =
     let
       g = r.g
       hs = heights g
       h x = fromMaybe 0 (hs !! x)
       chainV
-        | r.chain >= 2 = toNumber (r.chain * r.chain * 160 + r.cleared * 4)
-        | r.chain == 1 = if danger || lv == 0 then 150.0 else -30.0
+        | r.chain >= wanted = toNumber (r.chain * r.chain * 160 + r.cleared * 4)
+        | r.chain >= 1 = if danger || lv == 0 then 150.0 else -30.0
         | otherwise = 0.0
       dangerV = if danger then toNumber (r.chain * 300) else 0.0
       link x y =
@@ -75,24 +78,26 @@ simPlace g0 m a b lv danger = map score (place g0 m a b)
     in
       if at g 2 1 >= 0 then { g, v: -1.0e6, chain: r.chain } else { g, v, chain: r.chain }
 
--- | Pick a placement for the current pair.
-plan :: Maybe Brain -> Int -> Grid -> Piece -> Pair -> Int -> AiPlan
-plan brain lv grid cur nx seed = case brain of
-  Just b | lv == neuralLevel -> Neural.plan b grid cur nx seed
+-- | Pick a placement for the current pair. `minChain` is the shortest chain that sends
+-- | garbage (1 = no 連鎖縛り). The teacher needs no telling: it waits for longer chains
+-- | than the rule can ask for.
+plan :: Int -> Maybe Brain -> Int -> Grid -> Piece -> Pair -> Int -> AiPlan
+plan minChain brain lv grid cur nx seed = case brain of
+  Just b | lv == neuralLevel -> Neural.plan minChain b grid cur nx seed
   _ | lv == teacherLevel -> Teacher.plan grid cur nx seed
-  _ -> classic (min 2 lv) grid cur nx seed
+  _ -> classic minChain (min 2 lv) grid cur nx seed
 
 -- | The hand-made CPUs: rate each placement by rules of thumb. Level 1 and above also look at
 -- | the best the next pair could do afterwards (half of it for level 1, three quarters for
 -- | level 2); `noise` is added so weaker CPUs err. `danger` means column 2 is 8 or more high.
-classic :: Int -> Grid -> Piece -> Pair -> Int -> AiPlan
-classic lv grid cur nx seed =
+classic :: Int -> Int -> Grid -> Piece -> Pair -> Int -> AiPlan
+classic minChain lv grid cur nx seed =
   let
     g0 = toI grid
     danger = (fromMaybe 0 (heights g0 !! 2)) >= 8
     tr = traits lv
     step acc m =
-      case simPlace g0 m cur.a cur.b lv danger of
+      case simPlace minChain g0 m cur.a cur.b lv danger of
         Nothing -> acc
         Just r1 ->
           let
@@ -100,7 +105,7 @@ classic lv grid cur nx seed =
             v2 =
               if lv >= 1 && r1.chain == 0 then
                 let
-                  b2 = foldl (\best m2 -> case simPlace r1.g m2 nx.a nx.b lv danger of
+                  b2 = foldl (\best m2 -> case simPlace minChain r1.g m2 nx.a nx.b lv danger of
                     Just r2 | r2.v > best -> r2.v
                     _ -> best) (-1.0e9) moves
                 in

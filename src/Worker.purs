@@ -4,7 +4,7 @@
 -- |
 -- | The practice worker: plays one self-play game per request, away from the page.
 -- | A request is "players;explore;rate;seed;network", the reply "scores;network".
--- | A request "P;board;counter;think;explore;seed;x;rotation;a;b;next a;next b;grid;network" asks for a
+-- | A request "P;board;counter;think;minChain;explore;seed;x;rotation;a;b;next a;next b;grid;network" asks for a
 -- | neural CPU's placement with looking ahead; the reply is "P;board;counter;x;rotation;features".
 -- | A request "I;seed;ms;network" lets teachers play and teaches the network from them; the reply is "decisions;text of the decisions".
 -- | A request "E;network" asks for a trial instead: the reply is "chain;score", the
@@ -36,13 +36,13 @@ trialGames = 20
 
 main :: Effect Unit
 main = W.onRequest \msg -> case split (Pattern ";") msg of
-  [ "P", idx, qi, think, explore, seed, cx, cr, ca, cb, na, nb, grid, text ]
-    | Just ns <- traverse fromString [ think, seed, cx, cr, ca, cb, na, nb ]
-    , [ th, sd, x, r, a, b, na', nb' ] <- ns
+  [ "P", idx, qi, think, rule, explore, seed, cx, cr, ca, cb, na, nb, grid, text ]
+    | Just ns <- traverse fromString [ think, rule, seed, cx, cr, ca, cb, na, nb ]
+    , [ th, minChain, sd, x, r, a, b, na', nb' ] <- ns
     , Just ex <- Number.fromString explore
     , Just g <- traverse fromString (split (Pattern ",") grid)
     , Just net <- Net.fromBase64 text ->
-        let p = planOn { net, explore: ex, deep: true, think: th } g { x, y: 1, r, a, b } { a: na', b: nb' } sd
+        let p = planOn minChain { net, explore: ex, deep: true, think: th } g { x, y: 1, r, a, b } { a: na', b: nb' } sd
         in W.reply (joinWith ";" [ "P", idx, qi, show p.x, show p.r, joinWith "," (map show p.feat) ])
   [ "I", seed, ms, text ]
     | Just s <- fromString seed

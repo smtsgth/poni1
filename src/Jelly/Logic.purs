@@ -44,8 +44,9 @@ import Jelly.Effects (ageParticles, ageTexts, chainText, sparks)
 
 -- | What a board needs to know about the game around it. `brain` is the neural
 -- | CPU's network, if there is one; `quick` means CPUs act without any delay and
--- | `grid` shows the dots on the board.
-type Env = { pairs :: Array Pair, players :: Int, elapsed :: Number, brain :: Maybe Brain, quick :: Boolean, grid :: Boolean, pop :: Number, drop :: Number, wait :: Number, ask :: Boolean }
+-- | `grid` shows the dots on the board. `minChain` is the shortest chain that sends
+-- | garbage (連鎖縛り; 1 = every chain does).
+type Env = { pairs :: Array Pair, players :: Int, elapsed :: Number, brain :: Maybe Brain, quick :: Boolean, grid :: Boolean, pop :: Number, drop :: Number, wait :: Number, ask :: Boolean, minChain :: Int }
 
 -- | A neural CPU's thinking that is done apart from the game (see `Env.ask`): the board
 -- | it is for, its placement counter, the grid, the pair to place, the next pair and the seed.
@@ -71,7 +72,7 @@ pairAt env i = fromMaybe { a: 0, b: 0 } (env.pairs !! i)
 newBoard :: Int -> Maybe Int -> Int -> Board
 newBoard idx cpu seed =
   { idx, cpu, grid: emptyGrid, cur: Nothing, phase: Idle, qi: 0, score: 0, chain: 0, maxChain: 0
-  , acc: 0.0, lockT: 0.0, lockMoves: 0, soft: false, popT: 0.0, pending: 0, carry: 0
+  , acc: 0.0, lockT: 0.0, lockMoves: 0, soft: false, popT: 0.0, pending: 0, carry: 0, held: 0
   , garbDone: false, alive: true, target: -1, parts: [], texts: [], ai: Nothing, aim: Nothing, seed
   }
 
@@ -89,7 +90,8 @@ spawn env b =
   let
     p = pairAt env b.qi
     piece = { x: 2, y: 1, r: 0, a: p.a, b: p.b }
-    b1 = b { qi = b.qi + 1, cur = Just piece, acc = 0.0, lockT = 0.0, lockMoves = 0, garbDone = false, chain = 0, soft = false }
+    -- a chain that stopped short of 連鎖縛り leaves nothing to send
+    b1 = b { qi = b.qi + 1, cur = Just piece, acc = 0.0, lockT = 0.0, lockMoves = 0, garbDone = false, chain = 0, soft = false, held = 0 }
   in
     if isJust (cellAt b.grid 2 1) then lose b1
     else
@@ -99,7 +101,7 @@ spawn env b =
         -- looking ahead is left to whoever handles `EvThink`
         lookingAhead = env.ask && b1.cpu == Just AI.neuralLevel && maybe false (\br -> br.deep && br.think > 0) env.brain
         brain = if lookingAhead then map (_ { deep = false }) env.brain else env.brain
-        ai = map (\lv -> hold lookingAhead (noWait env (AI.plan brain lv b1.grid piece (pairAt env b1.qi) b1.seed))) b1.cpu
+        ai = map (\lv -> hold lookingAhead (noWait env (AI.plan env.minChain brain lv b1.grid piece (pairAt env b1.qi) b1.seed))) b1.cpu
         asks = if lookingAhead then [ EvThink { idx: b.idx, qi: b1.qi, grid: toI b1.grid, cur: piece, nx: pairAt env b1.qi, seed: b1.seed } ] else []
         feat = maybe [] _.feat ai
         learned = lesson b 0.0 (if null feat then Nothing else Just feat)
@@ -196,7 +198,10 @@ checkClear env b = case findGroups (colorAt b.grid) of
   gs -> popGroups env b gs
 
 -- | Start popping the groups of four or more: score them, count the chain,
--- | and send or cancel garbage with what they earn.
+-- | and send or cancel garbage with what they earn. Under 連鎖縛り (`env.minChain`) a
+-- | chain shorter than that sends nothing: its garbage can still cancel what is coming,
+-- | and the rest is held until a link reaches the number, which sends it all (it is lost
+-- | if the chain stops first, see `spawn`).
 popGroups :: Env -> Board -> Array (Array Int) -> Step
 popGroups env b gs =
   let
@@ -206,13 +211,18 @@ popGroups env b gs =
     first = fromMaybe 0 (gs !! 0 >>= (_ !! 0))
     -- garbage earned first cancels garbage on its way here
     garbage = garbageFor (env.players > 1) (gained + b.carry)
-    off = min b.pending garbage.send
-    att = garbage.send - off
+    total = b.held + garbage.send
+    off = min b.pending total
+    att = if chain >= env.minChain then total - off else 0
+    -- under 連鎖縛り the first link that can send picks its rival afresh, as the first
+    -- link of a chain does without the rule
+    target = if env.minChain > 1 && chain == env.minChain then -1 else b.target
     b1 = b
       { grid = foldl markPop b.grid (clearedBy (colorAt b.grid) gs)
       , chain = chain, maxChain = max b.maxChain chain, score = b.score + gained
       , texts = if chain > 1 then snoc b.texts (chainText chain (colOf first) (rowOf first)) else b.texts
       , phase = Pop, popT = 0.0, carry = garbage.carry, pending = b.pending - off
+      , held = total - off - att, target = target
       }
   in
     { b: b1, evs: [ EvChain chain ] <> (if att > 0 then [ EvAttack att ] else []) }

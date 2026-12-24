@@ -80,6 +80,11 @@ discount = 0.95
 rewardOf :: Int -> Number
 rewardOf pts = min 6.0 (toNumber pts / 320.0)
 
+-- | The points that draw the choice: under 連鎖縛り a chain too short to send garbage
+-- | counts for nothing, so the CPU would rather build on.
+gain :: Int -> Result -> Number
+gain minChain r = if r.chain >= minChain then rewardOf r.points else 0.0
+
 -- | What running out of room is worth.
 deathReward :: Number
 deathReward = -3.0
@@ -96,28 +101,29 @@ worth net f = prior f + Net.forward net f
 
 -- | What the best placement of pair `p` on grid `g` is worth to the network (as
 -- | `bestAfter`) and to the teacher, both from one pass over the placements.
-bestAfterBoth :: Net -> IGrid -> Pair -> { net :: Number, teacher :: Number }
-bestAfterBoth net g p = foldl (\best m -> case place g m p.a p.b of
+bestAfterBoth :: Int -> Net -> IGrid -> Pair -> { net :: Number, teacher :: Number }
+bestAfterBoth minChain net g p = foldl (\best m -> case place g m p.a p.b of
   Nothing -> best
   Just r ->
     let f = features r
-    in { net: max best.net (outcome net r f), teacher: max best.teacher (rateWith f r) }) { net: -1.0e9, teacher: -1.0e6 } moves
+    in { net: max best.net (outcome minChain net r f), teacher: max best.teacher (rateWith f r) }) { net: -1.0e9, teacher: -1.0e6 } moves
 
 -- | The value of ending up at `r`: points now plus the discounted worth of the board, or a loss.
-outcome :: Net -> Result -> Array Number -> Number
-outcome net r f
+outcome :: Int -> Net -> Result -> Array Number -> Number
+outcome minChain net r f
   | at r.g 2 1 >= 0 = deathReward
-  | otherwise = rewardOf r.points + discount * worth net f
+  | otherwise = gain minChain r + discount * worth net f
 
 -- | Choose a placement for the pair `cur` (`nx` follows it). With `deep`, the few
 -- | best-looking placements are also tried against every placement of `nx`.
--- | The grid is given in the form used for thinking (`Jelly.AI.Sim.toI`).
-plan :: Brain -> Grid -> Piece -> Pair -> Int -> AiPlan
-plan brain grid = planOn brain (toI grid)
+-- | `minChain` is the shortest chain that sends garbage (1 = no 連鎖縛り). The grid is
+-- | given in the form used for thinking (`Jelly.AI.Sim.toI`).
+plan :: Int -> Brain -> Grid -> Piece -> Pair -> Int -> AiPlan
+plan minChain brain grid = planOn minChain brain (toI grid)
 
 -- | The same on a grid of colours.
-planOn :: Brain -> IGrid -> Piece -> Pair -> Int -> AiPlan
-planOn brain g0 cur nx seed
+planOn :: Int -> Brain -> IGrid -> Piece -> Pair -> Int -> AiPlan
+planOn minChain brain g0 cur nx seed
   -- the strongest setting plays the teacher's way (its own rating, two pairs deep) and
   -- leaves the network out; the features of what it chose are kept for learning
   | brain.deep && brain.think >= 3 =
@@ -133,7 +139,7 @@ planOn brain g0 cur nx seed
       Nothing -> acc
       Just r ->
         let f = features r
-        in snoc acc { m, v: outcome brain.net r f, f, r }) [] moves
+        in snoc acc { m, v: outcome minChain brain.net r f, f, r }) [] moves
     -- `ahead` is false for the light setting (and for learning games without `deep`):
     -- every placement is then judged by `outcome` alone.
     ahead = brain.deep && brain.think > 0
@@ -144,8 +150,8 @@ planOn brain g0 cur nx seed
     looked o
       | at o.r.g 2 1 >= 0 = o.v
       | otherwise =
-          let after = bestAfterBoth brain.net o.r.g nx
-          in rewardOf o.r.points + discount * (0.5 * worth brain.net o.f + 0.5 * after.net)
+          let after = bestAfterBoth minChain brain.net o.r.g nx
+          in gain minChain o.r + discount * (0.5 * worth brain.net o.f + 0.5 * after.net)
             + (if brain.think > 0 then teacherMix * (rateWith o.f o.r + nextWeight * after.teacher) else 0.0)
     scored = if ahead then map (\o -> o { v = looked o }) candidates else candidates
     -- worse than any real placement, so any option beats it

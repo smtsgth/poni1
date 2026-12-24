@@ -73,6 +73,8 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-o
 #slots{display:flex;flex-direction:column;gap:6px;width:100%}
 .slot{display:grid;grid-template-columns:3em 1fr;align-items:center;gap:8px;font-weight:800}
 #ctl{font-size:13px;opacity:.85}
+.rule{display:flex;flex-direction:column;align-items:center;gap:2px;font-weight:800}.rule label{display:flex;align-items:center;gap:8px}.rule select{width:auto;min-height:34px;padding:0 8px;margin:0}.ovb .rule p{font-size:12px;font-weight:500;line-height:1.4}.rule p:empty{display:none}
+@media(max-width:759px){.ovb{gap:8px}}
 .nncard{width:min(100%,640px);background:var(--panel);border-radius:20px;padding:12px 14px;margin-top:16px;box-shadow:0 4px 0 rgba(0,0,0,.15)}.nncard h2{font:18px "Mochiy Pop One",sans-serif;margin:0 0 8px;text-align:center}.nnbox{display:flex;flex-direction:column;align-items:center;gap:6px;width:100%;background:rgba(255,255,255,.6);border-radius:14px;padding:8px 10px;font-size:13px}
 .nncard button{font:800 13px "M PLUS Rounded 1c",sans-serif;border-radius:14px;cursor:pointer}
 .nnbox button{min-height:36px!important;font-size:13px!important;padding:0 12px!important;background:#fff!important;color:#2a1638!important;border:2px solid #ffc2d3!important}
@@ -104,6 +106,7 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-o
         <p>同じ色を4つつなげると消えるよ。消えたあとに落ちたゼリーがまたそろうと連鎖！<br>対戦では連鎖で相手におじゃまゼリーを送れます。</p>
         <div id="np"><button id="np1" data-n="1">1</button><button id="np2" data-n="2">2</button><button id="np3" data-n="3">3</button><button id="np4" data-n="4">4</button></div>
         <div id="slots"></div>
+        <div class="rule"><label>連鎖縛り<select id="minchain"></select></label><p id="minchainnote"></p></div>
         <p id="ctl"></p>
         <button class="big" id="go">スタート</button>
       </div>
