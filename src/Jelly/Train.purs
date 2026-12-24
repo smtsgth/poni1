@@ -26,7 +26,7 @@ import Data.Int (floor)
 import Data.Maybe (Maybe(..), fromMaybe)
 import Jelly.AI as AI
 import Jelly.AI.Neural (Brain, learn)
-import Jelly.Core (Board, Experience, Pair, fallMs, popMs, randoms)
+import Jelly.Core (Board, Experience, Pair, alarmAt, fallMs, popMs, randoms)
 import Jelly.Logic (Env, Ev(..), newBoard, resetBoard, update)
 import Jelly.Net (Net)
 
@@ -60,10 +60,10 @@ type SelfPlay =
 newSelfPlay :: Net -> Number -> Number -> Int -> Int -> SelfPlay
 newSelfPlay net explore rate players = newBattle net explore rate false (replicate players AI.neuralLevel)
 
--- | The surroundings of a game nobody watches: the original timings, nothing drawn, and
--- | no 連鎖縛り (what is learned here is the same whatever rule is chosen for play).
+-- | The surroundings of a game nobody watches: the original timings, nothing drawn, no
+-- | 連鎖縛り and the usual alarm (what is learned here is the same whatever is chosen for play).
 headless :: Array Pair -> Int -> Number -> Brain -> Env
-headless pairs players elapsed brain = { pairs, players, elapsed, brain: Just brain, quick: false, grid: false, pop: popMs, drop: fallMs, wait: 0.0, ask: false, minChain: 1 }
+headless pairs players elapsed brain = { pairs, players, elapsed, brain: Just brain, quick: false, grid: false, pop: popMs, drop: fallMs, wait: 0.0, ask: false, minChain: 1, alarm: alarmAt }
 
 -- | A battle between CPUs of the given levels (the neural ones share the network).
 -- | `deep` lets the neural ones look a pair ahead, as they do when playing for real.

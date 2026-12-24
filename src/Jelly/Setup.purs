@@ -2,8 +2,8 @@
 -- | finds each by its id and connects it. A choice is applied to the game's state (`app.g`),
 -- | saved (`Jelly.Settings`) and shown again (the pressed look of a button is the attribute
 -- | `aria-pressed`). Ids: np1-4 player count; qon/qoff CPU speed; gon/goff grid dots;
--- | th0-3 neural thinking; minchain 連鎖縛り; popms/dropms/cpuwait sliders; nn* the neural
--- | CPU's card.
+-- | th0-3 neural thinking; minchain 連鎖縛り; popms/dropms/cpuwait/alarm sliders; nn* the
+-- | neural CPU's card.
 -- |
 -- | The setup screen: number of players, who sits at each board, and the
 -- | neural CPU's training card (its buttons and the choices of how many
@@ -148,6 +148,12 @@ wireSetup app = do
   D.setValue waitSlider (show g0.wait)
   showWait g0.wait
   D.onInput waitSlider \v -> for_ (Number.fromString v) \x -> Ref.modify_ (_ { wait = x }) app.g *> S.saveWait x *> showWait x
+  alarmSlider <- D.byId "alarm"
+  alarmLabel <- D.byId "alarmv"
+  let showAlarm n = D.setText alarmLabel (show n <> "個以上")
+  D.setValue alarmSlider (show g0.alarm)
+  showAlarm g0.alarm
+  D.onInput alarmSlider \v -> for_ (fromString v) \n -> Ref.modify_ (_ { alarm = n }) app.g *> S.saveAlarm n *> showAlarm n
   D.onClickId "go" (start app)
   D.onClickId "again" (start app)
   D.onClickId "back" (showSetup app)

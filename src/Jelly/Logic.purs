@@ -45,8 +45,9 @@ import Jelly.Effects (ageParticles, ageTexts, chainText, sparks)
 -- | What a board needs to know about the game around it. `brain` is the neural
 -- | CPU's network, if there is one; `quick` means CPUs act without any delay and
 -- | `grid` shows the dots on the board. `minChain` is the shortest chain that sends
--- | garbage (連鎖縛り; 1 = every chain does).
-type Env = { pairs :: Array Pair, players :: Int, elapsed :: Number, brain :: Maybe Brain, quick :: Boolean, grid :: Boolean, pop :: Number, drop :: Number, wait :: Number, ask :: Boolean, minChain :: Int }
+-- | garbage (連鎖縛り; 1 = every chain does). `alarm` is how much announced garbage
+-- | makes a CPU that holds chains back pop what it can (`heed`).
+type Env = { pairs :: Array Pair, players :: Int, elapsed :: Number, brain :: Maybe Brain, quick :: Boolean, grid :: Boolean, pop :: Number, drop :: Number, wait :: Number, ask :: Boolean, minChain :: Int, alarm :: Int }
 
 -- | A neural CPU's thinking that is done apart from the game (see `Env.ask`): the board
 -- | it is for, its placement counter, the grid, the pair to place, the next pair and the seed.
@@ -110,11 +111,12 @@ spawn env b =
         , evs: learned <> asks
         }
 
--- | With garbage announced, a CPU that holds chains back (the neural one, and any CPU
--- | under 連鎖縛り) pops with this pair if it can, however short the chain (`AI.counter`).
+-- | With `env.alarm` garbage or more announced, a CPU that holds chains back (the neural
+-- | one, and any CPU under 連鎖縛り) pops with this pair if it can, however short the chain
+-- | (`AI.counter`). Less than that it lets fall, rather than break up what it is building.
 heed :: Env -> Board -> Int -> AiPlan -> AiPlan
 heed env b lv p = case b.cur of
-  Just c | b.pending > 0 && (lv == AI.neuralLevel || env.minChain > 1) -> AI.counter b.grid c p
+  Just c | b.pending >= env.alarm && (lv == AI.neuralLevel || env.minChain > 1) -> AI.counter b.grid c p
   _ -> p
 
 -- | While its look-ahead is out, a CPU waits (up to 1.2 s) for the answer.

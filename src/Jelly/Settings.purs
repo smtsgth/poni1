@@ -11,6 +11,7 @@
 -- |   jelly-pop / jelly-drop  popping and falling time in ms (0-1000 / 0-300)
 -- |   jelly-wait  extra CPU pause (0-1000 ms)   jelly-think  neural thinking 0-3
 -- |   jelly-minchain  shortest chain that sends garbage (連鎖縛り; 1 = none, up to 8)
+-- |   jelly-alarm  announced garbage that makes a holding CPU pop what it can (1-30)
 -- | The neural CPU's weights are kept separately (`Jelly.Brains`).
 module Jelly.Settings
   ( Settings
@@ -27,6 +28,7 @@ module Jelly.Settings
   , saveWait
   , saveThink
   , saveMinChain
+  , saveAlarm
   , maxMinChain
   , saveDrop
   , savePage
@@ -42,7 +44,7 @@ import Data.Maybe (fromMaybe)
 import Data.Number as Number
 import Data.String (Pattern(..), joinWith, split)
 import Effect (Effect)
-import Jelly.Core (fallMs, popMs)
+import Jelly.Core (alarmAt, fallMs, popMs)
 import Jelly.Dom (storeGet, storeSet)
 import Jelly.AI.Neural (Memory)
 import Jelly.Brains (loadBrain)
@@ -68,6 +70,7 @@ type Settings =
   , wait :: Number
   , think :: Int
   , minChain :: Int
+  , alarm :: Int
   }
 
 -- | The strictest 連鎖縛り offered (the teacher CPU builds chains this long).
@@ -98,6 +101,7 @@ load = do
   wait <- storeGet "jelly-wait" "0"
   think <- storeGet "jelly-think" "0"
   minChain <- storeGet "jelly-minchain" "1"
+  alarm <- storeGet "jelly-alarm" (show alarmAt)
   let
     codes = split (Pattern ",") seats
     parsed = mapMaybe parseSeat codes
@@ -119,6 +123,7 @@ load = do
     , wait: max 0.0 (min 1000.0 (fromMaybe 0.0 (Number.fromString wait)))
     , think: max 0 (min 3 (fromMaybe 0 (fromString think)))
     , minChain: max 1 (min maxMinChain (fromMaybe 1 (fromString minChain)))
+    , alarm: max 1 (min 30 (fromMaybe alarmAt (fromString alarm)))
     }
 
 saveHi :: Int -> Effect Unit
@@ -155,6 +160,9 @@ saveThink = storeSet "jelly-think" <<< show
 
 saveMinChain :: Int -> Effect Unit
 saveMinChain = storeSet "jelly-minchain" <<< show
+
+saveAlarm :: Int -> Effect Unit
+saveAlarm = storeSet "jelly-alarm" <<< show
 
 saveWait :: Number -> Effect Unit
 saveWait = storeSet "jelly-wait" <<< show
