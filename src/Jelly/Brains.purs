@@ -31,7 +31,6 @@ module Jelly.Brains
   , saveLearn
   , brainsList
   , fromFile
-  , brainLabel
   , defaultName
   ) where
 
@@ -51,6 +50,7 @@ import FFI.Files as F
 import Jelly.Dom (flagText, isFlagOn, storeGet, storeSet)
 import Jelly.Net as Net
 import Jelly.Preset as Preset
+import Jelly.Text as T
 
 -- | What the list of saved brains shows.
 type Slot = { id :: Int, name :: String, games :: Int }
@@ -88,12 +88,8 @@ builtinId = 0
 firstId :: Int
 firstId = 1
 
--- | What a brain with no name of its own is called (followed by its number).
-brainLabel :: String
-brainLabel = "ニューラル"
-
 defaultName :: Int -> String
-defaultName id = brainLabel <> show id
+defaultName id = T.newWeights <> show id
 
 -- | A brain's random starting weights are seeded with this plus its number.
 netSeed :: Int
@@ -101,7 +97,7 @@ netSeed = 2024
 
 -- | The built-in brain's name, games and network.
 builtin :: Maybe { name :: String, games :: Int, net :: Net.Net }
-builtin = map (\b -> { name: Preset.name, games: Preset.games, net: Net.widen nFeatures (netOf b) }) (head (F.parseBase64 Preset.weights))
+builtin = map (\b -> { name: T.builtinWeights, games: Preset.games, net: Net.widen nFeatures (netOf b) }) (head (F.parseBase64 Preset.weights))
 
 -- | A brain that has learned nothing yet.
 newBrain :: Int -> String -> Memory

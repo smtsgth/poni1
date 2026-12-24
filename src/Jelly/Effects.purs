@@ -19,6 +19,7 @@ import Data.Maybe (fromMaybe)
 import Data.Number (cos, sin)
 import Jelly.Core (FText, Particle, randoms)
 import Jelly.Look (curveFrom, designCell, frameMs, levelCap, orbLook, orbsMax, ringLook, starLook, starsFrom, starsMax, textMs, waves, wavesFrom)
+import Jelly.Text as T
 
 -- | The kinds of light (`Particle.k`).
 sparkOrb :: Int
@@ -80,7 +81,7 @@ sparks seed chain col row c = orbs <> stars <> rings
 chainText :: Int -> Int -> Int -> FText
 chainText chain col row =
   { x: toNumber col + 0.5, y: toNumber row - 0.5, t: 0.0
-  , s: show chain <> "れんさ！"
+  , s: T.chain chain
   }
 
 -- | Move the lights on by dt ms: they wait out their delay, then fly along

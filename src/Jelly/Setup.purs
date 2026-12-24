@@ -23,7 +23,7 @@ import Jelly.App (App, draw, seatsInPlay)
 import Jelly.Config (alarmMax, alarmMin, fallMsMax, maxMinChain, maxPlayers, noMinChain, popMsMax, thinkBest, thinkLight, waitMaxMs)
 import Jelly.Brain (renderBrain, freshId, keep, progress, useBrain, useNew)
 import FFI.Files as F
-import Jelly.Brains (brainLabel, brainsList, builtinId, defaultName, deleteSlot, fromFile, learnSetting, newBrain, saveLearn, slots)
+import Jelly.Brains (brainsList, builtinId, defaultName, deleteSlot, fromFile, learnSetting, newBrain, saveLearn, slots)
 import Jelly.Dom as D
 import Jelly.Ids as Id
 import Jelly.Game (build, start)
@@ -31,6 +31,7 @@ import Jelly.Players (Seat, controlsHelp, parseSeat, playerName, seatChoices, se
 import Jelly.Practice (endPractice, imitate, practice)
 import Jelly.Settings as S
 import Jelly.Sound as A
+import Jelly.Text as T
 import Jelly.View (Panel(..), showPanel)
 
 -- | Change the number of players: save, redraw the setup screen and rebuild the boards.
@@ -78,8 +79,8 @@ renderRule players n = do
   where
   note
     | n <= noMinChain = ""
-    | players == 1 = "対戦で使うルールです"
-    | otherwise = show n <> "連鎖未満では、おじゃまを送れません（相殺は可）"
+    | players == 1 = T.ruleAlone
+    | otherwise = T.ruleNote n
 
 -- | Leave a game for the setup screen.
 showSetup :: App -> Effect Unit
@@ -116,7 +117,7 @@ wireTime sliderId labelId max' start keep = do
   el <- slider sliderId "0" (show (round max'))
   label <- D.byId labelId
   let
-    show' ms = D.setText label (show (Number.round (ms / 10.0) / 100.0) <> "秒")
+    show' ms = D.setText label (T.seconds (Number.round (ms / 10.0) / 100.0))
   D.setValue el (show start)
   show' start
   D.onInput el \v -> for_ (Number.fromString v) \x -> keep x *> show' x
@@ -128,7 +129,7 @@ wireSetup app = do
   for_ (1 .. maxPlayers) \n -> D.byId (Id.playersButton n) >>= \b -> D.onClick b (setPlayers app n)
   wireTrainer app
   rule <- D.byId Id.minChain
-  D.setOptions rule (map (\n -> { value: show n, label: if n == noMinChain then "なし" else show n <> "連鎖以上" }) (noMinChain .. maxMinChain))
+  D.setOptions rule (map (\n -> { value: show n, label: if n == noMinChain then T.noRule else T.ruleChoice n }) (noMinChain .. maxMinChain))
   D.onChange rule \v -> for_ (fromString v) \n -> do
     g <- Ref.modify (_ { minChain = n }) app.g
     S.saveMinChain n
@@ -159,7 +160,7 @@ wireSetup app = do
   D.onInput waitSlider \v -> for_ (Number.fromString v) \x -> Ref.modify_ (_ { wait = x }) app.g *> S.saveWait x *> showWait x
   alarmSlider <- slider Id.alarmSlider (show alarmMin) (show alarmMax)
   alarmLabel <- D.byId Id.alarmLabel
-  let showAlarm n = D.setText alarmLabel (show n <> "個以上")
+  let showAlarm n = D.setText alarmLabel (T.alarmFrom n)
   D.setValue alarmSlider (show g0.alarm)
   showAlarm g0.alarm
   D.onInput alarmSlider \v -> for_ (fromString v) \n -> Ref.modify_ (_ { alarm = n }) app.g *> S.saveAlarm n *> showAlarm n
@@ -218,7 +219,7 @@ wireTrainer app = do
   num <- D.byId Id.nnCountLabel
   let
     posOf v = fromMaybe defaultPos (fromString v)
-    showCount v = D.setText num (show (countAt (posOf v)) <> " 試合")
+    showCount v = D.setText num (T.gameCount (countAt (posOf v)))
   D.setValue rng (show defaultPos)
   showCount (show defaultPos)
   D.onInput rng showCount
@@ -240,12 +241,12 @@ wireTrainer app = do
     n <- D.getValue rng
     progress ""
     imitate app (min imitateGamesMax (countAt (posOf n)))
-  for_ [ Id.nnStop, Id.nnLiveStop ] \id -> D.onClickId id (endPractice app "自己対戦学習をとめました")
+  for_ [ Id.nnStop, Id.nnLiveStop ] \id -> D.onClickId id (endPractice app T.practiceStopped)
   D.onClickId Id.nnReset do
     cur <- Ref.read app.brain
     when (cur.id /= builtinId) do
       keep app (\m -> (newBrain m.id m.name) { learn = m.learn })
-      progress "学習をリセットしました"
+      progress T.learningReset
   wireSlots app
   wireFiles app
 
@@ -253,7 +254,7 @@ wireTrainer app = do
 wireSlots :: App -> Effect Unit
 wireSlots app = do
   D.byId Id.nnSlot >>= \slotSel -> D.onChange slotSel \v -> for_ (fromString v) (useBrain app)
-  D.byId Id.nnName >>= \el -> D.onChange el \v -> keep app (_ { name = if v == "" then brainLabel else v })
+  D.byId Id.nnName >>= \el -> D.onChange el \v -> keep app (_ { name = if v == "" then T.newWeights else v })
   D.onClickId Id.nnNew do
     id <- freshId
     learn <- learnSetting
@@ -266,7 +267,7 @@ wireSlots app = do
       rest <- slots
       -- the first stored brain, or the built-in one when none is left
       for_ (head (filter (\s -> s.id /= builtinId) rest <> rest)) \s -> useBrain app s.id
-      progress "削除しました"
+      progress T.deleted
 
 -- | Save a copy of the brain in use, under a new number, and switch to it.
 copyBrain :: App -> Effect Unit
@@ -274,7 +275,7 @@ copyBrain app = do
   m <- Ref.read app.brain
   id <- freshId
   learn <- learnSetting
-  useNew app m { id = id, name = m.name <> "のコピー", learn = learn }
+  useNew app m { id = id, name = T.copyOf m.name, learn = learn }
 
 -- | Weight files: JSON or safetensors, one brain or all the saved ones; reading tells them apart.
 wireFiles :: App -> Effect Unit
@@ -289,18 +290,18 @@ wireFiles app = do
     s <- Ref.read safe
     if s then F.downloadBytes (m.name <> ".safetensors") (F.brainBytes m)
     else F.download (m.name <> ".json") (F.brainFileJson m)
-    progress ("「" <> m.name <> "」をファイルに保存しました")
+    progress (T.savedFile m.name)
   D.onClickId Id.nnSaveAll do
     all' <- brainsList
     s <- Ref.read safe
     if s then F.downloadBytes (backupName <> ".safetensors") (F.brainsBytes all')
     else F.download (backupName <> ".json") (F.brainsJson all')
-    progress "保存されている重みをすべてファイルに保存しました"
+    progress T.savedAll
   D.onClickId Id.nnLoad $ F.pickBrains \raws -> case fromFile raws of
-    [] -> progress "読み込めるニューラルネットワークがファイルにありません"
+    [] -> progress T.noWeightsInFile
     found -> do
       for_ found \b -> do
         id <- freshId
         learn <- learnSetting
         useNew app { id, name: if b.name == "" then defaultName id else b.name, net: b.net, games: b.games, learn }
-      progress (show (length found) <> " 個の重みをファイルから読み込みました")
+      progress (T.loadedWeights (length found))

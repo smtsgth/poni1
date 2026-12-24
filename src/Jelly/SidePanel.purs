@@ -14,6 +14,7 @@ import Effect.Ref as Ref
 import Jelly.App (App, applyTile)
 import Jelly.Dom as D
 import Jelly.SoundMix (volumeTest)
+import Jelly.Text as T
 import Jelly.Ids as Id
 import Jelly.Game (togglePause)
 import Jelly.Music as Music
@@ -36,7 +37,7 @@ wireSidePanel :: App -> Settings -> Effect Unit
 wireSidePanel app set = do
   -- board background (tiled)
   bgsel <- D.byId Id.boardBackground
-  D.setOptions bgsel (mapWithIndex (\i t -> { value: show i, label: t.name }) tiles <> [ { value: S.randomTile, label: "ゲームごとにランダム" } ])
+  D.setOptions bgsel (mapWithIndex (\i t -> { value: show i, label: t.name }) tiles <> [ { value: S.randomTile, label: T.randomBackground } ])
   D.setValue bgsel (if set.randomTheme then S.randomTile else show set.theme)
   D.onChange bgsel \v -> do
     case fromString v of
@@ -61,9 +62,9 @@ wireSidePanel app set = do
   -- music
   bgm <- D.byId Id.bgm
   D.setOptions bgm
-    ( [ { value: Music.bgmCode Music.AllSongs, label: "全曲じゅんばん" } ]
-        <> mapWithIndex (\i s -> { value: Music.bgmCode (Music.OneSong i), label: show (i + 1) <> ". " <> s.name <> "（" <> mmss s.seconds <> "）" }) Music.songTitles
-        <> [ { value: Music.bgmCode Music.NoBgm, label: "なし" } ]
+    ( [ { value: Music.bgmCode Music.AllSongs, label: T.allSongs } ]
+        <> mapWithIndex (\i s -> { value: Music.bgmCode (Music.OneSong i), label: T.songChoice (i + 1) s.name (mmss s.seconds) }) Music.songTitles
+        <> [ { value: Music.bgmCode Music.NoBgm, label: T.noMusic } ]
     )
   D.setValue bgm (Music.bgmCode set.bgm)
   D.onChange bgm \v -> do

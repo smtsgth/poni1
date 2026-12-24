@@ -4,11 +4,7 @@
 -- | board left, and a fresh network learns all of those answers. In games of 120 seconds they
 -- | average a longest chain of about 6 with the strong thinking setting (about 5.2 without
 -- | looking ahead). The text is the base64 form of a safetensors file (`Jelly.Net.toBase64`).
-module Jelly.Preset (name, games, weights) where
-
--- | Shown in the list of weights.
-name :: String
-name = "組み込み"
+module Jelly.Preset (games, weights) where
 
 -- | The games of learning shown for them.
 games :: Int

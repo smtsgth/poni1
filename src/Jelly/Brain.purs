@@ -24,6 +24,7 @@ import Jelly.App (App)
 import Jelly.Core (Experience)
 import Jelly.Dom as D
 import Jelly.Ids as Id
+import Jelly.Text as T
 import Jelly.Brains (builtinId, openBrain, saveSlot, setCurrent, slots)
 
 -- | Set the text of the element with this id.
@@ -35,18 +36,18 @@ renderBrain :: App -> Effect Unit
 renderBrain app = do
   m <- Ref.read app.brain
   g <- Ref.read app.g
-  text Id.nnStat ("ニューラルCPU：学習ずみ " <> show m.games <> " 試合")
+  text Id.nnStat (T.learnedGames m.games)
   -- the built-in weights are never changed, so what would change them is off or hidden
   let fixed = m.id == builtinId
   D.byId Id.nnLearn >>= \b -> do
     D.setAttr b "aria-pressed" (show m.learn)
-    D.setText b ("対戦しながら学習：" <> (if fixed then "しない（組み込みは固定）" else if m.learn then "する" else "しない"))
+    D.setText b (T.learnButton { fixed, learn: m.learn })
   -- the saved brains, the one in use, and its name
   stored <- slots
   -- a brain nobody has saved yet still appears in the list
   let saved = if any (\s -> s.id == m.id) stored then stored else stored <> [ { id: m.id, name: m.name, games: m.games } ]
   sel <- D.byId Id.nnSlot
-  D.setOptions sel (map (\s -> { value: show s.id, label: s.name <> "（" <> show s.games <> "試合）" }) saved)
+  D.setOptions sel (map (\s -> { value: show s.id, label: T.slotChoice s.name s.games }) saved)
   D.setValue sel (show m.id)
   D.byId Id.nnName >>= (_ `D.setValue` m.name)
   hide Id.nnDelete (g.training || fixed)

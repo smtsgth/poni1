@@ -41,6 +41,7 @@ import Effect.Ref as Ref
 import Jelly.Dom (after)
 import Jelly.Music.Compose (Part(..), Sec, arrange, ch, chordAt, chordSemis, degreesPerOctave, fdiv, introBars, octave, scaleOf, semi, songSeconds, stepsPerBar, stepsPerBeat)
 import Jelly.SoundMix (arpFrom, arpOrder, doubleEvery, held, maxChordSteps, mix, ringOut, songGapMs, voiceTop)
+import Jelly.Text as T
 import Jelly.Music.Songs (Song, songs)
 import Jelly.Sound as A
 
@@ -129,19 +130,19 @@ play ref notify i = do
   rdy <- A.ready
   case songs !! i of
     Just s | rdy && st.mode /= NoBgm -> do
-      notify (s.name <> "（よみこみ中）")
+      notify (T.songLoading s.name)
       A.loadInsts (instsOf s)
         ( do
             cur <- Ref.read ref
             when (cur.token == tok) do
               t <- A.now
               Ref.write cur { playing = true, secs = arrange s, si = 0, bar = 0, step = 0, nextT = t + startDelay } ref
-              notify ("♪ " <> s.name)
+              notify (T.songPlaying s.name)
               case songs !! ((i + 1) `mod` length songs) of
                 Just nx -> A.loadInsts (instsOf nx) (pure unit) (pure unit)
                 Nothing -> pure unit
         )
-        (notify "BGMを読み込めませんでした")
+        (notify T.bgmFailed)
     _ -> pure unit
 
 -- | Stop at once: a new token makes any scheduled "next song" do nothing.
@@ -157,7 +158,7 @@ setMode ref notify m = do
   case m of
     NoBgm -> do
       stop ref
-      notify "BGM なし"
+      notify T.bgmOff
     AllSongs -> when rdy $ play ref notify (if st.playing then st.idx else 0)
     OneSong i -> when rdy $ play ref notify i
 

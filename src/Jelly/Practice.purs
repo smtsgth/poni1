@@ -49,6 +49,7 @@ import Jelly.Imitate (ValueSample, fitValues, valueError)
 import Jelly.Dom as D
 import Jelly.Net (Net)
 import Jelly.Net as Net
+import Jelly.Text as T
 import Jelly.Train (SelfPlay, finished, newSelfPlay, scores, tick)
 
 -- | Practice on the page runs in slices of about this many milliseconds so the page stays alive.
@@ -90,7 +91,7 @@ reuseEvery = 3
 -- | (`points` are the scores of the CPUs in that game.)
 gameDone :: Int -> Int -> Array Int -> Effect Unit
 gameDone k total points =
-  progress ("自己対戦学習中… " <> show k <> "/" <> show total <> " 試合（直前の対戦 " <> joinWith " 対 " (map show points) <> "）")
+  progress (T.practicing k total points)
 
 -- | End practice, whether it ran its course or was stopped.
 endPractice :: App -> String -> Effect Unit
@@ -113,7 +114,7 @@ pausePracticeForPlay :: App -> Effect Unit
 pausePracticeForPlay app = do
   g <- Ref.read app.g
   workers <- Ref.read app.workers
-  when (g.training && null workers) (endPractice app "ゲーム開始のため自己対戦学習を中断しました")
+  when (g.training && null workers) (endPractice app T.practiceInterrupted)
 
 -- | Practice games against itself: in several workers at once where the browser
 -- | allows them, so play carries on undisturbed, and otherwise on the page, a
@@ -138,11 +139,11 @@ imitate :: App -> Int -> Effect Unit
 imitate app total = do
   id <- freshId
   learn <- learnSetting
-  let fresh = newBrain id "手本まね"
+  let fresh = newBrain id T.imitationWeights
   useNew app fresh { learn = learn, net = fresh.net { w2 = map (const 0.0) fresh.net.w2, b2 = 0.0 } }
   seen <- Ref.new []
   began <- D.nowMs
-  progress ("手本をまねて学習中… 0/" <> show total <> " 局（手本が遊んでいます。最初の1局がおわるまで約20秒かかります）")
+  progress (T.imitationStart total)
   run app total
     { ask: \seed net -> joinWith fieldSep [ imitateTag, show seed, show teacherMs, net ]
     , take: \_ _ payload -> do
@@ -160,7 +161,7 @@ imitate app total = do
         let
           left = (now - began) / toNumber k * toNumber (n - k) / 1000.0
           at i = fromMaybe 0 (counts !! i)
-        progress ("手本をまねて学習中… " <> show k <> "/" <> show n <> " 局（直前の局：集めた盤面 " <> show (at 0) <> "、手本の点数とのずれ " <> show (toNumber (at 1) / 100.0) <> "／ためた盤面 " <> show (at 2) <> "／残り約 " <> show (ceil' left) <> " 秒）")
+        progress (T.imitating { done: k, total: n, boards: at 0, gap: toNumber (at 1) / 100.0, kept: at 2, left: ceil' left })
     , players: Nothing
     }
 
@@ -206,9 +207,9 @@ run app total job = do
       traverse_ (traverse_ W.terminate) ws
       case job.players of
         Just ps -> inline ps 1
-        Nothing -> endPractice app "手本をまねるには Worker が必要です（サーバー経由で開いてください）"
+        Nothing -> endPractice app T.needsWorker
   where
-  done = (if isJust job.players then "自己対戦学習おわり：" <> show total <> " 試合ぶん学習しました" else "手本まねおわり：" <> show total <> " 局ぶん学習しました")
+  done = (if isJust job.players then T.practiceDone total else T.imitationDone total)
 
   -- one worker per processor, and never more than there are games
   poolSize = do
@@ -262,7 +263,7 @@ run app total job = do
               id' <- maybe freshId pure (fromString sid)
               D.storeSet slotKey (show id')
               m <- Ref.read app.brain
-              saveSlot { id: id', name: m.name <> "・最長連鎖", net: snap.net, games: snap.games, learn: false }
+              saveSlot { id: id', name: T.longestChainOf m.name, net: snap.net, games: snap.games, learn: false }
               renderBrain app
           _ -> pure unit
         Ref.read app.g >>= \g -> when g.training try
@@ -309,7 +310,7 @@ run app total job = do
       stopWorkers app
       case job.players of
         Just ps -> inline ps (k + 1)
-        Nothing -> endPractice app "Worker が止まったので手本まねを終えました"
+        Nothing -> endPractice app T.workerStopped
 
   inline players from = game from
     where

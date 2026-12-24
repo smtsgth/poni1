@@ -1,7 +1,7 @@
 -- | How the game is controlled: which keys and controller buttons do what, and how a held
 -- | direction repeats. Keys are named by their `event.code` ("KeyA", "ArrowLeft"), controller
 -- | buttons by their number in the browser's standard layout. The help lines and board labels
--- | shown in the game are written in `Jelly.Players`, so change them along with the keys.
+-- | shown in the game are written in `Jelly.Text`, so change them along with the keys.
 module Jelly.Keys where
 
 -- | What each action is bound to; any one of the listed keys or buttons will do.

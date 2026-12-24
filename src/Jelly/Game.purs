@@ -46,6 +46,7 @@ import Jelly.Logic (Action(..), Ev(..), Step, Thought, input, newBoard, resetBoa
 import Jelly.Music as Music
 import Jelly.Players (assignKeys, boardLabel, cpuLevel, cpuName, playerName)
 import Jelly.Settings as S
+import Jelly.Text as T
 import Jelly.SoundMix (chainBaseHz, chainChord, chainNote, chainNoteGapMs, chainRise, garbageSound, lockSound, loseSound, moveSound, turnSound)
 import Jelly.Sound as A
 import Jelly.Brain (learnFrom, rememberGame)
@@ -54,6 +55,7 @@ import Jelly.View (Panel(..), banner, clearBoards, makeBoard, showPanel)
 
 -- ---- events ----
 
+-- | The sound each event makes. In a chain, the pitch rises with its length.
 sfx :: Ev -> Effect Unit
 sfx = case _ of
   EvMove -> A.beep moveSound
@@ -71,14 +73,6 @@ sfx = case _ of
 resultDelayMs :: Int
 resultDelayMs = 900
 
--- | The pause button's two labels.
-pauseLabel :: String
-pauseLabel = "一時停止"
-
-resumeLabel :: String
-resumeLabel = "つづける"
-
--- | The sound each event makes. In a chain, the pitch rises with its length.
 -- | Store a board's new state and act on its events.
 applyStep :: App -> Int -> Step -> Effect Unit
 applyStep app i st = do
@@ -92,7 +86,7 @@ applyStep app i st = do
       EvLearn e -> learnFrom app e
       EvThink t -> think app t
       EvLose -> do
-        when (g.players > 1) $ withView app i (_ `banner` "まけ…")
+        when (g.players > 1) $ withView app i (_ `banner` T.lost)
         checkEnd app
       _ -> pure unit
 
@@ -214,7 +208,7 @@ start app = do
   bs <- Ref.read app.boards
   for_ bs \b -> applyStep app b.idx (resetBoard env b)
   showPanel NoPanel
-  D.byId Id.pause >>= (_ `D.setText` pauseLabel)
+  D.byId Id.pause >>= (_ `D.setText` T.pause)
   Music.start app.music app.notify
 
 -- | Move every board on by dt milliseconds (not while paused). After the game ends the
@@ -269,17 +263,17 @@ checkEnd app = do
       let hi = if isNothing b.cpu then max g.hi b.score else g.hi
       finish app hi
       S.saveHi hi
-      showPanel (ResultPanel "ゲームオーバー" ("スコア " <> show b.score <> "　最大 " <> show b.maxChain <> " 連鎖"))
+      showPanel (ResultPanel T.gameOver (T.soloResult b.score b.maxChain))
     Winner w -> do
       finish app g.hi
-      withView app w.idx (_ `banner` "かち！")
+      withView app w.idx (_ `banner` T.won)
       modifyBoard app w.idx (_ { phase = Idle, cur = Nothing })
-      D.after resultDelayMs $ showPanel $ ResultPanel (playerName w.idx <> " のかち！")
-        (maybe "おめでとう！" (\lv -> "CPU " <> cpuName lv <> " のかち") w.cpu
-          <> "　最大連鎖 " <> joinWith "・" (map (\x -> playerName x.idx <> " " <> show x.maxChain) bs))
+      D.after resultDelayMs $ showPanel $ ResultPanel (T.winner (playerName w.idx))
+        (maybe T.congratulations (T.cpuWon <<< cpuName) w.cpu
+          <> T.longestChains (map (\x -> { player: playerName x.idx, chain: x.maxChain }) bs))
     Draw -> do
       finish app g.hi
-      showPanel (ResultPanel "ひきわけ" "")
+      showPanel (ResultPanel T.draw "")
 
 togglePause :: App -> Effect Unit
 togglePause app = do
@@ -287,7 +281,7 @@ togglePause app = do
   when g.running do
     let p = not g.paused
     Ref.write g { paused = p } app.g
-    D.byId Id.pause >>= (_ `D.setText` (if p then resumeLabel else pauseLabel))
+    D.byId Id.pause >>= (_ `D.setText` (if p then T.resume else T.pause))
     D.byId Id.pauseOverlay >>= (_ `D.setHidden` (not p))
     if p then A.suspend else A.resume
 
