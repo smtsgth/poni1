@@ -1,5 +1,7 @@
 // The browser calls the PureScript libraries do not cover.
 export const toDataURL = (cv) => () => cv.toDataURL("image/jpeg", 0.85);
+// A number that the stylesheet sets on the root as a custom property ("--side-w: 176px").
+export const cssNumber = (name) => () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)) || 0;
 export const gamepads = () => { try { return Array.from(navigator.getGamepads ? navigator.getGamepads() : []); } catch (e) { return []; } };
 
 // While practising, hold a Web Lock: browsers do not freeze a hidden tab that holds one,

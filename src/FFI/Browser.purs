@@ -1,10 +1,14 @@
-module FFI.Browser (gamepads, toDataURL, keepAwake, letSleep) where
+module FFI.Browser (cssNumber, gamepads, toDataURL, keepAwake, letSleep) where
 
 import Prelude (Unit)
 
 import Effect (Effect)
 import Foreign (Foreign)
 import Graphics.Canvas (CanvasElement)
+
+-- | A number set by the stylesheet as a custom property of the page, such as
+-- | `--side-w: 176px` (0 when there is none).
+foreign import cssNumber :: String -> Effect Number
 
 -- | navigator.getGamepads(); entries may be null.
 foreign import gamepads :: Effect (Array Foreign)

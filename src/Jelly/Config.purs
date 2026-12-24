@@ -173,6 +173,27 @@ quickPauseMs = 150.0
 quickStepMs :: Number
 quickStepMs = 55.0
 
+-- | How each CPU strength plays: randomness added to its judgement (`noise`), the pause
+-- | before it starts moving and the time between its key presses (ms), and whether it
+-- | drops the pair at once.
+type Traits = { noise :: Number, delay :: Number, stepMs :: Number, hardDrop :: Boolean }
+
+-- | Weak: sloppy and slow.
+weakTraits :: Traits
+weakTraits = { noise: 140.0, delay: 500.0, stepMs: 260.0, hardDrop: false }
+
+-- | Usual: careful but slow.
+usualTraits :: Traits
+usualTraits = { noise: 40.0, delay: 280.0, stepMs: 130.0, hardDrop: false }
+
+-- | Strong, and also the teacher: quick, and drops at once.
+strongTraits :: Traits
+strongTraits = { noise: 6.0, delay: quickPauseMs, stepMs: quickStepMs, hardDrop: true }
+
+-- | Neural: as quick as strong, with no randomness.
+neuralTraits :: Traits
+neuralTraits = { noise: 0.0, delay: quickPauseMs, stepMs: quickStepMs, hardDrop: true }
+
 -- | A CPU whose keys are blocked this many times gives up and just drops its pair.
 maxTries :: Int
 maxTries = 6

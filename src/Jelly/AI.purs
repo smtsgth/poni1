@@ -5,7 +5,7 @@
 -- |
 -- | CPU opponent: tries every placement (and, when stronger, the next pair too)
 -- | and scores the resulting board.
-module Jelly.AI (plan, counter, Traits, traits) where
+module Jelly.AI (plan, counter, traits) where
 
 import Prelude
 
@@ -19,22 +19,16 @@ import Jelly.AI.Neural (Brain)
 import Jelly.AI.Neural as Neural
 import Jelly.AI.Teacher as Teacher
 import Jelly.AI.Sim (IGrid, Move, at, heights, moves, place, toI)
-import Jelly.Config (lostWorth, maxTries, neuralLevel, nextTallFrom, nextTallPenalty, noRating, quickPauseMs, quickStepMs, sideLinkWorth, spawnTallFrom, spawnTallPenalty, stackLinkWorth, strongLevel, tallFrom, tallPenalty, teacherLevel, usualLevel, weakLevel)
+import Jelly.Config (Traits, lostWorth, maxTries, neuralLevel, neuralTraits, nextTallFrom, nextTallPenalty, noRating, sideLinkWorth, spawnTallFrom, spawnTallPenalty, stackLinkWorth, strongLevel, strongTraits, tallFrom, tallPenalty, teacherLevel, usualLevel, usualTraits, weakLevel, weakTraits)
 import Jelly.Core (AiPlan, Grid, Pair, Piece, cols, dxOf, firstRow, garb, nextRand, rows, spawnX, spawnY)
 
--- | How each CPU strength plays: randomness added to its
--- | judgement, the pause before it starts moving, the time between its key
--- | presses (ms), and whether it drops the pair at once.
-type Traits = { noise :: Number, delay :: Number, stepMs :: Number, hardDrop :: Boolean }
-
--- | The traits of a level: weak: sloppy and slow; usual: careful but slow; strong, neural
--- | and teacher: quick (`quickPauseMs`, a key every `quickStepMs`) and they drop at once.
+-- | How a level plays (the numbers are in `Jelly.Config`).
 traits :: Int -> Traits
 traits lv
-  | lv == weakLevel = { noise: 140.0, delay: 500.0, stepMs: 260.0, hardDrop: false }
-  | lv == usualLevel = { noise: 40.0, delay: 280.0, stepMs: 130.0, hardDrop: false }
-  | lv == neuralLevel = { noise: 0.0, delay: quickPauseMs, stepMs: quickStepMs, hardDrop: true }
-  | otherwise = { noise: 6.0, delay: quickPauseMs, stepMs: quickStepMs, hardDrop: true }
+  | lv == weakLevel = weakTraits
+  | lv == usualLevel = usualTraits
+  | lv == neuralLevel = neuralTraits
+  | otherwise = strongTraits
 
 -- | A placement judged: the grid left, its value and the chain it made.
 type Sim = { g :: IGrid, v :: Number, chain :: Int }

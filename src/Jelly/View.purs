@@ -28,7 +28,7 @@ import Effect (Effect)
 import Effect.Ref (Ref)
 import Effect.Ref as Ref
 import Jelly.Core (Board, cols, visibleRows)
-import Jelly.Dom (Element, appendTo, byId, clear, create, setHidden, setStyle, setText, windowSize)
+import Jelly.Dom (Element, appendTo, byId, clear, create, cssNumber, setHidden, setStyle, setText, windowSize)
 import Jelly.Ids as Id
 import Jelly.Gfx (CanvasEl, Ctx, getContext, newCanvas, setSize)
 import Jelly.Logic (Env)
@@ -65,13 +65,24 @@ boardsHost = byId Id.boards
 
 -- ---- layout (in CSS pixels unless noted) ----
 
--- | Below this window width the layout is narrow (the stylesheet's breakpoint).
-narrowBelow :: Number
-narrowBelow = 760.0
+-- | What the stylesheet (`index.html`) sets that the board sizes depend on: whether the
+-- | layout is the narrow one, the room the side panel and the gap beside it take, the gap
+-- | between boards, and what a board's padding and the gap before its preview add to its
+-- | width.
+type Css = { narrow :: Boolean, sidePanelRoom :: Number, boardGap :: Number, wellPadding :: Number }
+
+readCss :: Effect Css
+readCss = do
+  narrow <- cssNumber "--narrow"
+  sideWidth <- cssNumber "--side-w"
+  stageGap <- cssNumber "--stage-gap"
+  boardGap <- cssNumber "--board-gap"
+  wellPad <- cssNumber "--well-pad"
+  previewGap <- cssNumber "--preview-gap"
+  pure { narrow: narrow == 1.0, sidePanelRoom: sideWidth + stageGap, boardGap, wellPadding: 2.0 * wellPad + previewGap }
 
 -- | The widest the boards and side panel get together, the margin left and right of the
--- | page, the space around the boards, the side panel's room (none when narrow) and the
--- | stylesheet's gap between boards.
+-- | page and the space around the boards.
 pageMaxWidth :: Number
 pageMaxWidth = 1500.0
 
@@ -80,12 +91,6 @@ pageMargin = 32.0
 
 stageMargin :: Number
 stageMargin = 28.0
-
-sidePanelRoom :: Number
-sidePanelRoom = 190.0
-
-boardGap :: Number
-boardGap = 12.0
 
 -- | Height kept for the rest of the page, for one or several boards, narrow or wide.
 reserved :: { narrowOne :: Number, narrowMany :: Number, wideOne :: Number, wideMany :: Number }
@@ -96,12 +101,9 @@ headerHeight :: { one :: Number, many :: Number }
 headerHeight = { one: 56.0, many: 66.0 }
 
 -- | A board with its preview is about `widthPerHeight` of its height wide, plus the
--- | well's padding and the gap (`wellPadding`).
+-- | well's padding and the gap (`Css.wellPadding`).
 widthPerHeight :: Number
 widthPerHeight = 0.72
-
-wellPadding :: Number
-wellPadding = 20.0
 
 minBoardHeight :: Number
 minBoardHeight = 150.0
@@ -182,17 +184,18 @@ narrowColumns = 2
 layout :: Array BoardView -> Effect Sizes
 layout vs = do
   win <- windowSize
+  css <- readCss
   let
     n = max 1 (length vs)
-    narrow = win.w < narrowBelow
+    narrow = css.narrow
     across = if narrow && n > narrowColumns then narrowColumns else n
     down = (n + across - 1) / across
-    sideW = if narrow then 0.0 else sidePanelRoom
+    sideW = if narrow then 0.0 else css.sidePanelRoom
     availW = min (win.w - pageMargin) pageMaxWidth - sideW - stageMargin
-    perW = (availW - toNumber (across - 1) * boardGap) / toNumber across
+    perW = (availW - toNumber (across - 1) * css.boardGap) / toNumber across
     reserve = if narrow then (if n > 1 then reserved.narrowMany else reserved.narrowOne) else (if n > 1 then reserved.wideMany else reserved.wideOne)
     capH = (win.h - reserve) / toNumber down - (if n > 1 then headerHeight.many else headerHeight.one)
-    h0 = min capH ((perW - wellPadding) / widthPerHeight)
+    h0 = min capH ((perW - css.wellPadding) / widthPerHeight)
     h = max minBoardHeight (toNumber (floor (h0 / toNumber visibleRows) * visibleRows))
     dpr = if n >= manyBoards then min manyBoardsDpr win.dpr else win.dpr
     s = toNumber (round (h * dpr / toNumber visibleRows))
@@ -209,7 +212,7 @@ layout vs = do
     Ref.write { bg: "", pile: "" } v.layers.keys -- resized canvases are blank
     setSize v.nx (round nxw) (round nxh)
     Ref.modify_ (_ { next = "?" }) v.shown -- a resized canvas is blank
-    setStyle v.root (px "width" (boardW + h * previewShare.width + wellPadding))
+    setStyle v.root (px "width" (boardW + h * previewShare.width + css.wellPadding))
   pure { s, h, nxw, nxh }
   where
   px k v = k <> ":" <> show v <> "px;"

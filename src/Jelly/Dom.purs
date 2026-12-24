@@ -29,6 +29,7 @@ module Jelly.Dom
   , onChange
   , onInput
   , windowSize
+  , cssNumber
   , onResize
   , animate
   , every
@@ -251,6 +252,11 @@ windowSize = do
   h <- innerHeight win
   let dpr = either (const dprMin) identity (runExcept (readProp "devicePixelRatio" (unsafeToForeign win) >>= readNumber))
   pure { w: toNumber w, h: toNumber h, dpr: min dprMax (max dprMin dpr) }
+
+-- | A number that the page's stylesheet sets as a custom property, such as
+-- | `--side-w: 176px` (0 when there is none).
+cssNumber :: String -> Effect Number
+cssNumber = B.cssNumber
 
 -- | Call the action before every screen repaint with the time in ms, for ever.
 animate :: (Number -> Effect Unit) -> Effect Unit
