@@ -46,7 +46,7 @@ fallMs = 150.0
 -- | How much announced garbage makes a CPU that holds chains back pop what it can, unless
 -- | chosen otherwise (the slider goes from 1 to 30).
 alarmAt :: Int
-alarmAt = 4
+alarmAt = 1
 
 -- | One jelly: colour `c`; `oy` how far (in rows, negative) it is still above its place
 -- | and `vy` its falling speed; `sq` the squash left from landing (1 down to 0); `pop`
