@@ -1,7 +1,7 @@
 -- | Short-lived effects on a board: lights flying off popped jellies and chain words.
+-- | How many there are, how fast they fly and how long they last is set in `Jelly.Look`.
 module Jelly.Effects
-  ( textMs
-  , sparkOrb
+  ( sparkOrb
   , sparkStar
   , sparkRing
   , fullTurn
@@ -18,10 +18,7 @@ import Data.Int (toNumber)
 import Data.Maybe (fromMaybe)
 import Data.Number (cos, sin)
 import Jelly.Core (FText, Particle, randoms)
-
--- | How long a chain word stays up, in ms.
-textMs :: Number
-textMs = 1100.0
+import Jelly.Look (curveFrom, designCell, frameMs, levelCap, orbLook, orbsMax, ringLook, starLook, starsFrom, starsMax, textMs, waves, wavesFrom)
 
 -- | The kinds of light (`Particle.k`).
 sparkOrb :: Int
@@ -36,64 +33,6 @@ sparkRing = 2
 -- | 2π, as the effects were tuned with.
 fullTurn :: Number
 fullTurn = 6.2832
-
--- | The sizes and speeds below are pixels on a cell this wide.
-designCell :: Number
-designCell = 120.0
-
--- | The speeds are per frame of this many ms.
-frameMs :: Number
-frameMs = 16.0
-
--- | The effects stop getting fancier past chain `levelCap`, and there are never more
--- | orbs or stars than these. Curved paths and a ring start at chain `curveFrom`, stars at
--- | `starsFrom`, launches in waves at `wavesFrom`.
-levelCap :: Int
-levelCap = 6
-
-orbsMax :: Int
-orbsMax = 20
-
-starsMax :: Int
-starsMax = 4
-
-curveFrom :: Int
-curveFrom = 2
-
-starsFrom :: Int
-starsFrom = 3
-
-wavesFrom :: Int
-wavesFrom = 4
-
--- | The orbs: how unevenly they are spread round, their speed and size (plus up to the
--- | spread), their life in ms (longer for high chains), the gap between waves and how much
--- | the path curves per chain link.
-orbLook ::
-  { jitter :: Number, speed :: Number, speedSpread :: Number, size :: Number, sizeSpread :: Number
-  , life :: Number, lifeSpread :: Number, lifePerLevel :: Number, waveGap :: Number, swirl :: Number
-  }
-orbLook =
-  { jitter: 0.8, speed: 4.0, speedSpread: 6.0, size: 7.0, sizeSpread: 6.0
-  , life: 650.0, lifeSpread: 300.0, lifePerLevel: 70.0, waveGap: 110.0, swirl: 0.012
-  }
-
-waves :: Int
-waves = 3
-
--- | The stars: the same, plus the angle they are turned by, the upward push and their spin.
-starLook ::
-  { jitter :: Number, turned :: Number, speed :: Number, speedSpread :: Number, lift :: Number
-  , size :: Number, sizeSpread :: Number, spin :: Number, life :: Number, lifePerLevel :: Number
-  }
-starLook =
-  { jitter: 0.6, turned: 0.4, speed: 2.0, speedSpread: 2.5, lift: 1.2
-  , size: 9.0, sizeSpread: 5.0, spin: 0.03, life: 1000.0, lifePerLevel: 80.0
-  }
-
--- | The ring: its first radius in cells, life in ms and growth (cells per ms).
-ringLook :: { size :: Number, life :: Number, growth :: Number }
-ringLook = { size: 0.25, life: 450.0, growth: 0.0022 }
 
 -- | Lights that fly off the jelly of colour `c` at column x, row y when chain
 -- | number `chain` pops it: one orb per chain, and the higher the chain the

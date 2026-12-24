@@ -46,12 +46,15 @@ P で一時停止。スマホでは画面下のボタン（盤面タップで回
 
 ## 構成（PureScript）
 
-ゲームは PureScript で書かれています。複数のモジュールで使う値は上の3ファイルに、1つのモジュールだけの値はそのモジュールの先頭に、名前と説明を付けて置いています（曲・絵・色などのデータは、使う場所の表のままです）。描画（Canvas）と画面部品（DOM）は PureScript のライブラリで扱います。PureScript のライブラリがない Web Audio とゲームパッドだけ、1行ずつの小さな JavaScript（FFI）を通します。
+ゲームは PureScript で書かれています。調整する値は `Config`（ルール）・`Look`（見た目）・`SoundMix`（音）・`Keys`（操作）にまとめ、そのほか1つのモジュールだけで使う値はそのモジュールの先頭に、名前と説明を付けて置いています（曲や背景の絵のデータは、使う場所の表のままです）。描画（Canvas）と画面部品（DOM）は PureScript のライブラリで扱います。PureScript のライブラリがない Web Audio とゲームパッドだけ、1行ずつの小さな JavaScript（FFI）を通します。
 
 | ファイル | 内容 |
 | --- | --- |
 | `src/Main.purs` | 起動と毎フレームの流れ |
 | `src/Jelly/Config.purs` | ルール・時間・CPU・設定の上限と初期値（ゲームを調整するときはまずここ） |
+| `src/Jelly/Look.purs` | 見た目（ゼリーの色と形、消える演出、光と連鎖の文字、盤面の印、次の組） |
+| `src/Jelly/SoundMix.purs` | 音（効果音、太鼓、楽器ごとの大きさ、曲の各パートの音量と左右） |
+| `src/Jelly/Keys.purs` | 操作（キーとコントローラーのボタンの割り当て、長押しの繰り返し） |
 | `src/Jelly/Ids.purs` | ページ部品の id（`index.html` と対応） |
 | `src/Jelly/Protocol.purs` | ページと Web Worker がやり取りするメッセージの形式 |
 | `src/Jelly/App.purs` | 動作中の状態（盤・設定・画面の大きさ）と共通の小道具 |

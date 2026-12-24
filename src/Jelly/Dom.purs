@@ -51,7 +51,7 @@ import Control.Monad.Except (runExcept)
 import Data.Array ((!!))
 import Data.DateTime.Instant (unInstant)
 import Data.Either (Either(..), either)
-import Data.Foldable (for_)
+import Data.Foldable (any, for_)
 import Data.Maybe (Maybe(..), maybe)
 import Data.Newtype (unwrap)
 import Data.Tuple (Tuple(..))
@@ -63,6 +63,7 @@ import FFI.Browser as B
 import Foreign (readBoolean, readNumber, unsafeToForeign)
 import Foreign.Index (readProp, (!))
 import Data.Int (toNumber)
+import Jelly.Keys (padControls, stickAxis, stickThreshold)
 import Web.DOM.Element as El
 import Web.DOM.DOMTokenList as DTL
 import Web.DOM.Document (createElement)
@@ -293,18 +294,8 @@ storeSet k v = void $ try (window >>= localStorage >>= setItem k v)
 
 -- ---- game controllers ----
 
--- | Button numbers in the browser's standard gamepad layout, the two axes of the left
--- | stick, and how far the stick must be pushed to count.
-padButton :: { a :: Int, b :: Int, x :: Int, y :: Int, up :: Int, down :: Int, left :: Int, right :: Int }
-padButton = { a: 0, b: 1, x: 2, y: 3, up: 12, down: 13, left: 14, right: 15 }
-
-stickAxis :: { x :: Int, y :: Int }
-stickAxis = { x: 0, y: 1 }
-
-stickThreshold :: Number
-stickThreshold = 0.5
-
--- | Read controller number `i` (an unplugged one gives all false).
+-- | Read controller number `i` (an unplugged one gives all false). Which button does what
+-- | is set in `Jelly.Keys`.
 gamepad :: Int -> Effect Pad
 gamepad i = do
   pads <- B.gamepads
@@ -321,11 +312,11 @@ gamepad i = do
       ax k = either (const 0.0) identity (runExcept (axes ! k >>= readNumber))
     pure
       { ok: true
-      , l: bt padButton.left || ax stickAxis.x < -stickThreshold
-      , r: bt padButton.right || ax stickAxis.x > stickThreshold
-      , d: bt padButton.down || ax stickAxis.y > stickThreshold
-      , h: bt padButton.up || bt padButton.y
-      , rr: bt padButton.a
-      , rl: bt padButton.b || bt padButton.x
+      , l: any bt padControls.left || ax stickAxis.x < -stickThreshold
+      , r: any bt padControls.right || ax stickAxis.x > stickThreshold
+      , d: any bt padControls.down || ax stickAxis.y > stickThreshold
+      , h: any bt padControls.drop
+      , rr: any bt padControls.turnRight
+      , rl: any bt padControls.turnLeft
       }
 

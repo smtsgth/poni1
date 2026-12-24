@@ -13,6 +13,7 @@ import Effect.Random (randomInt)
 import Effect.Ref as Ref
 import Jelly.App (App, applyTile)
 import Jelly.Dom as D
+import Jelly.SoundMix (volumeTest)
 import Jelly.Ids as Id
 import Jelly.Game (togglePause)
 import Jelly.Music as Music
@@ -26,10 +27,6 @@ mmss :: Number -> String
 mmss sec = show (t / 60) <> ":" <> (if t `mod` 60 < 10 then "0" else "") <> show (t `mod` 60)
   where
   t = round sec
-
--- | The beep that lets the player hear the effects volume while setting it.
-volumeTest :: A.Beep
-volumeTest = { hz: 660.0, sec: 0.12, wave: A.Sine, vol: 0.2, slide: 1.5 }
 
 -- | Fill and connect the side panel: the board pattern list (with "random each game"), the
 -- | page painting list, the music list (all songs, one, or none, with each song's length), the

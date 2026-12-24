@@ -14,6 +14,7 @@
 -- |     moved to the wanted pitch by changing its playback rate.
 -- |   * `drum`: a kick (a sine falling in pitch), a snare (noise plus a triangle) or a
 -- |     hat (high-passed noise), made on the spot.
+-- | How each of them sounds (pitches, levels, lengths) is set in `Jelly.SoundMix`.
 module Jelly.Sound
   ( init
   , ready
@@ -22,8 +23,6 @@ module Jelly.Sound
   , resume
   , setVolume
   , setSfxVolume
-  , Wave(..)
-  , Beep
   , beep
   , loadInsts
   , note
@@ -55,7 +54,8 @@ import Effect.Ref as Ref
 import Effect.Unsafe (unsafePerformEffect)
 import FFI.WebAudio as W
 import Jelly.Config (defaultSfxVolume, defaultVolume)
-import Jelly.Sound.Font (Inst, instrument)
+import Jelly.SoundMix (Beep, Wave(..), compRatio, compThreshold, hatNoise, instrument, kickSound, snareBody, snareNoise)
+import Jelly.Sound.Font (Inst)
 import Jelly.Sound.Font as Font
 
 -- | The Web Audio objects: the context, the effects bus and the music bus.
@@ -73,13 +73,6 @@ type State =
 state :: Ref State
 state = unsafePerformEffect $ Ref.new
   { graph: Nothing, vol: defaultVolume, sfxVol: defaultSfxVolume, noise: Nothing, insts: Map.empty, loading: Map.empty }
-
--- | The music bus's compressor: above the threshold (dB), the loudness rises `ratio` times less.
-compThreshold :: Number
-compThreshold = -16.0
-
-compRatio :: Number
-compRatio = 4.0
 
 -- | A volume ramp ends here: an exponential ramp cannot reach 0.
 silence :: Number
@@ -157,17 +150,11 @@ setSfxVolume v = do
 
 -- ---- sound effects ----
 
-data Wave = Sine | Triangle | Square
-
 waveName :: Wave -> String
 waveName = case _ of
   Sine -> "sine"
   Triangle -> "triangle"
   Square -> "square"
-
--- | A short effect: pitch (Hz), length (s), wave shape, loudness (0-1) and a pitch slide
--- | (the pitch glides to `hz` x `slide` over the length; 0 = none).
-type Beep = { hz :: Number, sec :: Number, wave :: Wave, vol :: Number, slide :: Number }
 
 -- | Play a beep. The volume falls exponentially to nearly zero, so there is no click at
 -- | the end.
@@ -270,23 +257,6 @@ noiseBuffer g = do
 data Drum = Kick | Snare | Hat
 
 derive instance eqDrum :: Eq Drum
-
--- | The kick: a sine falling from `from` to `to` Hz over `sweep` s, fading over `decay` s.
-kickSound :: { from :: Number, to :: Number, sweep :: Number, vol :: Number, decay :: Number, length :: Number }
-kickSound = { from: 140.0, to: 42.0, sweep: 0.13, vol: 0.9, decay: 0.3, length: 0.32 }
-
--- | The snare and hat are high-passed noise (`cutoff` Hz) fading over `decay` s.
-type NoiseHit = { decay :: Number, cutoff :: Number, vol :: Number }
-
-snareNoise :: NoiseHit
-snareNoise = { decay: 0.16, cutoff: 1200.0, vol: 0.4 }
-
-hatNoise :: NoiseHit
-hatNoise = { decay: 0.045, cutoff: 7000.0, vol: 0.13 }
-
--- | The body of the snare: a short triangle tone under the noise.
-snareBody :: { hz :: Number, vol :: Number, decay :: Number, length :: Number }
-snareBody = { hz: 190.0, vol: 0.25, decay: 0.08, length: 0.1 }
 
 -- | Play a drum at time t with volume v.
 drum :: Drum -> Number -> Number -> Effect Unit

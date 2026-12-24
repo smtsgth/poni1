@@ -3,7 +3,8 @@
 -- | A `Seat` is a person or a CPU of some level (`Jelly.Config`). It is
 -- | saved as a short code ("h", "c0".."c3"). `assignKeys` decides the controls from who the
 -- | people are: one person may use every key; two share the keyboard (WASD side and arrow
--- | side); a third and fourth use controllers.
+-- | side); a third and fourth use controllers. The bindings themselves are in `Jelly.Keys`;
+-- | the help lines that describe them are here (`controlsHelp`, `boardLabel`).
 module Jelly.Players
   ( Seat(..)
   , Keys(..)
@@ -22,11 +23,12 @@ module Jelly.Players
 
 import Prelude
 
-import Data.Array (catMaybes, elemIndex, filter, find, length, mapWithIndex, (:), (..), (!!))
+import Data.Array (catMaybes, elem, elemIndex, filter, find, length, mapWithIndex, (:), (..), (!!))
 import Data.Foldable (oneOf)
 import Data.Maybe (Maybe(..))
 import Data.String (joinWith)
 import Jelly.Config (neuralLevel, strongLevel, usualLevel, weakLevel)
+import Jelly.Keys (Controls, arrowKeys, loneKeys, wasdKeys)
 import Jelly.Logic (Action(..))
 
 -- | A person, or a CPU of the given level.
@@ -94,43 +96,23 @@ assignKeys seats = mapWithIndex keysOf seats
       | k == 1 -> RightKeys
       | otherwise -> PadKeys (k - keyboardPlayers)
 
--- | Keys of the left player (WASD): move, soft drop, turn right (W), turn left (Q), hard drop (space).
-leftAction :: String -> Maybe Action
-leftAction = case _ of
-  "KeyA" -> Just ALeft
-  "KeyD" -> Just ARight
-  "KeyS" -> Just ADown
-  "KeyW" -> Just ARotR
-  "KeyQ" -> Just ARotL
-  "Space" -> Just AHard
-  _ -> Nothing
-
--- | Keys of the right player (arrows): turn left on `.` or `/`, hard drop on Enter.
-rightAction :: String -> Maybe Action
-rightAction = case _ of
-  "ArrowLeft" -> Just ALeft
-  "ArrowRight" -> Just ARight
-  "ArrowDown" -> Just ADown
-  "ArrowUp" -> Just ARotR
-  "Period" -> Just ARotL
-  "Slash" -> Just ARotL
-  "Enter" -> Just AHard
-  "NumpadEnter" -> Just AHard
-  _ -> Nothing
-
--- | Extra keys for a lone person: Z turns left, X turns right.
-extraAction :: String -> Maybe Action
-extraAction = case _ of
-  "KeyZ" -> Just ARotL
-  "KeyX" -> Just ARotR
-  _ -> Nothing
+-- | The action a key code means in a set of controls (`Jelly.Keys`).
+actionIn :: Controls String -> String -> Maybe Action
+actionIn c code
+  | elem code c.left = Just ALeft
+  | elem code c.right = Just ARight
+  | elem code c.down = Just ADown
+  | elem code c.turnRight = Just ARotR
+  | elem code c.turnLeft = Just ARotL
+  | elem code c.drop = Just AHard
+  | otherwise = Nothing
 
 -- | The action a key code means for a seat's keys (Nothing when it is not theirs).
 keyAction :: Keys -> String -> Maybe Action
 keyAction keys code = case keys of
-  AllKeys -> oneOf [ leftAction code, rightAction code, extraAction code ]
-  LeftKeys -> leftAction code
-  RightKeys -> rightAction code
+  AllKeys -> oneOf [ actionIn wasdKeys code, actionIn arrowKeys code, actionIn loneKeys code ]
+  LeftKeys -> actionIn wasdKeys code
+  RightKeys -> actionIn arrowKeys code
   _ -> Nothing
 
 -- | Name shown above a board.

@@ -20,22 +20,7 @@ import Data.String.CodeUnits (charAt, fromCharArray)
 import Effect (Effect)
 import Jelly.Core (Cell, Grid, allCells, cellAt, cellIx, colOf, cols, firstRow, garb, regions, rowOf, rows)
 import Jelly.Gfx (Ctx, arc, beginPath, closePath, fill, fillStyle, lineTo, linearFill, moveTo, quadTo, roundRect, wholeCircle)
-import Jelly.Render.Blob (palette)
-
--- | The dark rim around a joined body (a share of a cell), and the shares of the body
--- | that the light colour at its top and the dark at its bottom take (in cells); the base
--- | colour fills the middle.
-rimShare :: Number
-rimShare = 0.035
-
-lightBand :: Number
-lightBand = 0.45
-
-darkFrom :: Number
-darkFrom = 0.55
-
-darkBand :: Number
-darkBand = 0.35
+import Jelly.Look (bodyShape, darkBand, darkFrom, lightBand, palette, rimShare)
 
 -- | A cell can join its neighbours when it is resting, visible and not garbage.
 joinable :: Grid -> Int -> Int -> Maybe Cell
@@ -58,12 +43,6 @@ components grid = { comp, groups }
     arr <- STA.unsafeThaw (replicate (cols * rows) (-1))
     forWithIndex_ groups \gid members -> for_ members \i -> STA.poke i gid arr
     pure arr
-
--- | The shape of a joined body, in cells: the margin inside a cell, the corner radius, the
--- | half-width of a neck at its ends and at its waist, how far it reaches from the edge
--- | between two cells, and the radius of the filling where four meet.
-bodyShape :: { margin :: Number, round :: Number, neck :: Number, waist :: Number, reach :: Number, middle :: Number }
-bodyShape = { margin: 0.005, round: 0.47, neck: 0.44, waist: 0.35, reach: 0.42, middle: 0.3 }
 
 -- | One jelly's body plus the pinched necks towards linked neighbours.
 shape :: Ctx -> Number -> Grid -> Int -> Int -> Number -> Effect Unit

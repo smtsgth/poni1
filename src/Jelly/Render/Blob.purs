@@ -1,4 +1,4 @@
--- | How a jelly is painted. Each colour has three tones (`Palette`): `l` light for the
+-- | How a jelly is painted. Each colour has three tones (`Jelly.Look.palette`): `l` light for the
 -- | highlight, `b` base, `d` dark for the rim; the body is a radial gradient from light
 -- | at the upper left to dark at the edge, with a white gloss, a face (two eyes, a mouth,
 -- | cheeks; garbage gets crossed eyes) and a squash (`sq`: 1 right after landing, fading
@@ -10,7 +10,7 @@
 -- | painted afresh.
 -- |
 -- | One jelly: its colours, its face and its squash, cached as a picture when it is still.
-module Jelly.Render.Blob (Palette, palette, BlobOpts, opts, blob, blinking) where
+module Jelly.Render.Blob (BlobOpts, opts, blob, blinking) where
 
 import Prelude
 
@@ -19,32 +19,10 @@ import Data.Int (ceil, floor, toNumber)
 import Data.Number (pi, sin)
 import Effect (Effect)
 import Jelly.Core (garb)
+import Jelly.Look (blinkEvery, blinkFor, blinkShift, cheekColour, cheekSpread, eyeSpread, faceColour, glossColour, heldRimColour, palette, radiusShare, squashDepth, squashSwings)
 import Jelly.Gfx (Ctx, arc, beginPath, ellipse, fill, fillStyle, lineTo, lineWidth, moveTo, quadTo, radialFill, restore, roundCaps, save, scale, stamp, stroke, strokeStyle, translate)
 
-type Palette = { b :: String, l :: String, d :: String }
-
-palette :: Int -> Palette
-palette c = case c of
-  0 -> { b: "#ff4f7a", l: "#ffc2d3", d: "#b8164a" }
-  1 -> { b: "#45c96d", l: "#c4f5cf", d: "#1d7e3c" }
-  2 -> { b: "#3d8bff", l: "#c4dcff", d: "#1a4fb0" }
-  3 -> { b: "#ffc21a", l: "#fff0b3", d: "#b07c00" }
-  4 -> { b: "#a660ff", l: "#e3cbff", d: "#6a2cc0" }
-  _ -> { b: "#c3c6d6", l: "#ffffff", d: "#6f7388" }
-
--- ---- the look of a jelly ----
-
--- | A jelly's radius as a share of a cell: a little over half, so that neighbours touch.
-radiusShare :: Number
-radiusShare = 0.515
-
--- | A landing jelly wobbles `squashSwings` times as it settles, up to `squashDepth` wider
--- | and narrower.
-squashSwings :: Number
-squashSwings = 3.0
-
-squashDepth :: Number
-squashDepth = 0.28
+-- ---- drawing one jelly ----
 
 -- | Room around a jelly in its cached picture: a share of its size plus some pixels.
 stampSlack :: Number
@@ -52,27 +30,6 @@ stampSlack = 1.06
 
 stampPad :: Int
 stampPad = 4
-
--- | Eyes close for `blinkFor` seconds every `blinkEvery`; the position of a jelly shifts
--- | its moment (by these seconds per pixel), so that neighbours do not blink together.
-blinkEvery :: Number
-blinkEvery = 4.0
-
-blinkFor :: Number
-blinkFor = 0.12
-
-blinkShift :: { x :: Number, y :: Number }
-blinkShift = { x: 0.0031, y: 0.0009 }
-
-faceColour :: String
-faceColour = "#24122e"
-
--- | How far the eyes and cheeks sit from the middle (in radii).
-eyeSpread :: Number
-eyeSpread = 0.27
-
-cheekSpread :: Number
-cheekSpread = 0.5
 
 -- | `scale` size (popping shrinks it); `sq` squash from 0 to 1; `glow` white rim for the
 -- | piece in hand; `faceOnly` only the face, as the body is drawn by `Render.Pile` for a
@@ -130,11 +87,11 @@ paintBlob g s c o blink = do
     fill g
     -- the piece being moved gets a white rim
     when o.glow do
-      strokeStyle g "rgba(255,255,255,.9)"
+      strokeStyle g heldRimColour
       lineWidth g (s * 0.05)
       stroke g
   when (not o.faceOnly || o.gloss) do
-    fillStyle g "rgba(255,255,255,.75)"
+    fillStyle g glossColour
     beginPath g
     ellipse g (-r * 0.38) (-r * 0.45) (r * 0.22) (r * 0.13) (-0.6)
     fill g
@@ -164,7 +121,7 @@ paintBlob g s c o blink = do
       beginPath g
       if o.worried then arc g 0.0 (r * 0.38) (r * 0.1) 3.6 5.8 else arc g 0.0 (r * 0.2) (r * 0.12) 0.3 2.84
       stroke g
-      fillStyle g "rgba(255,90,140,.35)"
+      fillStyle g cheekColour
       for_ [ -cheekSpread, cheekSpread ] \ex -> do
         beginPath g
         ellipse g (ex * r) (r * 0.2) (r * 0.12) (r * 0.07) 0.0

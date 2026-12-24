@@ -12,7 +12,8 @@
 -- |   5. flying lights (`parts`) and chain words (`texts`).
 -- | Sizes are in pixels: `s` is the width of one cell; the board is `cols` cells wide and
 -- | `visibleRows` high.
--- | `now` is the time in ms; it only drives the idle wobble and the blinking.
+-- | `now` is the time in ms; it only drives the idle wobble and the blinking. The colours,
+-- | sizes and timings of what is drawn are in `Jelly.Look`.
 module Jelly.Render (Layers, drawBoard, drawNext, nextKey) where
 
 import Prelude
@@ -28,9 +29,10 @@ import Effect.Ref (Ref)
 import Effect.Ref as Ref
 import Jelly.Gfx (CanvasEl, Ctx, arc, beginPath, circle, clearRect, drawCanvas, fill, fillStyle, fillText, font, globalAlpha, lineTo, lineWidth, moveTo, restore, roundCaps, save, scale, stroke, strokeStyle, strokeText, translate, wholeCircle)
 import Jelly.Core (Board, Grid, Pair, Phase(..), cellAt, cols, firstRow, ix, rows, spawnX, spawnY, visibleRows)
-import Jelly.Effects (fullTurn, sparkOrb, sparkStar, textMs)
+import Jelly.Effects (fullTurn, sparkOrb, sparkStar)
+import Jelly.Look (chainWord, cross, dotColour, dotRadius, ghostAlpha, ghostScale, orbGlow, palette, popLook, previewLook, ringLine, sparkCore, starShape, textMs, wobbleDepth, wobbleMs)
 import Jelly.Logic (Env, childOf, fallOffset, ghostCells, inDanger, pairAt)
-import Jelly.Render.Blob (blinking, blob, opts, palette)
+import Jelly.Render.Blob (blinking, blob, opts)
 import Jelly.Render.Pile (components, drawBodies, linked, pileKey)
 
 -- | Extra canvases behind and for one board, and what each one shows now.
@@ -42,69 +44,9 @@ type Layers =
   , keys :: Ref { bg :: String, pile :: String }
   }
 
--- ---- the look of the board ----
-
--- | A popping jelly wobbles for `wobble` of the pop time (by `wobbleSize`, at
--- | `wobbleRate`), then shrinks away from `shrinkFrom` over `shrink` of it.
-popLook :: { wobble :: Number, wobbleSize :: Number, wobbleRate :: Number, shrink :: Number, shrinkFrom :: Number }
-popLook = { wobble: 0.6, wobbleSize: 0.08, wobbleRate: 30.0, shrink: 0.4, shrinkFrom: 1.15 }
-
--- | The faint picture of where the pair would land: its size and opacity.
-ghostScale :: Number
-ghostScale = 0.55
-
-ghostAlpha :: Number
-ghostAlpha = 0.3
-
--- | The falling pair's idle wobble: its period (ms, over 2π) and depth.
-wobbleMs :: Number
-wobbleMs = 180.0
-
-wobbleDepth :: Number
-wobbleDepth = 0.04
-
--- | The popped jellies' lights: an orb's glow and streak, a star's turn and arms, a ring's
--- | line (sizes are in radii or cells).
-orbGlow :: { size :: Number, alpha :: Number, tailAlpha :: Number, tailWidth :: Number, tail :: Number, head :: Number }
-orbGlow = { size: 2.2, alpha: 0.3, tailAlpha: 0.8, tailWidth: 1.4, tail: 9.0, head: 0.9 }
-
-starShape :: { turn :: Number, arm :: Number, width :: Number, core :: Number }
-starShape = { turn: 3.0, arm: 2.4, width: 0.5, core: 0.6 }
-
-ringLine :: { alpha :: Number, width :: Number }
-ringLine = { alpha: 0.8, width: 0.07 }
-
 -- | The angle between the two arms of a star.
 quarterTurn :: Number
 quarterTurn = 1.5708
-
--- | Chain words: letter size (in cells), font, how they grow, settle, rise and fade (the
--- | shares of their life), the room kept from the board's edges, and their colours.
-chainWord ::
-  { size :: Number, font :: String, grow :: Number, peak :: Number, settle :: Number, settleBy :: Number
-  , fadeFrom :: Number, fade :: Number, margin :: Number, rise :: Number, outline :: Number
-  , ink :: String, colour :: String
-  }
-chainWord =
-  { size: 0.53, font: "\"Mochiy Pop One\",sans-serif", grow: 0.15, peak: 1.2, settle: 0.2, settleBy: 0.2
-  , fadeFrom: 0.7, fade: 0.3, margin: 1.7, rise: 0.7, outline: 0.12
-  , ink: "#1b2142", colour: "#ffd23f"
-  }
-
--- | Grid dots and the cross over the spawn column: colours and sizes (in cells).
-dotColour :: String
-dotColour = "rgba(40,30,90,.1)"
-
-dotRadius :: Number
-dotRadius = 0.05
-
-cross :: { colour :: String, width :: Number, arm :: Number }
-cross = { colour: "rgba(255,93,143,.7)", width: 0.07, arm: 0.18 }
-
--- | The preview is drawn at `cell` pixels a cell and then scaled to fit; its layout is
--- | in cells (`small` is the size of the second pair).
-previewLook :: { cell :: Number, width :: Number, x :: Number, first :: Number, second :: Number, small :: Number }
-previewLook = { cell: 120.0, width: 1.3, x: 0.65, first: 0.6, second: 2.55, small: 0.62 }
 
 -- | The settled and falling jellies of the grid. The row `y - 0.5` puts a jelly's centre
 -- | in the middle of its cell (row 0 is hidden above the top). While popping, a jelly
@@ -206,7 +148,7 @@ drawParticles g s b = do
         lineTo g x y
         stroke g
         globalAlpha g a
-        circle g x y (r * orbGlow.head * a) "#fff"
+        circle g x y (r * orbGlow.head * a) sparkCore
       star = do
         -- a four-point star turning slowly
         let
@@ -222,7 +164,7 @@ drawParticles g s b = do
         lineWidth g (r * starShape.width)
         ray turn
         ray (turn + quarterTurn)
-        circle g x y (r * starShape.core) "#fff"
+        circle g x y (r * starShape.core) sparkCore
       ring = do
         globalAlpha g (a * ringLine.alpha)
         strokeStyle g k.l

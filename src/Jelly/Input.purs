@@ -4,7 +4,7 @@
 -- | (`wireKeys`); controllers are read once a frame (`poll`), because the browser has no
 -- | button events for them; touch buttons start a hold (`wireTouch`) that `holdRepeat`
 -- | repeats every frame. Which board a key drives comes from the seats' key assignment
--- | (`Jelly.Players`).
+-- | (`Jelly.Players`); which keys and buttons do what is set in `Jelly.Keys`.
 module Jelly.Input (wireKeys, wireTouch, poll) where
 
 import Prelude
@@ -20,6 +20,7 @@ import Jelly.Dom (Pad)
 import Jelly.Dom as D
 import Jelly.Game (doInput, start, togglePause)
 import Jelly.Ids as Id
+import Jelly.Keys (padsMax, pauseKeys, repeatDelayMs, repeatMs, startKey)
 import Jelly.Logic (Action(..))
 import Jelly.Players (Keys(..), keyAction)
 
@@ -30,24 +31,6 @@ poll app dt = do
   when (g.running && not g.paused) do
     pollPads app dt
     holdRepeat app dt
-
--- | How many controllers are read.
-padsMax :: Int
-padsMax = 2
-
--- | Holding left or right repeats after `repeatDelayMs`, then every `repeatMs`.
-repeatDelayMs :: Number
-repeatDelayMs = 200.0
-
-repeatMs :: Number
-repeatMs = 70.0
-
--- | The keys that pause, and the one that starts a game from the setup screen.
-pauseKeys :: Array String
-pauseKeys = [ "KeyP", "Escape" ]
-
-startKey :: String
-startKey = "Enter"
 
 -- | The controller button that triggers each action (`Dom.Pad` fields: l/r/d the pad
 -- | directions, h hard drop, rr/rl the two turn buttons).

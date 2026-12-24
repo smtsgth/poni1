@@ -46,46 +46,11 @@ import Jelly.Logic (Action(..), Ev(..), Step, Thought, input, newBoard, resetBoa
 import Jelly.Music as Music
 import Jelly.Players (assignKeys, boardLabel, cpuLevel, cpuName, playerName)
 import Jelly.Settings as S
-import Jelly.Sound (Beep, Wave(..))
+import Jelly.SoundMix (chainBaseHz, chainChord, chainNote, chainNoteGapMs, chainRise, garbageSound, lockSound, loseSound, moveSound, turnSound)
 import Jelly.Sound as A
 import Jelly.Brain (learnFrom, rememberGame)
 import Jelly.Practice (pausePracticeForPlay)
 import Jelly.View (Panel(..), banner, clearBoards, makeBoard, showPanel)
-
--- ---- sounds ----
-
-moveSound :: Beep
-moveSound = { hz: 330.0, sec: 0.04, wave: Triangle, vol: 0.04, slide: 0.0 }
-
-turnSound :: Beep
-turnSound = { hz: 520.0, sec: 0.06, wave: Sine, vol: 0.05, slide: 1.4 }
-
-lockSound :: Beep
-lockSound = { hz: 180.0, sec: 0.1, wave: Sine, vol: 0.08, slide: 0.6 }
-
-garbageSound :: Beep
-garbageSound = { hz: 120.0, sec: 0.25, wave: Square, vol: 0.05, slide: 0.5 }
-
-loseSound :: Beep
-loseSound = { hz: 300.0, sec: 0.5, wave: Triangle, vol: 0.08, slide: 0.3 }
-
--- | A chain link plays the notes of `chainChord` (semitones) one after another,
--- | `chainNoteGapMs` apart, the whole chord rising by `chainRise` semitones a link.
-chainChord :: Array Int
-chainChord = [ 0, 4, 7, 12 ]
-
-chainNoteGapMs :: Int
-chainNoteGapMs = 55
-
-chainRise :: Int
-chainRise = 2
-
--- | The pitch the chord is built on (Hz) and each of its notes.
-chainBaseHz :: Number
-chainBaseHz = 440.0
-
-chainNote :: Number -> Beep
-chainNote hz = { hz, sec: 0.12, wave: Sine, vol: 0.07, slide: 0.0 }
 
 -- ---- events ----
 

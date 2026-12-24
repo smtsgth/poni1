@@ -9,7 +9,8 @@
 -- | A bar has `stepsPerBar` steps; a section is `bars` bars; the song ends when all sections
 -- | are done, and after `songGapMs` the next song starts (or the same one, in one-song mode).
 -- | `token` numbers each start, so that a late "instruments loaded" or "song ended"
--- | answer from an older start is ignored.
+-- | answer from an older start is ignored. How loud each part is, how long its notes are
+-- | held and when the parts join are set in `Jelly.SoundMix`.
 -- |
 -- | Background music: five original songs composed from chord progressions and
 -- | seeded motifs, arranged to run 5-7 minutes and played on sampled instruments.
@@ -39,6 +40,7 @@ import Effect.Ref (Ref)
 import Effect.Ref as Ref
 import Jelly.Dom (after)
 import Jelly.Music.Compose (Part(..), Sec, arrange, ch, chordAt, chordSemis, degreesPerOctave, fdiv, introBars, octave, scaleOf, semi, songSeconds, stepsPerBar, stepsPerBeat)
+import Jelly.SoundMix (arpFrom, arpOrder, doubleEvery, held, maxChordSteps, mix, ringOut, songGapMs, voiceTop)
 import Jelly.Music.Songs (Song, songs)
 import Jelly.Sound as A
 
@@ -52,66 +54,15 @@ tickMs = 25
 lookAhead :: Number
 lookAhead = 0.2
 
--- | A song starts this long (s) after its instruments are loaded, and the next one this
--- | long (ms) after it ends.
+-- | A song starts this long (s) after its instruments are loaded.
 startDelay :: Number
 startDelay = 0.1
 
-songGapMs :: Int
-songGapMs = 1500
+-- ---- harmony ----
 
--- ---- the arrangement and mix ----
-
--- | Loudness (0-1) of each part of the music, and where it sits between the speakers
--- | (pan: -1 left to 1 right). The drums are full volume unless noted.
-mix ::
-  { kick :: Number, snare :: Number, hat :: Number, softHat :: Number
-  , bass :: Number, quietBass :: Number
-  , chord :: Number, quietChord :: Number, chordPan :: Number
-  , pad :: Number, padPan :: Number, ending :: Number
-  , arp :: Number, arpPan :: Number
-  , lead :: Number, leadPan :: Number, solo :: Number, double :: Number, doublePan :: Number
-  }
-mix =
-  { kick: 1.0, snare: 1.0, hat: 1.0, softHat: 0.6 -- `softHat`: the off-beats
-  , bass: 0.85, quietBass: 0.6 -- the bridge is quieter
-  , chord: 0.55, quietChord: 0.45, chordPan: -0.25 -- quieter in the intro and ending
-  , pad: 0.5, padPan: 0.2, ending: 0.6 -- the held pad, and the last chord
-  , arp: 0.3, arpPan: 0.35
-  , lead: 0.8, leadPan: 0.1, solo: 0.7, double: 0.35, doublePan: -0.1 -- the second instrument, alone or doubling
-  }
-
--- | How much of its written length a note is held, so that notes do not run together
--- | (the arpeggio's length is in steps).
-held :: { bass :: Number, chord :: Number, arp :: Number, melody :: Number }
-held = { bass: 0.9, chord: 0.85, arp: 1.5, melody: 0.92 }
-
--- | Seconds that the last bass note and chord ring on.
-ringOut :: { bass :: Number, chord :: Number }
-ringOut = { bass: 2.0, chord: 2.2 }
-
--- | The longest a comping chord is held, in steps.
-maxChordSteps :: Int
-maxChordSteps = 4
-
--- | The arpeggio joins the main themes from the `arpFrom`th time on (counting from 0), and
--- | the second instrument doubles the melody on every `doubleEvery`th of them.
-arpFrom :: Int
-arpFrom = 2
-
-doubleEvery :: Int
-doubleEvery = 3
-
--- | The chord notes the arpeggio plays, one for each eighth note.
-arpOrder :: Array Int
-arpOrder = [ 0, 1, 2, 1, 2, 1, 0, 1 ]
-
--- | A perfect fifth in semitones; chords above `voiceTop` above the key drop an octave.
+-- | A perfect fifth in semitones.
 fifth :: Int
 fifth = 7
-
-voiceTop :: Int
-voiceTop = 9
 
 -- | The dominant chord and the seventh degree of the scale (raised over that chord in a
 -- | minor key, as usual in a cadence).
