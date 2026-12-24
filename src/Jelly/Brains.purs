@@ -3,7 +3,10 @@
 -- |   jelly-nn-<id>         the network, as base64 text of a safetensors file
 -- |   jelly-nn-name-<id>    its name
 -- |   jelly-nn-cur          the number of the brain in use
--- |   jelly-nnlearn         "1" if play teaches the brain (one setting for all brains)
+-- |   jelly-nnlearn         "1" if play teaches the brain (one setting for all brains; off
+-- |                         unless chosen, as play weakens trained weights)
+-- |   jelly-nnlearn-reset   "1" once the setting saved by earlier versions (on by itself)
+-- |                         has been turned off
 -- |   jelly-builtin         "1" once the built-in weights have been made the brain in use
 -- | Older versions stored the network as JSON or as one line of numbers; `loadSlot` still
 -- | reads those. Networks read from a file with fewer inputs are widened (`Net.widen`).
@@ -70,7 +73,7 @@ builtin = map (\b -> { name: Preset.name, games: Preset.games, net: Net.widen nF
 
 -- | A brain that has learned nothing yet.
 newBrain :: Int -> String -> Memory
-newBrain id name = { id, name, net: newNet (2024 + id), games: 0, learn: true }
+newBrain id name = { id, name, net: newNet (2024 + id), games: 0, learn: false }
 
 -- | The saved brain numbers, in order.
 ids :: Effect (Array Int)
@@ -131,7 +134,7 @@ setCurrent = storeSet "jelly-nn-cur" <<< show
 -- | Whether play teaches the brain in use (one setting for all brains; the built-in one is
 -- | never taught).
 learnSetting :: Effect Boolean
-learnSetting = (_ == "1") <$> storeGet "jelly-nnlearn" "1"
+learnSetting = (_ == "1") <$> storeGet "jelly-nnlearn" "0"
 
 -- | Change that setting.
 saveLearn :: Boolean -> Effect Unit
@@ -158,6 +161,11 @@ loadBrain = do
   when (seen == "") do
     storeSet "jelly-builtin" "1"
     setCurrent builtinId
+  -- earlier versions saved "1" without being asked: turn it off once
+  reset <- storeGet "jelly-nnlearn-reset" ""
+  when (reset == "") do
+    storeSet "jelly-nnlearn-reset" "1"
+    saveLearn false
   cur <- fromMaybe builtinId <<< fromString <$> storeGet "jelly-nn-cur" "0"
   all' <- ids
   let pick = if cur == builtinId || find (_ == cur) all' /= Nothing then cur else fromMaybe builtinId (maximum all')
