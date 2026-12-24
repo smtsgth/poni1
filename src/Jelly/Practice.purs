@@ -42,7 +42,7 @@ import FFI.Samples as Samples
 import FFI.Worker as W
 import Jelly.App (App)
 import Jelly.Brain (freshId, keep, progress, renderBrain, useNew)
-import Jelly.Brains (newBrain, saveSlot)
+import Jelly.Brains (learnSetting, newBrain, saveSlot)
 import Jelly.Imitate (ValueSample, fitValues, valueError)
 import Jelly.Dom as D
 import Jelly.Net (Net)
@@ -119,8 +119,9 @@ practice app total players = run app total
 imitate :: App -> Int -> Effect Unit
 imitate app total = do
   id <- freshId
+  learn <- learnSetting
   let fresh = newBrain id "手本まね"
-  useNew app fresh { net = fresh.net { w2 = map (const 0.0) fresh.net.w2, b2 = 0.0 } }
+  useNew app fresh { learn = learn, net = fresh.net { w2 = map (const 0.0) fresh.net.w2, b2 = 0.0 } }
   seen <- Ref.new []
   began <- D.nowMs
   progress ("手本をまねて学習中… 0/" <> show total <> " 局（手本が遊んでいます。最初の1局がおわるまで約20秒かかります）")

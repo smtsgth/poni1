@@ -11,7 +11,7 @@ module Jelly.Setup (wireSetup, renderSetup) where
 
 import Prelude
 
-import Data.Array (length, updateAt, zip, (..), head)
+import Data.Array (filter, head, length, updateAt, zip, (..))
 import Data.Foldable (for_)
 import Data.Int (floor, fromString, round, toNumber)
 import Data.Maybe (fromMaybe)
@@ -23,7 +23,7 @@ import Effect.Ref as Ref
 import Jelly.App (App, draw, seatsInPlay)
 import Jelly.Brain (renderBrain, freshId, keep, progress, useBrain, useNew)
 import FFI.Files as F
-import Jelly.Brains (brainsList, deleteSlot, fromFile, newBrain, slots)
+import Jelly.Brains (brainsList, builtinId, deleteSlot, fromFile, learnSetting, newBrain, saveLearn, slots)
 import Jelly.Dom as D
 import Jelly.Game (build, start)
 import Jelly.Players (Seat, controlsHelp, parseSeat, seatChoices, seatCode)
@@ -155,7 +155,11 @@ defaultPos = 170
 -- | games because a game takes long), stop, reset, and the list of weights.
 wireTrainer :: App -> Effect Unit
 wireTrainer app = do
-  D.onClickId "nnlearn" (keep app (\m -> m { learn = not m.learn }))
+  D.onClickId "nnlearn" do
+    m <- Ref.read app.brain
+    when (m.id /= builtinId) do
+      saveLearn (not m.learn)
+      keep app (_ { learn = not m.learn })
   rng <- D.byId "nnrange"
   num <- D.byId "nnnum"
   let
@@ -170,6 +174,9 @@ wireTrainer app = do
     Ref.write k size
     for_ [ 2, 3, 4 ] \j -> D.byId ("nnp" <> show j) >>= \b -> D.setAttr b "aria-pressed" (show (j == k))
   D.onClickId "nntrain" do
+    -- the built-in weights stay as they are: practice goes to a copy of them
+    cur <- Ref.read app.brain
+    when (cur.id == builtinId) (copyBrain app)
     n <- D.getValue rng
     ps <- Ref.read size
     progress ""
@@ -180,8 +187,10 @@ wireTrainer app = do
     imitate app (min 400 (countAt (posOf n)))
   for_ [ "nnstop", "nnstop2" ] \id -> D.onClickId id (endPractice app "自己対戦学習をとめました")
   D.onClickId "nnreset" do
-    keep app (\m -> (newBrain m.id m.name) { learn = m.learn })
-    progress "学習をリセットしました"
+    cur <- Ref.read app.brain
+    when (cur.id /= builtinId) do
+      keep app (\m -> (newBrain m.id m.name) { learn = m.learn })
+      progress "学習をリセットしました"
   wireSlots app
   wireFiles app
 
@@ -192,18 +201,25 @@ wireSlots app = do
   D.byId "nnname" >>= \el -> D.onChange el \v -> keep app (_ { name = if v == "" then "ニューラル" else v })
   D.onClickId "nnnew" do
     id <- freshId
-    m <- Ref.read app.brain
-    useNew app ((newBrain id ("ニューラル" <> show id)) { learn = m.learn })
-  D.onClickId "nncopy" do
-    m <- Ref.read app.brain
-    id <- freshId
-    useNew app m { id = id, name = m.name <> "のコピー" }
+    learn <- learnSetting
+    useNew app ((newBrain id ("ニューラル" <> show id)) { learn = learn })
+  D.onClickId "nncopy" (copyBrain app)
   D.onClickId "nndel" do
     m <- Ref.read app.brain
-    deleteSlot m.id
-    rest <- slots
-    for_ (head rest) \s -> useBrain app s.id
-    progress "削除しました"
+    when (m.id /= builtinId) do
+      deleteSlot m.id
+      rest <- slots
+      -- the first stored brain, or the built-in one when none is left
+      for_ (head (filter (\s -> s.id /= builtinId) rest <> rest)) \s -> useBrain app s.id
+      progress "削除しました"
+
+-- | Save a copy of the brain in use, under a new number, and switch to it.
+copyBrain :: App -> Effect Unit
+copyBrain app = do
+  m <- Ref.read app.brain
+  id <- freshId
+  learn <- learnSetting
+  useNew app m { id = id, name = m.name <> "のコピー", learn = learn }
 
 -- | Weight files: JSON or safetensors, one brain or all the saved ones; reading tells them apart.
 wireFiles :: App -> Effect Unit
@@ -230,6 +246,6 @@ wireFiles app = do
     found -> do
       for_ found \b -> do
         id <- freshId
-        m <- Ref.read app.brain
-        useNew app { id, name: if b.name == "" then "ニューラル" <> show id else b.name, net: b.net, games: b.games, learn: m.learn }
+        learn <- learnSetting
+        useNew app { id, name: if b.name == "" then "ニューラル" <> show id else b.name, net: b.net, games: b.games, learn }
       progress (show (length found) <> " 個の重みをファイルから読み込みました")

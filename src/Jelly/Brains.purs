@@ -3,9 +3,13 @@
 -- |   jelly-nn-<id>         the network, as base64 text of a safetensors file
 -- |   jelly-nn-name-<id>    its name
 -- |   jelly-nn-cur          the number of the brain in use
--- |   jelly-nnlearn         "1" if play teaches the brain
+-- |   jelly-nnlearn         "1" if play teaches the brain (one setting for all brains)
+-- |   jelly-builtin         "1" once the built-in weights have been made the brain in use
 -- | Older versions stored the network as JSON or as one line of numbers; `loadSlot` still
 -- | reads those. Networks read from a file with fewer inputs are widened (`Net.widen`).
+-- |
+-- | Brain number 0 is built into the app (`Jelly.Preset`): it is not stored, and it is never
+-- | changed (play does not teach it; training and copying work on a copy).
 -- |
 -- | Neural CPU weights kept in the browser: any number of saved brains, one of
 -- | them in use. Each brain has a number, a name, its games and its network.
@@ -13,18 +17,22 @@ module Jelly.Brains
   ( Slot
   , slots
   , loadBrain
+  , openBrain
   , loadSlot
   , saveSlot
   , deleteSlot
   , setCurrent
   , newBrain
+  , builtinId
+  , learnSetting
+  , saveLearn
   , brainsList
   , fromFile
   ) where
 
 import Prelude
 
-import Data.Array (filter, find, head, mapMaybe, sort)
+import Data.Array (cons, filter, find, head, mapMaybe, sort)
 import Data.Foldable (maximum)
 import Data.Int (fromString)
 import Data.Maybe (Maybe(..), fromMaybe)
@@ -37,6 +45,7 @@ import Jelly.AI.Neural (Memory, newNet)
 import FFI.Files as F
 import Jelly.Dom (storeGet, storeSet)
 import Jelly.Net as Net
+import Jelly.Preset as Preset
 
 -- | What the list of saved brains shows.
 type Slot = { id :: Int, name :: String, games :: Int }
@@ -51,6 +60,14 @@ slotKey id = "jelly-nn-" <> show id
 nameKey :: Int -> String
 nameKey id = "jelly-nn-name-" <> show id
 
+-- | The number of the built-in brain; the numbers of stored brains start at 1.
+builtinId :: Int
+builtinId = 0
+
+-- | The built-in brain's name, games and network.
+builtin :: Maybe { name :: String, games :: Int, net :: Net.Net }
+builtin = map (\b -> { name: Preset.name, games: Preset.games, net: Net.widen nFeatures (netOf b) }) (head (F.parseBase64 Preset.weights))
+
 -- | A brain that has learned nothing yet.
 newBrain :: Int -> String -> Memory
 newBrain id name = { id, name, net: newNet (2024 + id), games: 0, learn: true }
@@ -63,9 +80,13 @@ ids = (sort <<< mapMaybe fromString <<< split (Pattern ",")) <$> storeGet idsKey
 writeIds :: Array Int -> Effect Unit
 writeIds = storeSet idsKey <<< joinWith "," <<< map show
 
--- | Games and network of a saved brain.
+-- | Name, games and network of a brain: the built-in one, or one kept in storage.
 loadSlot :: Int -> Effect (Maybe { name :: String, games :: Int, net :: Net.Net })
-loadSlot id = do
+loadSlot id = if id == builtinId then pure builtin else loadStored id
+
+-- | A brain kept in storage.
+loadStored :: Int -> Effect (Maybe { name :: String, games :: Int, net :: Net.Net })
+loadStored id = do
   name <- storeGet (nameKey id) ""
   raw <- storeGet (slotKey id) ""
   let
@@ -82,24 +103,23 @@ loadSlot id = do
       [ games, text ] | Just net <- Net.fromText text -> Just { name: called name, games: fromMaybe 0 (fromString games), net: Net.widen nFeatures net }
       _ -> Nothing
 
--- | All saved brains, by number.
+-- | All brains, the built-in one first, then the stored ones by number.
 slots :: Effect (Array Slot)
 slots = do
   is <- ids
-  found <- for is \id -> map (\s -> { id, name: s.name, games: s.games }) <$> loadSlot id
+  found <- for (cons builtinId is) \id -> map (\s -> { id, name: s.name, games: s.games }) <$> loadSlot id
   pure (mapMaybe identity found)
 
--- | Keep a brain, adding it to the list if it is new.
+-- | Keep a brain, adding it to the list if it is new. The built-in brain is not stored.
 saveSlot :: Memory -> Effect Unit
-saveSlot m = do
+saveSlot m = when (m.id /= builtinId) do
   storeSet (slotKey m.id) (F.brainBase64 m)
-  storeSet "jelly-nnlearn" (if m.learn then "1" else "0")
   is <- ids
   when (find (_ == m.id) is == Nothing) (writeIds (is <> [ m.id ]))
 
--- | Forget a brain (its number leaves the list and the network is emptied).
+-- | Forget a stored brain (its number leaves the list and the network is emptied).
 deleteSlot :: Int -> Effect Unit
-deleteSlot id = do
+deleteSlot id = when (id /= builtinId) do
   is <- ids
   writeIds (filter (_ /= id) is)
   storeSet (slotKey id) ""
@@ -108,23 +128,42 @@ deleteSlot id = do
 setCurrent :: Int -> Effect Unit
 setCurrent = storeSet "jelly-nn-cur" <<< show
 
--- | The brain in use. The single brain of earlier versions becomes brain 1.
+-- | Whether play teaches the brain in use (one setting for all brains; the built-in one is
+-- | never taught).
+learnSetting :: Effect Boolean
+learnSetting = (_ == "1") <$> storeGet "jelly-nnlearn" "1"
+
+-- | Change that setting.
+saveLearn :: Boolean -> Effect Unit
+saveLearn on = storeSet "jelly-nnlearn" (if on then "1" else "0")
+
+-- | A brain as it is put to use.
+openBrain :: Int -> Effect (Maybe Memory)
+openBrain id = do
+  learn <- learnSetting
+  found <- loadSlot id
+  pure (map (\s -> { id, name: s.name, net: s.net, games: s.games, learn: learn && id /= builtinId }) found)
+
+-- | The brain in use. The single brain of earlier versions becomes brain 1. The first time
+-- | the built-in brain is there, it becomes the one in use (the others stay in the list).
 loadBrain :: Effect Memory
 loadBrain = do
-  learn <- storeGet "jelly-nnlearn" "1"
   old <- storeGet "jelly-nn" ""
   is <- ids
   when (is == [] && old /= "") do
     storeSet (slotKey 1) old
     storeSet (nameKey 1) "ニューラル1"
     writeIds [ 1 ]
-  cur <- fromMaybe 1 <<< fromString <$> storeGet "jelly-nn-cur" "1"
+  seen <- storeGet "jelly-builtin" ""
+  when (seen == "") do
+    storeSet "jelly-builtin" "1"
+    setCurrent builtinId
+  cur <- fromMaybe builtinId <<< fromString <$> storeGet "jelly-nn-cur" "0"
   all' <- ids
-  let pick = if find (_ == cur) all' /= Nothing then cur else fromMaybe 1 (maximum all')
-  loaded <- loadSlot pick
-  pure case loaded of
-    Just s -> { id: pick, name: s.name, net: s.net, games: s.games, learn: learn == "1" }
-    Nothing -> (newBrain 1 "ニューラル1") { learn = learn == "1" }
+  let pick = if cur == builtinId || find (_ == cur) all' /= Nothing then cur else fromMaybe builtinId (maximum all')
+  loaded <- openBrain pick
+  learn <- learnSetting
+  pure (fromMaybe ((newBrain 1 "ニューラル1") { learn = learn }) loaded)
 
 -- | The network inside a parsed file entry.
 netOf :: F.Raw -> Net.Net

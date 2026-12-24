@@ -23,7 +23,7 @@ import Jelly.AI.Neural (Memory, learn, learnRate)
 import Jelly.App (App)
 import Jelly.Core (Experience)
 import Jelly.Dom as D
-import Jelly.Brains (loadSlot, saveSlot, setCurrent, slots)
+import Jelly.Brains (builtinId, openBrain, saveSlot, setCurrent, slots)
 
 -- | Set the text of the element with this id.
 text :: String -> String -> Effect Unit
@@ -35,9 +35,11 @@ renderBrain app = do
   m <- Ref.read app.brain
   g <- Ref.read app.g
   text "nnstat" ("ニューラルCPU：学習ずみ " <> show m.games <> " 試合")
+  -- the built-in weights are never changed, so what would change them is off or hidden
+  let fixed = m.id == builtinId
   D.byId "nnlearn" >>= \b -> do
     D.setAttr b "aria-pressed" (show m.learn)
-    D.setText b ("対戦しながら学習：" <> (if m.learn then "する" else "しない"))
+    D.setText b ("対戦しながら学習：" <> (if fixed then "しない（組み込みは固定）" else if m.learn then "する" else "しない"))
   -- the saved brains, the one in use, and its name
   stored <- slots
   -- a brain nobody has saved yet still appears in the list
@@ -46,13 +48,14 @@ renderBrain app = do
   D.setOptions sel (map (\s -> { value: show s.id, label: s.name <> "（" <> show s.games <> "試合）" }) saved)
   D.setValue sel (show m.id)
   D.byId "nnname" >>= (_ `D.setValue` m.name)
-  D.byId "nndel" >>= (_ `D.setHidden` (g.training || length saved <= 1))
-  for_ [ "nnslot", "nnname", "nnnew", "nncopy", "nnfiles" ] \id -> D.byId id >>= (_ `D.setHidden` g.training)
+  D.byId "nndel" >>= (_ `D.setHidden` (g.training || fixed))
+  for_ [ "nnslot", "nnnew", "nncopy", "nnfiles" ] \id -> D.byId id >>= (_ `D.setHidden` g.training)
+  D.byId "nnname" >>= (_ `D.setHidden` (g.training || fixed))
   D.byId "nnlive" >>= (_ `D.setHidden` not g.training)
   D.byId "nntrain" >>= (_ `D.setHidden` g.training)
   D.byId "nnimit" >>= (_ `D.setHidden` g.training)
   D.byId "nnstop" >>= (_ `D.setHidden` not g.training)
-  D.byId "nnreset" >>= (_ `D.setHidden` g.training)
+  D.byId "nnreset" >>= (_ `D.setHidden` (g.training || fixed))
   D.byId "nncount" >>= (_ `D.setHidden` g.training)
   D.byId "nnplayers" >>= (_ `D.setHidden` g.training)
 
@@ -91,11 +94,10 @@ freshId = do
 -- | Switch to a saved brain.
 useBrain :: App -> Int -> Effect Unit
 useBrain app id = do
-  cur <- Ref.read app.brain
-  loaded <- loadSlot id
-  for_ loaded \s -> do
+  loaded <- openBrain id
+  for_ loaded \m -> do
     setCurrent id
-    Ref.write { id, name: s.name, net: s.net, games: s.games, learn: cur.learn } app.brain
+    Ref.write m app.brain
     renderBrain app
 
 -- | Save a new brain and switch to it.
