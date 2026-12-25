@@ -21,7 +21,7 @@ import Effect.Ref as Ref
 import FFI.Worker (Worker)
 import Jelly.AI (Memory, brainOf)
 import Jelly.Backgrounds (tileAt)
-import Jelly.Config (noMinChain, thinkLight)
+import Jelly.Config (noMinChain)
 import Jelly.Core (Board, Pair, nColors)
 import Jelly.Dom (Pad, setAttr, setTextId)
 import Jelly.Ids as Id
@@ -147,7 +147,7 @@ envOf app i = do
   ps <- Ref.read app.pairs
   m <- weightsOf app i
   bs <- Ref.read app.boards
-  pure { pairs: ps, players: g.players, elapsed: g.elapsed, brain: Just (brainOf g.think m), styles: g.styles, quick: g.quick, grid: g.grid, pop: g.pop, drop: g.drop, wait: g.wait, ask: g.think > thinkLight, minChain: ruleOf g, alarm: g.alarm, chains: g.chains, rivals: Array.filter (\o -> o.idx /= i && o.alive) bs }
+  pure { pairs: ps, players: g.players, elapsed: g.elapsed, brain: Just (brainOf g.think m), styles: g.styles, quick: g.quick, grid: g.grid, pop: g.pop, drop: g.drop, wait: g.wait, ask: true, minChain: ruleOf g, alarm: g.alarm, chains: g.chains, rivals: Array.filter (\o -> o.idx /= i && o.alive) bs }
 
 -- | Every board draws from the same queue of pairs (colours picked at random when first
 -- | needed); keep it at least `pairsAhead` beyond the furthest board.

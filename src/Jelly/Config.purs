@@ -357,6 +357,16 @@ nextTallFrom = 8
 nextTallPenalty :: Int
 nextTallPenalty = 30
 
+-- | A CPU that reads more than one pair ahead goes for longer chains: for every pair past
+-- | the first it waits `deepAim` links longer before it pops, and it likes a board the more
+-- | the longer the chain one more jelly could set off on it (that length squared, times
+-- | `buildWorth`, times the pairs past the first).
+deepAim :: Int
+deepAim = 2
+
+buildWorth :: Number
+buildWorth = 40.0
+
 -- | Reading more than one pair ahead takes too long for every place, so only the
 -- | `lookRoots` best places after one pair are read further, and there only the `lookBeam`
 -- | best places of each pair ahead are read on from.

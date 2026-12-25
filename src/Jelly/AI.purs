@@ -14,7 +14,7 @@ module Jelly.AI
   -- the neural CPU
   , Brain, Memory, brainOf, newNet, neuralPlan, learn, learnRate, rewardOf, deathReward
   -- the tactics
-  , tactical, tacticPlan
+  , tactical, tacticPlan, classicPlan
   ) where
 
 import Prelude
@@ -24,12 +24,12 @@ import Data.Foldable (maximum, minimum, sum)
 import Data.Int (floor, toNumber)
 import Data.Maybe (Maybe(..), fromMaybe, maybe)
 import Data.Tuple (Tuple(..))
-import Jelly.Config (Traits, lookBeam, lookRoots, lostWorth, maxTries, neuralLevel, nextTallFrom, nextTallPenalty, noRating, ordinaryClearPoints, quickPauseMs, sideLinkWorth, spawnTallFrom, spawnTallPenalty, stackLinkWorth, strongLevel, strongTraits, tacticLevel, tacticLooks, tacticMix, tacticNoiseScale, tacticOrdinaryLooks, tallFrom, tallPenalty, teacherLevel, thinkBest, thinkLight, thinkStrong)
+import Jelly.Config (Traits, buildWorth, deepAim, lookBeam, lookRoots, lostWorth, maxTries, neuralLevel, nextTallFrom, nextTallPenalty, noRating, ordinaryClearPoints, quickPauseMs, sideLinkWorth, spawnTallFrom, spawnTallPenalty, stackLinkWorth, strongLevel, strongTraits, tacticLevel, tacticLooks, tacticMix, tacticNoiseScale, tacticOrdinaryLooks, tallFrom, tallPenalty, teacherLevel, thinkBest, thinkLight, thinkStrong)
 import Jelly.Core (AiPlan, Experience, Grid, Pair, Piece, cols, dxOf, firstRow, garb, nextRand, rows, spawnX, spawnY)
 import Jelly.Net (Net)
 import Jelly.Net as Net
 import Jelly.Preset as Preset
-import Jelly.Sim (IGrid, Move, Result, at, features, heights, moves, nFeatures, place, prior, seedChainAt, seedWaysAt, spawnFullAt, tallestAt, toI)
+import Jelly.Sim (IGrid, Move, Result, at, features, heights, longestSeed, moves, nFeatures, place, prior, seedChainAt, seedWaysAt, spawnFullAt, tallestAt, toI)
 import Jelly.Tactics as Tactics
 
 -- | Pick a placement for the pair `cur` (`nx` follows it) of a CPU of level `lv`. It goes by
@@ -149,8 +149,10 @@ classicBoardShare = 0.5
 judge :: Traits -> Int -> Boolean -> IGrid -> Move -> Int -> Int -> Maybe Judged
 judge tr minChain danger g0 m a b = map score (place g0 m a b)
   where
-  -- the shortest chain worth going for: 2, or more under 連鎖縛り
-  wanted = max 2 (max tr.aim minChain)
+  -- the pairs read past the first: with them, longer chains are gone for
+  reach = max 0 (tr.depth - 1)
+  -- the shortest chain worth going for: 2, or more under 連鎖縛り or reading far
+  wanted = max 2 (max tr.aim minChain) + reach * deepAim
   score r =
     let
       g = r.g
@@ -158,7 +160,7 @@ judge tr minChain danger g0 m a b = map score (place g0 m a b)
       h x = fromMaybe 0 (hs !! x)
       chainV
         | r.chain >= wanted = toNumber (r.chain * r.chain * chainWorth + r.cleared * clearedWorth)
-        | r.chain >= 1 = if danger || tr.aim <= 1 then popInDangerWorth else shortPopCost
+        | r.chain >= 1 = if danger || (tr.aim <= 1 && reach == 0) then popInDangerWorth else shortPopCost
         | otherwise = 0.0
       dangerV = if danger then toNumber (r.chain * dangerChainWorth) else 0.0
       link x y =
@@ -171,7 +173,11 @@ judge tr minChain danger g0 m a b = map score (place g0 m a b)
       tall = sum (map (\x -> max 0 (h x - tallFrom) * tallPenalty) (0 .. (cols - 1)))
       centre = max 0 (h spawnX - spawnTallFrom) * spawnTallPenalty + max 0 (h (spawnX + 1) - nextTallFrom) * nextTallPenalty
       spread = (fromMaybe 0 (maximum hs) - fromMaybe 0 (minimum hs)) * spreadPenalty
-      pops = chainV + dangerV
+      -- what has been built up and not yet set off
+      built
+        | reach == 0 = 0.0
+        | otherwise = let n = longestSeed g in toNumber (n * n * reach) * buildWorth
+      pops = chainV + dangerV + built
       linked = toNumber links * tr.links
       height = toNumber (tall + centre + spread) * tr.low
       v = pops + linked - height

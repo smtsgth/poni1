@@ -11,17 +11,20 @@ module Jelly.Sim
   , moves, toI, at, heights, place
   , nFeatures, features, prior
   , tallestAt, spawnFullAt, seedChainAt, seedWaysAt
+  , longestSeed
   ) where
 
 import Prelude
 
 import Control.Monad.ST (ST, run, while)
+import Data.Function.Uncurried (runFn7)
 import Data.Array (all, concatMap, filter, foldl, length, mapWithIndex, modifyAt, nub, replicate, unsafeIndex, updateAt, (!!), (..))
 import Data.Array.ST as STA
 import Data.Array.ST.Partial as STP
 import Data.Foldable (for_, maximum, sum)
 import Data.Int (round, toNumber)
 import Data.Maybe (Maybe(..), fromMaybe)
+import FFI.Seed (longestChainBy)
 import Jelly.Config (groupSize, nextTallFrom, nextTallPenalty, sideLinkWorth, spawnTallFrom, spawnTallPenalty, stackLinkWorth, tallFrom, tallPenalty)
 import Jelly.Core (Cell, Grid, byColumns, clearScore, clearedBy, colOf, cols, dxOf, firstRow, garb, ix, nColors, rowOf, rows, spawnX, spawnY, turns, visibleRows)
 import Partial.Unsafe (unsafePartial)
@@ -210,6 +213,10 @@ potential g groups = foldl tally { best: 0, ways: 0 } (concatMap drops (0 .. (co
     in
       if total >= groupSize then (runChains (set x y c g)).chain else 0
   tally t n = { best: max t.best n, ways: if n >= 2 then t.ways + 1 else t.ways }
+
+-- | The longest chain one more jelly could start on a grid.
+longestSeed :: IGrid -> Int
+longestSeed = runFn7 longestChainBy cols rows firstRow nColors garb groupSize
 
 -- ---- measuring the board that is left ----
 

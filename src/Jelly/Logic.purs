@@ -36,7 +36,7 @@ import Data.Maybe (Maybe(..), fromMaybe, isJust, isNothing, maybe)
 import Data.Tuple (Tuple(..), fst, snd)
 import Jelly.AI (Brain, deathReward, rewardOf)
 import Jelly.AI as AI
-import Jelly.Config (Traits, dropAtOnce, fallAccel, fallMs, garbageDropMax, garbageJitter, hardDropPoints, levelEveryMs, levelEveryPoints, lockMs, lockResets, lookAheadWaitMs, maxSpeedLevel, maxTries, neuralLevel, noMinChain, pairLevelStepMs, pairMinMs, pairStartMs, pressDown, softDropMs, softDropPoints, softLockMs, squashMs, thinkLight, usualAim)
+import Jelly.Config (Traits, dropAtOnce, fallAccel, fallMs, garbageDropMax, garbageJitter, hardDropPoints, levelEveryMs, levelEveryPoints, lockMs, lockResets, lookAheadWaitMs, maxSpeedLevel, maxTries, neuralLevel, noMinChain, pairLevelStepMs, pairMinMs, pairStartMs, pressDown, softDropMs, softDropPoints, softLockMs, squashMs, thinkLight, usualAim, strongLevel)
 import Jelly.Core (AiPlan, Board, Cell, Experience, Grid, Pair, Phase(..), Piece, allCells, byColumns, cellAt, cellIx, clearScore, clearedBy, colOf, colorAt, cols, dxOf, dyOf, emptyGrid, findGroups, garb, garbageFor, ix, newCell, nextRand, randoms, rowOf, rows, spawnX, spawnY, turns)
 import Jelly.Effects (ageParticles, ageTexts, chainText, sparks)
 import Jelly.Sim (toI)
@@ -54,7 +54,7 @@ type Env = { pairs :: Array Pair, players :: Int, elapsed :: Number, brain :: Ma
 
 -- | A neural CPU's thinking that is done apart from the game (see `Env.ask`): the board
 -- | it is for, its placement counter, the grid, the pair to place, the next pair and the seed.
-type Thought = { idx :: Int, qi :: Int, grid :: Array Int, cur :: Piece, nx :: Pair, seed :: Int }
+type Thought = { idx :: Int, qi :: Int, lv :: Int, grid :: Array Int, cur :: Piece, nx :: Pair, coming :: Array Pair, seed :: Int }
 
 data Ev = EvThink Thought | EvMove | EvRotate | EvLock Piece | EvPop Int Int | EvChain Int | EvGarbage | EvLose | EvAttack Int | EvLearn Experience
 
@@ -116,15 +116,20 @@ spawn env b =
         Tuple s' _ = nextRand b1.seed
         -- with `ask`, a CPU that looks ahead first takes the quick choice and the
         -- looking ahead is left to whoever handles `EvThink`
-        lookingAhead = env.ask && b1.cpu == Just neuralLevel && maybe false (\br -> br.deep && br.think > thinkLight) env.brain
-        brain = if lookingAhead then map (_ { deep = false }) env.brain else env.brain
+        neuralAhead = env.ask && b1.cpu == Just neuralLevel && maybe false (\br -> br.deep && br.think > thinkLight) env.brain
+        -- so does reading more than one pair ahead: the quick choice reads one
+        farAhead = env.ask && maybe false (\lv -> lv <= strongLevel && not (AI.tactical env.styles lv) && (AI.traits env.styles lv).depth > 1) b1.cpu
+        lookingAhead = neuralAhead || farAhead
+        brain = if neuralAhead then map (_ { deep = false }) env.brain else env.brain
+        styles = if farAhead then map (\tr -> tr { depth = min 1 tr.depth }) env.styles else env.styles
+        coming = slice (b1.qi + 1) (b1.qi + 3) env.pairs
         choose lv
           | AI.tactical env.styles lv =
               noWait env (rethink env b1 lv { x: piece.x, r: piece.r, t: -(AI.traits env.styles lv).delay, tries: 0, feat: [], presses: 0, seen: 0 })
           | otherwise =
-              hold lookingAhead (noWait env (heed env b1 lv (AI.plan (env { brain = brain }) lv b1.grid piece (pairAt env b1.qi) (slice (b1.qi + 1) (b1.qi + 3) env.pairs) b1.seed)))
+              hold lookingAhead (noWait env (heed env b1 lv (AI.plan (env { brain = brain, styles = styles }) lv b1.grid piece (pairAt env b1.qi) coming b1.seed)))
         ai = map choose b1.cpu
-        asks = if lookingAhead then [ EvThink { idx: b.idx, qi: b1.qi, grid: toI b1.grid, cur: piece, nx: pairAt env b1.qi, seed: b1.seed } ] else []
+        asks = if lookingAhead then [ EvThink { idx: b.idx, qi: b1.qi, lv: fromMaybe 0 b1.cpu, grid: toI b1.grid, cur: piece, nx: pairAt env b1.qi, coming, seed: b1.seed } ] else []
         feat = maybe [] _.feat ai
         learned = lesson b 0.0 (if null feat then Nothing else Just feat)
       in
@@ -143,7 +148,7 @@ heed env b lv p = case b.cur of
   Just c | b.pending >= env.alarm && holdsBack -> AI.counter b.grid c p
   _ -> p
   where
-  holdsBack = lv == neuralLevel || env.minChain > noMinChain || (AI.traits env.styles lv).aim > usualAim
+  holdsBack = lv == neuralLevel || env.minChain > noMinChain || (AI.traits env.styles lv).aim > usualAim || (AI.traits env.styles lv).depth > 1
 
 -- | The tactics' plan for the pair in hand, from where it is (`p` is the plan so far).
 rethink :: Env -> Board -> Int -> AiPlan -> AiPlan

@@ -10,7 +10,7 @@ import Data.Int (toNumber)
 import Data.Maybe (maybe)
 import Effect (Effect)
 import FFI.Worker as W
-import Jelly.AI (neuralPlan)
+import Jelly.AI (classicPlan, neuralPlan)
 import Jelly.Net (Net)
 import Jelly.Protocol (Request(..), Tried, readRequest, writeLessons, writePlaced, writePlayed, writeTried)
 import Jelly.Train (collectValues, playGame, scores)
@@ -22,6 +22,9 @@ answer :: Request -> String
 answer = case _ of
   Place q ->
     let p = neuralPlan q.minChain { net: q.net, explore: q.explore, deep: true, think: q.think } q.grid q.cur q.nx q.seed
+    in writePlaced { idx: q.idx, qi: q.qi, x: p.x, r: p.r, feat: p.feat }
+  Read q ->
+    let p = classicPlan q.minChain q.traits q.grid q.cur q.nx q.coming q.seed
     in writePlaced { idx: q.idx, qi: q.qi, x: p.x, r: p.r, feat: p.feat }
   Play q ->
     let done = playGame q.net q.explore q.rate q.players q.seed

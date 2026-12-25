@@ -14,13 +14,14 @@ module Jelly.Protocol
 
 import Prelude
 
-import Data.Array (length, mapMaybe)
-import Data.Int (fromString)
+import Data.Array (concatMap, length, mapMaybe, uncons)
+import Data.Int (fromString, round, toNumber)
 import Data.Maybe (Maybe(..))
 import Data.Number as Number
 import Data.String (Pattern(..), joinWith, split)
 import Data.Traversable (traverse)
 import FFI.Worker (pack, unpack)
+import Jelly.Config (Traits)
 import Jelly.Core (Pair, Piece, spawnY)
 import Jelly.Net (Net)
 import Jelly.Net as Net
@@ -34,6 +35,8 @@ data Request
   -- | Where should a neural CPU put its pair, looking ahead? `idx` and `qi` (the board and its
   -- | pair counter) come back with the answer.
   = Place { idx :: Int, qi :: Int, think :: Int, minChain :: Int, explore :: Number, seed :: Int, cur :: Piece, nx :: Pair, grid :: Array Int, net :: Net }
+  -- | Where should a hand-made CPU that reads far put its pair?
+  | Read { idx :: Int, qi :: Int, minChain :: Int, seed :: Int, cur :: Piece, nx :: Pair, coming :: Array Pair, grid :: Array Int, traits :: Traits }
   -- | Play a practice game and learn from it.
   | Play { players :: Int, explore :: Number, rate :: Number, seed :: Int, net :: Net }
   -- | Collect the teacher's worths of boards in a game of `ms`.
@@ -46,6 +49,10 @@ writeRequest = case _ of
   Place q -> fields
     [ "P", show q.idx, show q.qi, show q.think, show q.minChain, show q.explore, show q.seed, show q.cur.x, show q.cur.r
     , show q.cur.a, show q.cur.b, show q.nx.a, show q.nx.b, list q.grid, Net.toBase64 q.net
+    ]
+  Read q -> fields
+    [ "C", show q.idx, show q.qi, show q.minChain, show q.seed, show q.cur.x, show q.cur.r, show q.cur.a, show q.cur.b
+    , list (concatMap (\p -> [ p.a, p.b ]) ([ q.nx ] <> q.coming)), list q.grid, list (traitNumbers q.traits)
     ]
   Play q -> fields [ show q.players, show q.explore, show q.rate, show q.seed, Net.toBase64 q.net ]
   Collect q -> fields [ "I", show q.seed, show q.ms, Net.toBase64 q.net ]
@@ -69,6 +76,20 @@ readRequest msg = case fieldsOf msg of
     grid <- traverse fromString (itemsOf g)
     net <- Net.fromBase64 text
     pure (Place { idx, qi, think, minChain, explore, seed, cur: { x, y: spawnY, r, a, b }, nx: { a: nextA, b: nextB }, grid, net })
+  [ "C", i, q, m, s, cx, cr, ca, cb, ps, g, tr ] -> do
+    idx <- fromString i
+    qi <- fromString q
+    minChain <- fromString m
+    seed <- fromString s
+    x <- fromString cx
+    r <- fromString cr
+    a <- fromString ca
+    b <- fromString cb
+    colours <- traverse fromString (itemsOf ps)
+    grid <- traverse fromString (itemsOf g)
+    traits <- traverse Number.fromString (itemsOf tr) >>= traitsFrom
+    { head: nx, tail: coming } <- uncons (pairsOf colours)
+    pure (Read { idx, qi, minChain, seed, cur: { x, y: spawnY, r, a, b }, nx, coming, grid, traits })
   [ "I", s, t, text ] -> do
     seed <- fromString s
     ms <- Number.fromString t
@@ -82,6 +103,28 @@ readRequest msg = case fieldsOf msg of
     seed <- fromString s
     net <- Net.fromBase64 text
     pure (Play { players, explore, rate, seed, net })
+  _ -> Nothing
+
+pairsOf :: Array Int -> Array Pair
+pairsOf cs = case uncons cs of
+  Just { head: a, tail } -> case uncons tail of
+    Just { head: b, tail: rest } -> [ { a, b } ] <> pairsOf rest
+    Nothing -> []
+  Nothing -> []
+
+traitNumbers :: Traits -> Array Number
+traitNumbers t =
+  [ t.delay, t.stepMs, toNumber t.drop, t.noise, toNumber t.depth, t.nextChain, t.nextLinks, t.nextLow
+  , toNumber t.aim, t.links, t.low, toNumber t.danger, toNumber t.tactics
+  ]
+
+traitsFrom :: Array Number -> Maybe Traits
+traitsFrom = case _ of
+  [ delay, stepMs, drop, noise, depth, nextChain, nextLinks, nextLow, aim, links, low, danger, tactics ] ->
+    Just
+      { delay, stepMs, drop: round drop, noise, depth: round depth, nextChain, nextLinks, nextLow
+      , aim: round aim, links, low, danger: round danger, tactics: round tactics
+      }
   _ -> Nothing
 
 -- ---- the answers, one for each request ----

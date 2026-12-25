@@ -30,11 +30,11 @@ import Effect.Random (randomInt)
 import Effect.Ref as Ref
 import FFI.Browser as B
 import FFI.Worker as W
-import Jelly.AI (brainOf, neuralPlan)
+import Jelly.AI (brainOf, classicPlan, neuralPlan, traits)
 import Jelly.App (App, applyTile, ensurePairs, envOf, firstHuman, modifyBoard, padIdle, relayout, ruleOf, seatsInPlay, weightsOf, withView)
 import Jelly.Backgrounds (tiles)
 import Jelly.Brains (openBrain)
-import Jelly.Config (answeredPauseMs, neuralLevel, seedMax)
+import Jelly.Config (answeredPauseMs, lookAheadWaitMs, neuralLevel, seedMax)
 import Jelly.Core (Board, Phase(..))
 import Jelly.Dom as D
 import Jelly.Ids as Id
@@ -100,16 +100,23 @@ applyStep app i st = do
 think :: App -> Thought -> Effect Unit
 think app t = do
   g <- Ref.read app.g
-  m <- weightsOf app t.idx
   mw <- thinker app
-  let brain = brainOf g.think m
-  case mw of
-    Just w -> W.post w $ writeRequest $ Place
-      { idx: t.idx, qi: t.qi, think: brain.think, minChain: ruleOf g, explore: brain.explore, seed: t.seed, cur: t.cur, nx: t.nx, grid: t.grid, net: brain.net }
-    Nothing -> do
-      let p = neuralPlan (ruleOf g) brain t.grid t.cur t.nx t.seed
-      -- (when no placement fits, the quick choice stands)
-      when (p.tries == 0) (settle app { idx: t.idx, qi: t.qi, x: p.x, r: p.r, feat: p.feat })
+  if t.lv == neuralLevel then do
+    m <- weightsOf app t.idx
+    let brain = brainOf g.think m
+    case mw of
+      Just w -> W.post w $ writeRequest $ Place
+        { idx: t.idx, qi: t.qi, think: brain.think, minChain: ruleOf g, explore: brain.explore, seed: t.seed, cur: t.cur, nx: t.nx, grid: t.grid, net: brain.net }
+      Nothing -> answer (neuralPlan (ruleOf g) brain t.grid t.cur t.nx t.seed)
+  else do
+    let tr = traits g.styles t.lv
+    case mw of
+      Just w -> W.post w $ writeRequest $ Read
+        { idx: t.idx, qi: t.qi, minChain: ruleOf g, seed: t.seed, cur: t.cur, nx: t.nx, coming: t.coming, grid: t.grid, traits: tr }
+      Nothing -> answer (classicPlan (ruleOf g) tr t.grid t.cur t.nx t.coming t.seed)
+  where
+  -- (when no placement fits, the quick choice stands)
+  answer p = when (p.tries == 0) (settle app { idx: t.idx, qi: t.qi, x: p.x, r: p.r, feat: p.feat })
 
 -- | The worker that looks ahead, started when it is first needed (Nothing: there is none).
 thinker :: App -> Effect (Maybe W.Worker)
@@ -123,11 +130,22 @@ thinker app = Ref.read app.thinker >>= case _ of
 
 -- | Aim for the placement thought out ahead, if that board is still on the same pair
 -- | (`qi` is the board's pair counter; an answer for an older pair is thrown away).
--- | The CPU's pause is cut short to `answeredPauseMs`: it had been holding still for this answer.
+-- | A neural CPU's pause is then cut short to `answeredPauseMs`: it had been holding still
+-- | for this answer. A hand-made one waits out what is left of its own pause.
 settle :: App -> Placed -> Effect Unit
-settle app p = modifyBoard app p.idx \b -> case b.ai of
-  Just a | b.qi == p.qi && b.alive -> b { ai = Just a { x = p.x, r = p.r, feat = p.feat, t = max a.t (-answeredPauseMs) }, aim = map (_ { feat = p.feat }) b.aim }
-  _ -> b
+settle app p = do
+  g <- Ref.read app.g
+  modifyBoard app p.idx \b -> case b.ai of
+    Just a | b.qi == p.qi && b.alive ->
+      let
+        lv = fromMaybe 0 b.cpu
+        left
+          | lv == neuralLevel = answeredPauseMs
+          | g.quick = 0.0
+          | otherwise = max 0.0 ((traits g.styles lv).delay + g.wait - (a.t + lookAheadWaitMs))
+      in
+        b { ai = Just a { x = p.x, r = p.r, feat = p.feat, t = max a.t (-left) }, aim = map (_ { feat = p.feat }) b.aim }
+    _ -> b
 
 -- | Send garbage to the current target while a chain lasts, else to a random rival.
 attack :: App -> Int -> Int -> Effect Unit
