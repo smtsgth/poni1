@@ -217,6 +217,7 @@ knobs =
   [ { code: "delay", words: T.traits.delay, range: traitRanges.delay, get: _.delay, set: \x -> _ { delay = x }, say: millis }
   , { code: "step", words: T.traits.stepMs, range: traitRanges.stepMs, get: _.stepMs, set: \x -> _ { stepMs = x }, say: millis }
   , { code: "drop", words: T.traits.drop, range: traitRanges.drop, get: toNumber <<< _.drop, set: \x -> _ { drop = round x }, say: T.dropStyle <<< round }
+  , { code: "tactics", words: T.traits.tactics, range: traitRanges.tactics, get: toNumber <<< _.tactics, set: \x -> _ { tactics = round x }, say: T.tacticsStyle <<< round }
   , { code: "aim", words: T.traits.aim, range: traitRanges.aim, get: toNumber <<< _.aim, set: \x -> _ { aim = round x }, say: T.aimAt <<< round }
   , { code: "next", words: T.traits.next, range: traitRanges.next, get: _.next, set: \x -> _ { next = x }, say: percent }
   , { code: "noise", words: T.traits.noise, range: traitRanges.noise, get: _.noise, set: \x -> _ { noise = x }, say: show <<< round }

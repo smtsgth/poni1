@@ -25,6 +25,9 @@ strongName = "つよい"
 neuralName :: String
 neuralName = "ニューラル"
 
+tacticName :: String
+tacticName = "戦術"
+
 -- | A CPU of some strength.
 cpu :: String -> String
 cpu name = "CPU " <> name
@@ -155,7 +158,7 @@ weightsOnCard name = "学習カードの重み（" <> name <> "）"
 
 -- | Under the seats, while the neural CPUs are set to play the teacher's way.
 weightsUnused :: String
-weightsUnused = "「ニューラルCPUの思考」が「最強（手本）」のあいだ、重みは使われません"
+weightsUnused = "「ニューラル・戦術CPUの思考」が「最強（手本）」のあいだ、重みは使われません"
 
 noRule :: String
 noRule = "なし"
@@ -189,7 +192,7 @@ type Words = { name :: String, hint :: String }
 
 traits ::
   { delay :: Words, stepMs :: Words, drop :: Words, noise :: Words, next :: Words
-  , aim :: Words, links :: Words, low :: Words, danger :: Words
+  , aim :: Words, links :: Words, low :: Words, danger :: Words, tactics :: Words
   }
 traits =
   { delay: { name: "動き出すまで", hint: "新しい組が出てから、動かし始めるまでの時間" }
@@ -201,7 +204,12 @@ traits =
   , links: { name: "同じ色をくっつける強さ", hint: "大きいほど、同じ色のとなりに置きたがります" }
   , low: { name: "低く平らに積む強さ", hint: "大きいほど、高い列やでこぼこを避けます" }
   , danger: { name: "あぶないと感じる高さ", hint: "×の列がこの高さになると、短い連鎖でも消します" }
+  , tactics: { name: "戦術の目", hint: "両方の盤面を読んで、連鎖の組み立てや攻めどきを決めます。「あり」の間、狙う連鎖・くっつける強さ・低く平らに積む強さ・あぶないと感じる高さは使いません" }
   }
+
+-- | Whether a CPU decides with the tactics' eyes.
+tacticsStyle :: Int -> String
+tacticsStyle n = if n > 0 then "あり" else "なし"
 
 -- | How a CPU lets its pair down: by itself, with the down key held, or at once.
 dropStyle :: Int -> String

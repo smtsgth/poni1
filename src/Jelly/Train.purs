@@ -83,7 +83,7 @@ newSelfPlay net explore rate players = newBattle net explore rate false (replica
 -- | The surroundings of a game nobody watches: the original timings and CPUs, nothing drawn, no
 -- | 連鎖縛り and the usual alarm (what is learned here is the same whatever is chosen for play).
 headless :: Array Pair -> Int -> Number -> Brain -> Env
-headless pairs players elapsed brain = { pairs, players, elapsed, brain: Just brain, styles: ordinaryTraits, quick: false, grid: false, pop: popMs, drop: fallMs, wait: 0.0, ask: false, minChain: noMinChain, alarm: alarmAt }
+headless pairs players elapsed brain = { pairs, players, elapsed, brain: Just brain, styles: ordinaryTraits, quick: false, grid: false, pop: popMs, drop: fallMs, wait: 0.0, ask: false, minChain: noMinChain, alarm: alarmAt, rivals: [] }
 
 -- | A battle between CPUs of the given levels (the neural ones share the network).
 -- | `deep` lets the neural ones look a pair ahead, as they do when playing for real.

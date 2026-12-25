@@ -157,6 +157,29 @@ neuralLevel = 3
 teacherLevel :: Int
 teacherLevel = 4
 
+-- | The tactics CPU: it reads both boards and rates each place with a network that learnt
+-- | from who won (`Jelly.Tactics`).
+tacticLevel :: Int
+tacticLevel = 5
+
+-- | How many of the best places the tactics CPU looks into with the next pair, for each
+-- | setting of the neural CPU's thinking (`thinkLight` .. `thinkBest`).
+tacticLooks :: Array Int
+tacticLooks = [ 0, 4, 8, 8 ]
+
+-- | How much the looking ahead counts in the tactics' rating.
+tacticMix :: Number
+tacticMix = 0.5
+
+-- | The ordinary CPUs with 戦術の目: how many places they look into with the next pair (if
+-- | they look at it at all), and what their noise is divided by (the tactics' ratings are
+-- | much smaller numbers than those of their rules of thumb).
+tacticOrdinaryLooks :: Int
+tacticOrdinaryLooks = 4
+
+tacticNoiseScale :: Number
+tacticNoiseScale = 20.0
+
 -- | How hard the neural CPU thinks: no look-ahead, a little, more, or the teacher's way.
 thinkLight :: Int
 thinkLight = 0
@@ -190,6 +213,7 @@ type Traits =
   , links :: Number -- how much neighbours of one colour count (1: as below)
   , low :: Number -- how much a tall or uneven stack counts against a board (1: as below)
   , danger :: Int -- from this height of the middle column it pops whatever it can
+  , tactics :: Int -- 1: it decides with the tactics' eyes instead of `aim`, `links`, `low` and `danger`
   }
 
 -- | A pair that is in place falls by itself, falls with the down key held, or drops at once.
@@ -219,7 +243,7 @@ weakTraits = usualTraits { delay = 500.0, stepMs = 260.0, noise = 140.0, next = 
 usualTraits :: Traits
 usualTraits =
   { delay: 280.0, stepMs: 130.0, drop: pressDown, noise: 40.0, next: 0.5
-  , aim: usualAim, links: 1.0, low: 1.0, danger: 8
+  , aim: usualAim, links: 1.0, low: 1.0, danger: 8, tactics: 0
   }
 
 -- | Strong: quick, drops at once and heeds the next pair more.
@@ -229,7 +253,7 @@ strongTraits = usualTraits { delay = quickPauseMs, stepMs = quickStepMs, drop = 
 -- | What the sliders offer for them.
 traitRanges ::
   { delay :: Range, stepMs :: Range, drop :: Range, noise :: Range, next :: Range
-  , aim :: Range, links :: Range, low :: Range, danger :: Range
+  , aim :: Range, links :: Range, low :: Range, danger :: Range, tactics :: Range
   }
 traitRanges =
   { delay: { lo: 0.0, hi: 2000.0, step: 10.0 }
@@ -241,6 +265,7 @@ traitRanges =
   , links: { lo: 0.0, hi: 3.0, step: 0.1 }
   , low: { lo: 0.0, hi: 3.0, step: 0.1 }
   , danger: { lo: 3.0, hi: 12.0, step: 1.0 }
+  , tactics: { lo: 0.0, hi: 1.0, step: 1.0 }
   }
 
 -- | A CPU whose keys are blocked this many times gives up and just drops its pair.

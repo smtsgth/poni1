@@ -29,7 +29,7 @@ module Jelly.Logic
 
 import Prelude
 
-import Data.Array (any, concat, elem, filter, foldl, length, mapMaybe, mapWithIndex, null, replicate, snoc, sortBy, take, updateAt, (!!), (..))
+import Data.Array (any, concat, elem, filter, find, foldl, head, length, mapMaybe, mapWithIndex, null, replicate, snoc, sortBy, take, updateAt, (!!), (..))
 import Data.Int (floor, toNumber)
 import Data.Maybe (Maybe(..), fromMaybe, isJust, isNothing, maybe)
 import Data.Tuple (Tuple(..), fst, snd)
@@ -39,14 +39,16 @@ import Jelly.Config (Traits, dropAtOnce, fallAccel, fallMs, garbageDropMax, garb
 import Jelly.Core (AiPlan, Board, Cell, Experience, Grid, Pair, Phase(..), Piece, allCells, byColumns, cellAt, cellIx, clearScore, clearedBy, colOf, colorAt, cols, dxOf, dyOf, emptyGrid, findGroups, garb, garbageFor, ix, newCell, nextRand, randoms, rowOf, rows, spawnX, spawnY, turns)
 import Jelly.Effects (ageParticles, ageTexts, chainText, sparks)
 import Jelly.Sim (toI)
+import Jelly.Tactics as Tactics
 
 -- | What a board needs to know about the game around it. `brain` is the neural
 -- | CPU's network, if there is one; `quick` means CPUs act without any delay and
 -- | `grid` shows the dots on the board. `minChain` is the shortest chain that sends
 -- | garbage (連鎖縛り; 1 = every chain does). `alarm` is how much announced garbage
 -- | makes a CPU that holds chains back pop what it can (`heed`). `styles` is how the
--- | hand-made CPUs play, in the order of their levels.
-type Env = { pairs :: Array Pair, players :: Int, elapsed :: Number, brain :: Maybe Brain, styles :: Array Traits, quick :: Boolean, grid :: Boolean, pop :: Number, drop :: Number, wait :: Number, ask :: Boolean, minChain :: Int, alarm :: Int }
+-- | hand-made CPUs play, in the order of their levels. `rivals` are the other boards still
+-- | playing, which the tactics look at.
+type Env = { pairs :: Array Pair, players :: Int, elapsed :: Number, brain :: Maybe Brain, styles :: Array Traits, quick :: Boolean, grid :: Boolean, pop :: Number, drop :: Number, wait :: Number, ask :: Boolean, minChain :: Int, alarm :: Int, rivals :: Array Board }
 
 -- | A neural CPU's thinking that is done apart from the game (see `Env.ask`): the board
 -- | it is for, its placement counter, the grid, the pair to place, the next pair and the seed.
@@ -114,7 +116,12 @@ spawn env b =
         -- looking ahead is left to whoever handles `EvThink`
         lookingAhead = env.ask && b1.cpu == Just neuralLevel && maybe false (\br -> br.deep && br.think > thinkLight) env.brain
         brain = if lookingAhead then map (_ { deep = false }) env.brain else env.brain
-        ai = map (\lv -> hold lookingAhead (noWait env (heed env b1 lv (AI.plan (env { brain = brain }) lv b1.grid piece (pairAt env b1.qi) b1.seed)))) b1.cpu
+        choose lv
+          | AI.tactical env.styles lv =
+              noWait env (rethink env b1 lv { x: piece.x, r: piece.r, t: -(AI.traits env.styles lv).delay, tries: 0, feat: [], presses: 0, seen: 0 })
+          | otherwise =
+              hold lookingAhead (noWait env (heed env b1 lv (AI.plan (env { brain = brain }) lv b1.grid piece (pairAt env b1.qi) b1.seed)))
+        ai = map choose b1.cpu
         asks = if lookingAhead then [ EvThink { idx: b.idx, qi: b1.qi, grid: toI b1.grid, cur: piece, nx: pairAt env b1.qi, seed: b1.seed } ] else []
         feat = maybe [] _.feat ai
         learned = lesson b 0.0 (if null feat then Nothing else Just feat)
@@ -129,10 +136,51 @@ spawn env b =
 -- | any CPU under 連鎖縛り or one that is set to go for chains longer than usual.
 heed :: Env -> Board -> Int -> AiPlan -> AiPlan
 heed env b lv p = case b.cur of
+  -- the tactics weigh the announced garbage themselves: with more of it, they choose again
+  _ | AI.tactical env.styles lv -> if b.pending > p.seen then rethink env b lv p else p
   Just c | b.pending >= env.alarm && holdsBack -> AI.counter b.grid c p
   _ -> p
   where
   holdsBack = lv == neuralLevel || env.minChain > noMinChain || (AI.traits env.styles lv).aim > usualAim
+
+-- | The tactics' plan for the pair in hand, from where it is (`p` is the plan so far).
+rethink :: Env -> Board -> Int -> AiPlan -> AiPlan
+rethink env b lv p = case b.cur of
+  Nothing -> p
+  Just c ->
+    let
+      hand = { x: c.x, y: c.y, r: c.r, tries: p.tries, presses: p.presses }
+    in
+      case AI.tacticPlan env lv (sightOf env b) hand { a: c.a, b: c.b } (pairAt env b.qi) b.seed of
+        Just m -> p { x = m.x, r = m.r, seen = b.pending }
+        Nothing -> p { seen = b.pending }
+
+-- | What the tactics see: their own board, and the board of the rival they attack (or of
+-- | any other one) with what is going on there. Jellies that are popping are left out.
+sightOf :: Env -> Board -> Tactics.Sight
+sightOf env b =
+  { cells: toI b.grid
+  , pending: b.pending
+  , carry: b.carry
+  , versus: env.players > 1
+  , minChain: env.minChain
+  , rival: map watched (case find (\o -> o.idx == b.target) env.rivals of
+      Just o -> Just o
+      Nothing -> head env.rivals)
+  }
+  where
+  watched o =
+    { cells: map (maybe (-1) (\c -> if c.pop then -1 else c.c)) o.grid
+    , settling: o.phase == Settle || o.phase == Pop
+    , chain: o.chain
+    , pending: o.pending
+    , carry: o.carry
+    , frames: if o.phase == Pop then floor (max 0.0 (env.pop - o.popT) / screenFrameMs) + 1 else 1
+    }
+
+-- | A frame of a screen at 60 a second, in ms: the unit the tactics count time in.
+screenFrameMs :: Number
+screenFrameMs = 1000.0 / 60.0
 
 -- | While its look-ahead is out, a CPU waits (up to `lookAheadWaitMs`) for the answer.
 hold :: Boolean -> AiPlan -> AiPlan
@@ -398,7 +446,7 @@ think env dt b = case b.ai, b.cur, b.cpu of
           -- garbage may have been announced since the pair appeared
           p = heed env b lv a
           b0 = b { aim = map (_ { feat = p.feat }) b.aim }
-          a0 = p { t = 0.0 }
+          a0 = p { t = 0.0, presses = p.presses + 1 }
         in
           if c.r /= p.r && p.tries < maxTries then
             let

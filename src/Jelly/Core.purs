@@ -92,8 +92,10 @@ type Particle = { x :: Number, y :: Number, vx :: Number, vy :: Number, l :: Num
 type FText = { x :: Number, y :: Number, t :: Number, s :: String }
 
 -- | A CPU's chosen placement and how far it has got. `feat` describes the board
--- | the placement leads to, for the neural CPU (empty for the others).
-type AiPlan = { x :: Int, r :: Int, t :: Number, tries :: Int, feat :: Array Number }
+-- | the placement leads to, for the neural CPU (empty for the others). `presses` counts the
+-- | keys pressed for this pair and `seen` the garbage that was waiting when the tactics
+-- | chose: with more of it, they choose again.
+type AiPlan = { x :: Int, r :: Int, t :: Number, tries :: Int, feat :: Array Number, presses :: Int, seen :: Int }
 
 -- | One step of experience for the neural CPU: the board it aimed for, what it
 -- | earned before its next choice, and the board it aimed for then (Nothing when it lost).

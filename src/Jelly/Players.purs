@@ -26,7 +26,7 @@ import Prelude
 import Data.Array (catMaybes, elem, elemIndex, filter, find, length, mapWithIndex, (:), (..), (!!))
 import Data.Foldable (oneOf)
 import Data.Maybe (Maybe(..))
-import Jelly.Config (neuralLevel, strongLevel, usualLevel, weakLevel)
+import Jelly.Config (neuralLevel, strongLevel, tacticLevel, usualLevel, weakLevel)
 import Jelly.Keys (Controls, arrowKeys, loneKeys, wasdKeys)
 import Jelly.Logic (Action(..))
 import Jelly.Text as T
@@ -52,7 +52,7 @@ defaultSeat i = if i == 0 then Human else Cpu usualLevel
 
 -- | The CPU strengths offered in the seat menus.
 menuLevels :: Array Int
-menuLevels = [ weakLevel, usualLevel, strongLevel, neuralLevel ]
+menuLevels = [ weakLevel, usualLevel, strongLevel, neuralLevel, tacticLevel ]
 
 -- | The choices in the seat menus, in order.
 seatChoices :: Array { seat :: Seat, label :: String }
@@ -65,12 +65,14 @@ cpuLevel = case _ of
   Human -> Nothing
   Cpu lv -> Just lv
 
--- | The name of a CPU level as shown (weak, usual, strong, neural; the teacher counts as strong).
+-- | The name of a CPU level as shown (weak, usual, strong, neural, tactics; the teacher
+-- | counts as strong).
 cpuName :: Int -> String
 cpuName lv
   | lv == weakLevel = T.weakName
   | lv == usualLevel = T.usualName
   | lv == neuralLevel = T.neuralName
+  | lv == tacticLevel = T.tacticName
   | otherwise = T.strongName
 
 -- | Keys for each seat. A lone person may use every key; with several,

@@ -13,6 +13,8 @@ module Jelly.AI
   , teacherWorth
   -- the neural CPU
   , Brain, Memory, brainOf, newNet, neuralPlan, learn, learnRate, rewardOf, deathReward
+  -- the tactics
+  , tactical, tacticPlan
   ) where
 
 import Prelude
@@ -22,11 +24,13 @@ import Data.Foldable (maximum, minimum, sum)
 import Data.Int (floor, toNumber)
 import Data.Maybe (Maybe(..), fromMaybe, maybe)
 import Data.Tuple (Tuple(..))
-import Jelly.Config (Traits, lostWorth, maxTries, neuralLevel, nextTallFrom, nextTallPenalty, noRating, ordinaryClearPoints, quickPauseMs, sideLinkWorth, spawnTallFrom, spawnTallPenalty, stackLinkWorth, strongLevel, strongTraits, tallFrom, tallPenalty, teacherLevel, thinkBest, thinkLight, thinkStrong)
+import Jelly.Config (Traits, lostWorth, maxTries, neuralLevel, nextTallFrom, nextTallPenalty, noRating, ordinaryClearPoints, quickPauseMs, sideLinkWorth, spawnTallFrom, spawnTallPenalty, stackLinkWorth, strongLevel, strongTraits, tacticLevel, tacticLooks, tacticMix, tacticNoiseScale, tacticOrdinaryLooks, tallFrom, tallPenalty, teacherLevel, thinkBest, thinkLight, thinkStrong)
 import Jelly.Core (AiPlan, Experience, Grid, Pair, Piece, cols, dxOf, firstRow, garb, nextRand, rows, spawnX, spawnY)
 import Jelly.Net (Net)
 import Jelly.Net as Net
+import Jelly.Preset as Preset
 import Jelly.Sim (IGrid, Move, Result, at, features, heights, moves, nFeatures, place, prior, seedChainAt, seedWaysAt, spawnFullAt, tallestAt, toI)
+import Jelly.Tactics as Tactics
 
 -- | Pick a placement for the pair `cur` (`nx` follows it) of a CPU of level `lv`. It goes by
 -- | the shortest chain that sends garbage (1 = no 連鎖縛り), the neural CPU's brain and how
@@ -44,6 +48,33 @@ plan env lv grid cur nx seed = case env.brain of
 -- | levels), any other one as quick as the strong one is at first.
 traits :: Array Traits -> Int -> Traits
 traits styles lv = fromMaybe strongTraits (styles !! lv)
+
+-- | Whether a CPU of level `lv` decides with the tactics (`Jelly.Tactics`): the tactics
+-- | CPU, and an ordinary one with 戦術の目.
+tactical :: Array Traits -> Int -> Boolean
+tactical styles lv = lv == tacticLevel || (lv <= strongLevel && (traits styles lv).tactics > 0)
+
+-- | The tactics' choice for pair `pr` (`nx` follows), from where the pair is (`hand`).
+-- | The tactics CPU rates places with the network and looks ahead as far as the neural
+-- | CPU's thinking says; an ordinary one rates them with the plain weights, with its own
+-- | noise, and looks at the next pair if it does at all. Nothing when every place loses.
+tacticPlan :: forall r. { brain :: Maybe Brain, styles :: Array Traits | r } -> Int -> Tactics.Sight -> Tactics.Hand -> Pair -> Pair -> Int -> Maybe { x :: Int, r :: Int }
+tacticPlan env lv sight hand pr nx seed = Tactics.plan how sight hand pr nx seed
+  where
+  tr = traits env.styles lv
+  how
+    | lv == tacticLevel =
+        { rate: Tactics.netRate Preset.tactics
+        , deep: fromMaybe 0 (tacticLooks !! maybe thinkLight _.think env.brain)
+        , mix: tacticMix
+        , noise: 0.0
+        }
+    | otherwise =
+        { rate: Tactics.linearRate Preset.tacticWeights
+        , deep: if tr.next > 0.0 then tacticOrdinaryLooks else 0
+        , mix: tacticMix
+        , noise: tr.noise / tacticNoiseScale
+        }
 
 -- | A cleared point counts above any number of jellies left (`counter`).
 counterPointWeight :: Int
@@ -162,8 +193,8 @@ classicPlan minChain tr g0 cur nx seed =
     res = foldl step { s: seed, best: noRating, m: Nothing } moves
   in
     case res.m of
-      Just m -> { x: m.x, r: m.r, t: -tr.delay, tries: 0, feat: [] }
-      Nothing -> { x: cur.x, r: cur.r, t: -tr.delay, tries: maxTries, feat: [] }
+      Just m -> { x: m.x, r: m.r, t: -tr.delay, tries: 0, feat: [], presses: 0, seen: 0 }
+      Nothing -> { x: cur.x, r: cur.r, t: -tr.delay, tries: maxTries, feat: [], presses: 0, seen: 0 }
 
 -- ---- the teacher: a hand-made CPU that aims for long chains ----
 
@@ -252,8 +283,8 @@ teacherPlan g0 cur nx =
             _ -> Just { m: o.m, v }
   in
     case foldl pick Nothing options of
-      Just b -> { x: b.m.x, r: b.m.r, t: -quickPauseMs, tries: 0, feat: [] }
-      Nothing -> { x: cur.x, r: cur.r, t: -quickPauseMs, tries: maxTries, feat: [] }
+      Just b -> { x: b.m.x, r: b.m.r, t: -quickPauseMs, tries: 0, feat: [], presses: 0, seen: 0 }
+      Nothing -> { x: cur.x, r: cur.r, t: -quickPauseMs, tries: maxTries, feat: [], presses: 0, seen: 0 }
 
 -- ---- the neural CPU ----
 
@@ -408,8 +439,8 @@ neuralPlan minChain brain g0 cur nx seed
         else best
   in
     -- `maxTries` marks "no placement fits"; the caller then just drops the pair where it is
-    if length options == 0 then { x: cur.x, r: cur.r, t: -quickPauseMs, tries: maxTries, feat: [] }
-    else { x: chosen.m.x, r: chosen.m.r, t: -quickPauseMs, tries: 0, feat: chosen.f }
+    if length options == 0 then { x: cur.x, r: cur.r, t: -quickPauseMs, tries: maxTries, feat: [], presses: 0, seen: 0 }
+    else { x: chosen.m.x, r: chosen.m.r, t: -quickPauseMs, tries: 0, feat: chosen.f, presses: 0, seen: 0 }
 
 -- | Learn from one step of experience.
 learn :: Number -> Experience -> Net -> Net
