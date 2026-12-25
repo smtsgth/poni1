@@ -191,7 +191,8 @@ alarmFrom n = show n <> "個以上"
 type Words = { name :: String, hint :: String }
 
 traits ::
-  { delay :: Words, stepMs :: Words, drop :: Words, noise :: Words, next :: Words
+  { delay :: Words, stepMs :: Words, drop :: Words, noise :: Words, depth :: Words
+  , nextChain :: Words, nextLinks :: Words, nextLow :: Words
   , aim :: Words, links :: Words, low :: Words, danger :: Words, tactics :: Words
   }
 traits =
@@ -199,12 +200,15 @@ traits =
   , stepMs: { name: "キーを押す間隔", hint: "移動や回転を1回するごとにかかる時間" }
   , drop: { name: "落とし方", hint: "置く場所の上に着いたあとの落とし方" }
   , noise: { name: "判断のぶれ", hint: "大きいほど、置き場所をまちがえやすくなります" }
-  , next: { name: "次の組を考える強さ", hint: "0% では、いまの組だけを見て決めます" }
+  , depth: { name: "先読みの深さ", hint: "3組は、画面に出ていない組まで読みます" }
+  , nextChain: { name: "先読み：連鎖・得点", hint: "読んだ先の組でできる連鎖を重くみる強さ" }
+  , nextLinks: { name: "先読み：くっつける", hint: "「同じ色をくっつける強さ」に掛けて使います" }
+  , nextLow: { name: "先読み：低く平ら", hint: "「低く平らに積む強さ」に掛けて使います" }
   , aim: { name: "狙う連鎖", hint: "短い連鎖は、あぶなくなるまでなるべく待ちます" }
-  , links: { name: "同じ色をくっつける強さ", hint: "大きいほど、同じ色のとなりに置きたがります" }
+  , links: { name: "同じ色をくっつける強さ", hint: "大きいほど、同じ色の隣に置きたがります" }
   , low: { name: "低く平らに積む強さ", hint: "大きいほど、高い列やでこぼこを避けます" }
   , danger: { name: "あぶないと感じる高さ", hint: "×の列がこの高さになると、短い連鎖でも消します" }
-  , tactics: { name: "戦術の目", hint: "両方の盤面を読んで決めます。「あり」では、狙う連鎖・くっつける・低く積む・高さは使いません" }
+  , tactics: { name: "戦術の目", hint: "両方の盤面を読んで決めます。「あり」では、狙う連鎖と各強さは使いません" }
   }
 
 -- | What a set of the ordinary CPUs' settings is called until it is given a name.
@@ -400,4 +404,8 @@ replayEnd = "おわり"
 
 noReplay :: String
 noReplay = "再生なし"
+
+-- | The choices for how far ahead to read, from none.
+depths :: Array String
+depths = [ "なし", "1組", "2組", "3組" ]
 

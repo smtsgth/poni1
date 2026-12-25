@@ -19,12 +19,12 @@ module Jelly.AI
 
 import Prelude
 
-import Data.Array (all, concatMap, filter, foldl, length, null, snoc, sortBy, take, (!!), (..))
+import Data.Array (all, concatMap, filter, foldl, length, null, snoc, sortBy, take, (!!), (..), mapMaybe, uncons)
 import Data.Foldable (maximum, minimum, sum)
 import Data.Int (floor, toNumber)
 import Data.Maybe (Maybe(..), fromMaybe, maybe)
 import Data.Tuple (Tuple(..))
-import Jelly.Config (Traits, lostWorth, maxTries, neuralLevel, nextTallFrom, nextTallPenalty, noRating, ordinaryClearPoints, quickPauseMs, sideLinkWorth, spawnTallFrom, spawnTallPenalty, stackLinkWorth, strongLevel, strongTraits, tacticLevel, tacticLooks, tacticMix, tacticNoiseScale, tacticOrdinaryLooks, tallFrom, tallPenalty, teacherLevel, thinkBest, thinkLight, thinkStrong)
+import Jelly.Config (Traits, lookBeam, lookRoots, lostWorth, maxTries, neuralLevel, nextTallFrom, nextTallPenalty, noRating, ordinaryClearPoints, quickPauseMs, sideLinkWorth, spawnTallFrom, spawnTallPenalty, stackLinkWorth, strongLevel, strongTraits, tacticLevel, tacticLooks, tacticMix, tacticNoiseScale, tacticOrdinaryLooks, tallFrom, tallPenalty, teacherLevel, thinkBest, thinkLight, thinkStrong)
 import Jelly.Core (AiPlan, Experience, Grid, Pair, Piece, cols, dxOf, firstRow, garb, nextRand, rows, spawnX, spawnY)
 import Jelly.Net (Net)
 import Jelly.Net as Net
@@ -36,11 +36,12 @@ import Jelly.Tactics as Tactics
 -- | the shortest chain that sends garbage (1 = no 連鎖縛り), the neural CPU's brain and how
 -- | the hand-made CPUs play. The teacher needs no telling of 連鎖縛り: it waits for longer
 -- | chains than the rule can ask for.
-plan :: forall r. { minChain :: Int, brain :: Maybe Brain, styles :: Array Traits | r } -> Int -> Grid -> Piece -> Pair -> Int -> AiPlan
-plan env lv grid cur nx seed = case env.brain of
+-- | `coming` are the pairs after `nx`, for a CPU that reads further.
+plan :: forall r. { minChain :: Int, brain :: Maybe Brain, styles :: Array Traits | r } -> Int -> Grid -> Piece -> Pair -> Array Pair -> Int -> AiPlan
+plan env lv grid cur nx coming seed = case env.brain of
   Just b | lv == neuralLevel -> neuralPlan env.minChain b g cur nx seed
   _ | lv == teacherLevel -> teacherPlan g cur nx
-  _ -> classicPlan env.minChain (traits env.styles (min strongLevel lv)) g cur nx seed
+  _ -> classicPlan env.minChain (traits env.styles (min strongLevel lv)) g cur nx coming seed
   where
   g = toI grid
 
@@ -71,7 +72,7 @@ tacticPlan env lv sight hand pr nx seed = Tactics.plan how sight hand pr nx seed
         }
     | otherwise =
         { rate: Tactics.linearRate Preset.tacticWeights
-        , deep: if tr.next > 0.0 then tacticOrdinaryLooks else 0
+        , deep: if tr.depth > 0 then tacticOrdinaryLooks else 0
         , mix: tacticMix
         , noise: tr.noise / tacticNoiseScale
         }
@@ -107,8 +108,9 @@ counter grid cur p =
 
 -- ---- the hand-made CPUs (besides `Traits` and the board measures in `Jelly.Config`) ----
 
--- | A placement judged: the grid left, its value and the chain it made.
-type Judged = { g :: IGrid, v :: Number, chain :: Int }
+-- | A placement judged: the grid left, its value and the chain it made, and the parts of
+-- | the value: what was cleared, the neighbours and the height.
+type Judged = { g :: IGrid, v :: Number, chain :: Int, pops :: Number, links :: Number, low :: Number }
 
 -- | A chain worth going for scores its length squared times this, plus `clearedWorth`
 -- | for each jelly it clears.
@@ -135,7 +137,7 @@ spreadPenalty :: Int
 spreadPenalty = 4
 
 -- | How much the board a placement leaves counts beside the best the next pair could do
--- | from it (`Traits.next`).
+-- | from it (when the CPU reads ahead).
 classicBoardShare :: Number
 classicBoardShare = 0.5
 
@@ -169,28 +171,62 @@ judge tr minChain danger g0 m a b = map score (place g0 m a b)
       tall = sum (map (\x -> max 0 (h x - tallFrom) * tallPenalty) (0 .. (cols - 1)))
       centre = max 0 (h spawnX - spawnTallFrom) * spawnTallPenalty + max 0 (h (spawnX + 1) - nextTallFrom) * nextTallPenalty
       spread = (fromMaybe 0 (maximum hs) - fromMaybe 0 (minimum hs)) * spreadPenalty
-      v = chainV + dangerV + toNumber links * tr.links - toNumber (tall + centre + spread) * tr.low
+      pops = chainV + dangerV
+      linked = toNumber links * tr.links
+      height = toNumber (tall + centre + spread) * tr.low
+      v = pops + linked - height
     in
-      { g, v: if at g spawnX spawnY >= 0 then lostWorth else v, chain: r.chain }
+      { g, v: if at g spawnX spawnY >= 0 then lostWorth else v, chain: r.chain, pops, links: linked, low: height }
 
 -- | The hand-made CPUs: rate each placement by rules of thumb and, unless something pops,
--- | the best the next pair could do afterwards; `noise` is added so that weaker CPUs err.
-classicPlan :: Int -> Traits -> IGrid -> Piece -> Pair -> Int -> AiPlan
-classicPlan minChain tr g0 cur nx seed =
+-- | the best that the pairs ahead (`coming`, the next one first) could do afterwards, as
+-- | far as `Traits.depth`; `noise` is added so that weaker CPUs err.
+classicPlan :: Int -> Traits -> IGrid -> Piece -> Pair -> Array Pair -> Int -> AiPlan
+classicPlan minChain tr g0 cur nx coming seed =
   let
     danger = tr.danger > 0 && (fromMaybe 0 (heights g0 !! spawnX)) >= tr.danger
-    best g = foldl (\b m -> maybe b (\o -> max b o.v) (judge tr minChain danger g m nx.a nx.b)) noRating moves
+    heeds = tr.nextChain > 0.0 || tr.nextLinks > 0.0 || tr.nextLow > 0.0
+    ahead = if heeds then take tr.depth ([ nx ] <> coming) else []
+    -- what a board reached by a pair ahead is worth
+    weigh o =
+      if o.v <= lostWorth then lostWorth
+      else o.pops * tr.nextChain + o.links * tr.nextLinks - o.low * tr.nextLow
+    -- the best the pairs `ps` could do from `g`; `noRating` if none of them can be placed
+    best g ps = case uncons ps of
+      Nothing -> noRating
+      Just { head: p, tail }
+        | null tail -> foldl (\b m -> maybe b (max b <<< weigh) (judge tr minChain danger g m p.a p.b)) noRating moves
+        | otherwise ->
+            let
+              judged = mapMaybe (\m -> judge tr minChain danger g m p.a p.b) moves
+              promising = take lookBeam (sortBy (comparing (negate <<< weigh)) judged)
+            in
+              foldl (\b o -> max b (onward o tail)) noRating promising
+    onward o ps =
+      let
+        later = if o.chain == 0 && o.v > lostWorth then best o.g ps else noRating
+      in
+        if later > noRating then weigh o * classicBoardShare + later * (1.0 - classicBoardShare) else weigh o
+    -- the rating of a place with the pairs `ps` read after it, `n` being its noise
+    rated ps n o =
+      let
+        after = if o.chain == 0 then best o.g ps else noRating
+      in
+        (if after > noRating then o.v * classicBoardShare + after else o.v) + (n - 0.5) * tr.noise
     step acc m =
       case judge tr minChain danger g0 m cur.a cur.b of
         Nothing -> acc
         Just o ->
           let
             Tuple s' n = nextRand acc.s
-            after = if tr.next > 0.0 && o.chain == 0 then best o.g else noRating
-            v = (if after > noRating then o.v * classicBoardShare + after * tr.next else o.v) + (n - 0.5) * tr.noise
           in
-            if v > acc.best then { s: s', best: v, m: Just m } else acc { s = s' }
-    res = foldl step { s: seed, best: noRating, m: Nothing } moves
+            { s: s', places: snoc acc.places { m, o, n, v: rated (take 1 ahead) n o } }
+    places = (foldl step { s: seed, places: [] } moves).places
+    -- with more than one pair to read, the best places so far are read further
+    finalists =
+      if length ahead <= 1 then places
+      else map (\p -> p { v = rated ahead p.n p.o }) (take lookRoots (sortBy (comparing (negate <<< _.v)) places))
+    res = foldl (\b p -> if p.v > b.best then { best: p.v, m: Just p.m } else b) { best: noRating, m: Nothing } finalists
   in
     case res.m of
       Just m -> { x: m.x, r: m.r, t: -tr.delay, tries: 0, feat: [], presses: 0, seen: 0 }

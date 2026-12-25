@@ -30,7 +30,7 @@ module Jelly.Logic
 
 import Prelude
 
-import Data.Array (any, concat, elem, filter, find, foldl, head, length, mapMaybe, mapWithIndex, null, replicate, snoc, sortBy, take, updateAt, (!!), (..))
+import Data.Array (any, concat, elem, filter, find, foldl, head, length, mapMaybe, mapWithIndex, null, replicate, snoc, sortBy, take, updateAt, (!!), (..), slice)
 import Data.Int (floor, toNumber)
 import Data.Maybe (Maybe(..), fromMaybe, isJust, isNothing, maybe)
 import Data.Tuple (Tuple(..), fst, snd)
@@ -122,7 +122,7 @@ spawn env b =
           | AI.tactical env.styles lv =
               noWait env (rethink env b1 lv { x: piece.x, r: piece.r, t: -(AI.traits env.styles lv).delay, tries: 0, feat: [], presses: 0, seen: 0 })
           | otherwise =
-              hold lookingAhead (noWait env (heed env b1 lv (AI.plan (env { brain = brain }) lv b1.grid piece (pairAt env b1.qi) b1.seed)))
+              hold lookingAhead (noWait env (heed env b1 lv (AI.plan (env { brain = brain }) lv b1.grid piece (pairAt env b1.qi) (slice (b1.qi + 1) (b1.qi + 3) env.pairs) b1.seed)))
         ai = map choose b1.cpu
         asks = if lookingAhead then [ EvThink { idx: b.idx, qi: b1.qi, grid: toI b1.grid, cur: piece, nx: pairAt env b1.qi, seed: b1.seed } ] else []
         feat = maybe [] _.feat ai

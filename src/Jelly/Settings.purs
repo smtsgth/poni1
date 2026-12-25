@@ -18,6 +18,7 @@ module Jelly.Settings
 import Prelude
 
 import Data.Array (find, foldl, length, mapMaybe, mapWithIndex, zipWith, (!!), (..))
+import Data.Tuple (Tuple(..))
 import Data.Int (fromString, round, toNumber)
 import Data.Maybe (Maybe(..), fromMaybe, maybe)
 import Data.Number as Number
@@ -207,9 +208,9 @@ sfxVolumeChoice = amount "jelly-sfxvol" volumeRange defaultSfxVolume
 
 -- ---- how the ordinary CPUs play ----
 
--- | How a knob is set: with a slider, with a button each for off and on, or with a slider
--- | that can also be switched off altogether (to the value given).
-data Kind = Slide | Switch | Optional Number
+-- | How a knob is set: with a slider, with a button for each choice, or with a slider that
+-- | can also be switched off altogether (to the value given).
+data Kind = Slide | Pick (Array (Tuple String Number)) | Optional Number
 
 derive instance eqKind :: Eq Kind
 
@@ -231,13 +232,16 @@ knobs =
   [ { kind: Slide, code: "delay", words: T.traits.delay, range: traitRanges.delay, get: _.delay, set: \x -> _ { delay = x }, say: millis }
   , { kind: Slide, code: "step", words: T.traits.stepMs, range: traitRanges.stepMs, get: _.stepMs, set: \x -> _ { stepMs = x }, say: millis }
   , { kind: Slide, code: "drop", words: T.traits.drop, range: traitRanges.drop, get: toNumber <<< _.drop, set: \x -> _ { drop = round x }, say: T.dropStyle <<< round }
-  , { kind: Switch, code: "tactics", words: T.traits.tactics, range: traitRanges.tactics, get: toNumber <<< _.tactics, set: \x -> _ { tactics = round x }, say: T.tacticsStyle <<< round }
-  , { kind: Slide, code: "aim", words: T.traits.aim, range: traitRanges.aim, get: toNumber <<< _.aim, set: \x -> _ { aim = round x }, say: T.aimAt <<< round }
-  , { kind: Slide, code: "next", words: T.traits.next, range: traitRanges.next, get: _.next, set: \x -> _ { next = x }, say: percent }
+  , { kind: Pick [ Tuple T.tacticsOn 1.0, Tuple T.tacticsOff 0.0 ], code: "tactics", words: T.traits.tactics, range: traitRanges.tactics, get: toNumber <<< _.tactics, set: \x -> _ { tactics = round x }, say: T.tacticsStyle <<< round }
   , { kind: Slide, code: "noise", words: T.traits.noise, range: traitRanges.noise, get: _.noise, set: \x -> _ { noise = x }, say: show <<< round }
+  , { kind: Slide, code: "aim", words: T.traits.aim, range: traitRanges.aim, get: toNumber <<< _.aim, set: \x -> _ { aim = round x }, say: T.aimAt <<< round }
   , { kind: Optional 0.0, code: "links", words: T.traits.links, range: traitRanges.links, get: _.links, set: \x -> _ { links = x }, say: percent }
   , { kind: Optional 0.0, code: "low", words: T.traits.low, range: traitRanges.low, get: _.low, set: \x -> _ { low = x }, say: percent }
   , { kind: Optional 0.0, code: "danger", words: T.traits.danger, range: traitRanges.danger, get: toNumber <<< _.danger, set: \x -> _ { danger = round x }, say: T.rowsHigh <<< round }
+  , { kind: Pick (mapWithIndex (\i name -> Tuple name (toNumber i)) T.depths), code: "depth", words: T.traits.depth, range: traitRanges.depth, get: toNumber <<< _.depth, set: \x -> _ { depth = round x }, say: show <<< round }
+  , { kind: Slide, code: "nchain", words: T.traits.nextChain, range: traitRanges.nextChain, get: _.nextChain, set: \x -> _ { nextChain = x }, say: percent }
+  , { kind: Slide, code: "nlinks", words: T.traits.nextLinks, range: traitRanges.nextLinks, get: _.nextLinks, set: \x -> _ { nextLinks = x }, say: percent }
+  , { kind: Slide, code: "nlow", words: T.traits.nextLow, range: traitRanges.nextLow, get: _.nextLow, set: \x -> _ { nextLow = x }, say: percent }
   ]
   where
   millis = T.millis <<< round
@@ -263,6 +267,12 @@ stylesChoice slot = { key: if slot == 0 then "jelly-cpus" else "jelly-cpus-" <> 
     let parts = split (Pattern ";") s
     in mapWithIndex (\i usual -> foldl change usual (split (Pattern ",") (fromMaybe "" (parts !! i)))) ordinaryTraits
   change tr item = fromMaybe tr case split (Pattern ":") item of
+    -- "next" was one strength for all that the next pair could do
+    [ "next", value ] -> Number.fromString value <#> \x ->
+      if x <= 0.0 then tr { depth = 0 }
+      else
+        let y = within traitRanges.nextChain x
+        in tr { depth = 1, nextChain = y, nextLinks = y, nextLow = y }
     [ code, value ] -> do
       knob <- find (\k -> k.code == code) knobs
       x <- Number.fromString value

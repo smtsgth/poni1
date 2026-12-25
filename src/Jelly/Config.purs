@@ -238,7 +238,10 @@ type Traits =
   , stepMs :: Number -- the time between its key presses (ms)
   , drop :: Int -- how the pair comes down once it is in place (`letFall` .. `dropAtOnce`)
   , noise :: Number -- randomness in its judgement
-  , next :: Number -- how much the best that the next pair could do counts (0: it does not look)
+  , depth :: Int -- how many pairs ahead it reads (0: only the pair in hand)
+  , nextChain :: Number -- how much the chains the pairs ahead could make count
+  , nextLinks :: Number -- how much their neighbours of one colour count (times `links`)
+  , nextLow :: Number -- how much the height they leave counts against them (times `low`)
   , aim :: Int -- the shortest chain it goes for (1: it pops whatever it can)
   , links :: Number -- how much neighbours of one colour count (1: as below)
   , low :: Number -- how much a tall or uneven stack counts against a board (1: as below)
@@ -267,22 +270,22 @@ ordinaryTraits = [ weakTraits, usualTraits, strongTraits ]
 
 -- | Weak: slow and sloppy, sees only the pair in hand and pops whatever it can.
 weakTraits :: Traits
-weakTraits = usualTraits { delay = 500.0, stepMs = 260.0, noise = 140.0, next = 0.0, aim = 1 }
+weakTraits = usualTraits { delay = 500.0, stepMs = 260.0, noise = 140.0, depth = 0, aim = 1 }
 
 -- | Usual: careful but slow.
 usualTraits :: Traits
 usualTraits =
-  { delay: 280.0, stepMs: 130.0, drop: pressDown, noise: 40.0, next: 0.5
+  { delay: 280.0, stepMs: 130.0, drop: pressDown, noise: 40.0, depth: 1, nextChain: 0.5, nextLinks: 0.5, nextLow: 0.5
   , aim: usualAim, links: 1.0, low: 1.0, danger: 8, tactics: 0
   }
 
--- | Strong: quick, drops at once and heeds the next pair more.
+-- | Strong: quick, drops at once and heeds the pairs ahead more.
 strongTraits :: Traits
-strongTraits = usualTraits { delay = quickPauseMs, stepMs = quickStepMs, drop = dropAtOnce, noise = 6.0, next = 0.75 }
+strongTraits = usualTraits { delay = quickPauseMs, stepMs = quickStepMs, drop = dropAtOnce, noise = 6.0, nextChain = 0.75, nextLinks = 0.75, nextLow = 0.75 }
 
 -- | What the sliders offer for them.
 traitRanges ::
-  { delay :: Range, stepMs :: Range, drop :: Range, noise :: Range, next :: Range
+  { delay :: Range, stepMs :: Range, drop :: Range, noise :: Range, depth :: Range, nextChain :: Range, nextLinks :: Range, nextLow :: Range
   , aim :: Range, links :: Range, low :: Range, danger :: Range, tactics :: Range
   }
 traitRanges =
@@ -290,7 +293,10 @@ traitRanges =
   , stepMs: { lo: 0.0, hi: 600.0, step: 5.0 }
   , drop: { lo: toNumber letFall, hi: toNumber dropAtOnce, step: 1.0 }
   , noise: { lo: 0.0, hi: 600.0, step: 2.0 }
-  , next: { lo: 0.0, hi: 1.5, step: 0.05 }
+  , depth: { lo: 0.0, hi: 3.0, step: 1.0 }
+  , nextChain: { lo: 0.0, hi: 1.5, step: 0.05 }
+  , nextLinks: { lo: 0.0, hi: 1.5, step: 0.05 }
+  , nextLow: { lo: 0.0, hi: 1.5, step: 0.05 }
   , aim: { lo: 1.0, hi: toNumber maxMinChain, step: 1.0 }
   , links: { lo: 0.1, hi: 3.0, step: 0.1 }
   , low: { lo: 0.1, hi: 3.0, step: 0.1 }
@@ -350,6 +356,15 @@ nextTallFrom = 8
 
 nextTallPenalty :: Int
 nextTallPenalty = 30
+
+-- | Reading more than one pair ahead takes too long for every place, so only the
+-- | `lookRoots` best places after one pair are read further, and there only the `lookBeam`
+-- | best places of each pair ahead are read on from.
+lookRoots :: Int
+lookRoots = 4
+
+lookBeam :: Int
+lookBeam = 2
 
 -- | The worth of a placement that blocks the spawn point, which loses the game.
 lostWorth :: Number

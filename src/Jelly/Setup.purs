@@ -386,8 +386,8 @@ knobRow app lv tr usual knob = do
   let add part = D.appendTo row part
   let move x = setStyle app lv (knob.set x)
   case knob.kind of
-    S.Switch -> do
-      pick <- choices [ Tuple T.tacticsOn 1.0, Tuple T.tacticsOff 0.0 ] (knob.get tr) move
+    S.Pick options -> do
+      pick <- choices options (knob.get tr) move
       add pick
     S.Slide -> do
       value <- D.create "b" [] ""
