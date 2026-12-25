@@ -1,6 +1,6 @@
 -- | How the game sounds: the effect beeps, the drums, each instrument's level and release,
 -- | and how the music's parts are balanced. The sound engine is `Jelly.Sound` and the music
--- | player `Jelly.Music`; the songs are in `Jelly.Music.Songs` and the starting volumes in
+-- | player `Jelly.Music`; the songs are in `Jelly.Songs` and the starting volumes in
 -- | `Jelly.Config`.
 module Jelly.SoundMix where
 

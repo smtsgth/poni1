@@ -25,6 +25,7 @@ package:
     - partial
     - prelude
     - random
+    - record
     - refs
     - st
     - strings

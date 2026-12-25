@@ -8,11 +8,10 @@ const tidy = o => {
   const inp = o.inputs, hid = o.hidden;
   if (!Number.isInteger(inp) || !Number.isInteger(hid) || inp < 1 || hid < 1) return null;
   if (!numbers(o.w1, inp * hid) || !numbers(o.b1, hid) || !numbers(o.w2, hid) || !finite(o.b2)) return null;
-  return { name: typeof o.name === "string" ? o.name.slice(0, 12) : "", games: Number.isInteger(o.games) && o.games >= 0 ? o.games : 0, inp, hid, w1: o.w1, b1: o.b1, w2: o.w2, b2: o.b2 };
+  return { name: typeof o.name === "string" ? o.name : "", games: Number.isInteger(o.games) && o.games >= 0 ? o.games : 0, net: { inp, hid, w1: o.w1, b1: o.b1, w2: o.w2, b2: o.b2 } };
 };
-// compact for the saved slots, indented for files people may open
-export const brainJson = b => JSON.stringify(plain(b));
-export const brainFileJson = b => JSON.stringify(plain(b), null, 1);
+// indented, as people may open these files
+export const brainJson = b => JSON.stringify(plain(b), null, 1);
 export const brainsJson = bs => JSON.stringify({ format: "purujelly-brains", version: 1, brains: bs.map(plain) }, null, 1);
 export const parseBrains = text => {
   try {

@@ -1,31 +1,17 @@
 -- | Choices remembered between visits (kept in the browser's local storage).
 -- |
--- | Each choice is one key (listed in `key` below), stored as text. `load` reads them all
--- | when the page opens and fixes anything out of range (a choice that no longer exists, a
--- | number outside its limits) by falling back to the first or the nearest allowed value;
--- | each `save...` writes one choice when it changes. The limits are in `Jelly.Config`.
--- | The neural CPU's weights are kept separately (`Jelly.Brains`).
+-- | Each is a `Choice`: the key it is stored under, and how it is read from that text and
+-- | written to it. Reading always gives something allowed: what is missing, no longer on offer
+-- | or outside its limits (`Jelly.Config`) becomes the usual value or the nearest limit.
+-- | `load` reads them all when the page opens, and `save` writes one when it changes. The
+-- | neural CPU's weights are kept separately (`Jelly.Brains`).
 module Jelly.Settings
-  ( Settings
-  , load
-  , saveHi
-  , saveTheme
-  , saveRandomTheme
-  , savePlayers
-  , saveSeats
-  , saveBgm
-  , saveVolume
-  , saveSfxVolume
-  , savePop
-  , saveWait
-  , saveThink
-  , saveMinChain
-  , saveAlarm
-  , randomTile
-  , saveDrop
-  , savePage
-  , saveQuick
-  , saveGrid
+  ( Choices, Settings, load
+  , Choice, save, saveTheme, randomTile
+  , hiChoice, playersChoice, seatsChoice, minChainChoice
+  , randomThemeChoice, pageChoice, gridChoice
+  , popChoice, dropChoice, quickChoice, waitChoice, thinkChoice, alarmChoice
+  , bgmChoice, volumeChoice, sfxVolumeChoice
   ) where
 
 import Prelude
@@ -36,166 +22,161 @@ import Data.Maybe (fromMaybe)
 import Data.Number as Number
 import Data.String (Pattern(..), joinWith, split)
 import Effect (Effect)
+import Jelly.AI (Memory)
+import Jelly.Backgrounds (names, tiles)
+import Jelly.Brains (loadBrain)
 import Jelly.Config (alarmAt, alarmMax, alarmMin, defaultSfxVolume, defaultVolume, fallMs, fallMsMax, maxMinChain, maxPlayers, noMinChain, popMs, popMsMax, thinkBest, thinkLight, waitMaxMs)
 import Jelly.Dom (flagText, isFlagOn, storeGet, storeSet)
-import Jelly.AI.Neural (Memory)
-import Jelly.Brains (loadBrain)
-import Jelly.Music (Bgm(..), bgmCode, parseBgm)
+import Jelly.Music (Bgm, bgmCode, parseBgm)
 import Jelly.Players (Seat, defaultSeat, parseSeat, seatCode)
-import Jelly.Backgrounds (names, tiles)
 
-type Settings =
-  { hi :: Int
-  , theme :: Int
-  , randomTheme :: Boolean
+-- | What the running game goes by (`Jelly.App` adds its own state to these).
+type Choices r =
+  ( hi :: Int -- the high score
   , players :: Int
-  , seats :: Array Seat
+  , seats :: Array Seat -- all four, even when fewer play
+  , minChain :: Int -- the shortest chain that sends garbage (連鎖縛り; 1 = no rule)
+  , theme :: Int -- the board background, an index into the tiles
+  , randomTheme :: Boolean -- another one with every game
+  , page :: Int -- the page background, an index into the paintings
+  , grid :: Boolean -- dots on the board
+  , pop :: Number -- ms a cleared jelly takes to vanish
+  , drop :: Number -- ms a jelly takes to fall one row
+  , quick :: Boolean -- CPUs act with no delay
+  , wait :: Number -- extra ms a CPU waits before moving
+  , think :: Int -- how hard the neural CPU thinks (`thinkLight` .. `thinkBest`)
+  , alarm :: Int -- announced garbage that makes a holding CPU pop what it can
+  | r
+  )
+
+-- | Everything that is read when the page opens.
+type Settings =
+  { choices :: { | Choices () }
   , bgm :: Bgm
   , volume :: Number
   , sfxVolume :: Number
-  , page :: Int
   , brain :: Memory
-  , quick :: Boolean
-  , grid :: Boolean
-  , pop :: Number
-  , drop :: Number
-  , wait :: Number
-  , think :: Int
-  , minChain :: Int
-  , alarm :: Int
   }
 
--- | Where each choice is stored.
-key ::
-  { hi :: String, tile :: String, bgMode :: String, players :: String, seats :: String, bgm :: String
-  , volume :: String, sfxVolume :: String, page :: String, quick :: String, grid :: String, pop :: String
-  , drop :: String, wait :: String, think :: String, minChain :: String, alarm :: String
-  }
-key =
-  { hi: "jelly-hi"
-  , tile: "jelly-tile"
-  , bgMode: "jelly-bgmode" -- `fixedTile` or `randomTile`
-  , players: "jelly-n"
-  , seats: "jelly-slots2" -- the seat codes, comma-separated
-  , bgm: "jelly-bgm"
-  , volume: "jelly-vol"
-  , sfxVolume: "jelly-sfxvol"
-  , page: "jelly-pagebg"
-  , quick: "jelly-quick" -- CPUs without delay
-  , grid: "jelly-grid" -- the dots on the board
-  , pop: "jelly-pop" -- ms
-  , drop: "jelly-drop" -- ms
-  , wait: "jelly-wait" -- extra CPU pause, ms
-  , think: "jelly-think" -- how hard the neural CPU thinks
-  , minChain: "jelly-minchain" -- 連鎖縛り
-  , alarm: "jelly-alarm" -- announced garbage that makes a holding CPU pop
-  }
+load :: Effect Settings
+load = do
+  hi <- get hiChoice
+  players <- get playersChoice
+  seats <- get seatsChoice
+  minChain <- get minChainChoice
+  theme <- get themeChoice
+  randomTheme <- get randomThemeChoice
+  page <- get pageChoice
+  grid <- get gridChoice
+  pop <- get popChoice
+  drop <- get dropChoice
+  quick <- get quickChoice
+  wait <- get waitChoice
+  think <- get thinkChoice
+  alarm <- get alarmChoice
+  bgm <- get bgmChoice
+  volume <- get volumeChoice
+  sfxVolume <- get sfxVolumeChoice
+  brain <- loadBrain
+  pure
+    { choices: { hi, players, seats, minChain, theme, randomTheme, page, grid, pop, drop, quick, wait, think, alarm }
+    , bgm, volume, sfxVolume, brain
+    }
 
--- | Whether the board pattern stays or changes with every game.
+-- ---- kinds of choices ----
+
+-- | `read` is given an empty text when nothing is stored.
+type Choice a = { key :: String, read :: String -> a, write :: a -> String }
+
+get :: forall a. Choice a -> Effect a
+get c = c.read <$> storeGet c.key ""
+
+save :: forall a. Choice a -> a -> Effect Unit
+save c = storeSet c.key <<< c.write
+
+-- | A number between two limits, and what it is at first.
+whole :: String -> Int -> Int -> Int -> Choice Int
+whole key lo hi start = { key, read: max lo <<< min hi <<< fromMaybe start <<< fromString, write: show }
+
+amount :: String -> Number -> Number -> Number -> Choice Number
+amount key lo hi start = { key, read: max lo <<< min hi <<< fromMaybe start <<< Number.fromString, write: show }
+
+-- | On or off, and which it is at first.
+switch :: String -> Boolean -> Choice Boolean
+switch key start = { key, read: \s -> if s == "" then start else isFlagOn s, write: flagText }
+
+-- | A place in a list of `n` things: the first one if the list has become shorter since.
+place :: String -> Int -> Choice Int
+place key n = { key, read: \s -> let i = fromMaybe 0 (fromString s) in if i >= 0 && i < n then i else 0, write: show }
+
+-- ---- the choices ----
+
+hiChoice :: Choice Int
+hiChoice = whole "jelly-hi" 0 top 0
+
+playersChoice :: Choice Int
+playersChoice = whole "jelly-n" 1 maxPlayers 1
+
+-- | The seat codes, comma-separated.
+seatsChoice :: Choice (Array Seat)
+seatsChoice = { key: "jelly-slots2", read, write: joinWith "," <<< map seatCode }
+  where
+  read s =
+    let
+      codes = split (Pattern ",") s
+      seats = mapMaybe parseSeat codes
+    in
+      if length codes == maxPlayers && length seats == maxPlayers then seats else map defaultSeat (0 .. (maxPlayers - 1))
+
+minChainChoice :: Choice Int
+minChainChoice = whole "jelly-minchain" noMinChain maxMinChain noMinChain
+
+themeChoice :: Choice Int
+themeChoice = place "jelly-tile" (length tiles)
+
+-- | Whether the board's pattern stays or changes with every game.
+randomThemeChoice :: Choice Boolean
+randomThemeChoice = { key: "jelly-bgmode", read: (_ == randomTile), write: if _ then randomTile else fixedTile }
+
 fixedTile :: String
 fixedTile = "fixed"
 
 randomTile :: String
 randomTile = "rand"
 
--- | A saved list position, or the first one if the list has changed since (for instance
--- | after a background was removed).
-inRange :: Int -> Int -> Int
-inRange n i = if i >= 0 && i < n then i else 0
-
-load :: Effect Settings
-load = do
-  hi <- storeGet key.hi "0"
-  theme <- storeGet key.tile "0"
-  bgMode <- storeGet key.bgMode fixedTile
-  n <- storeGet key.players "1"
-  seats <- storeGet key.seats ""
-  bgm <- storeGet key.bgm (bgmCode AllSongs)
-  vol <- storeGet key.volume (show defaultVolume)
-  sfxVol <- storeGet key.sfxVolume (show defaultSfxVolume)
-  page <- storeGet key.page "0"
-  brain <- loadBrain
-  quick <- storeGet key.quick (flagText false)
-  grid <- storeGet key.grid (flagText true)
-  pop <- storeGet key.pop (show popMs)
-  drop <- storeGet key.drop (show fallMs)
-  wait <- storeGet key.wait "0"
-  think <- storeGet key.think (show thinkLight)
-  minChain <- storeGet key.minChain (show noMinChain)
-  alarm <- storeGet key.alarm (show alarmAt)
-  let
-    codes = split (Pattern ",") seats
-    parsed = mapMaybe parseSeat codes
-  pure
-    { hi: fromMaybe 0 (fromString hi)
-    , theme: inRange (length tiles) (fromMaybe 0 (fromString theme))
-    , randomTheme: bgMode == randomTile
-    , players: max 1 (min maxPlayers (fromMaybe 1 (fromString n)))
-    , seats: if length codes == maxPlayers && length parsed == maxPlayers then parsed else map defaultSeat (0 .. (maxPlayers - 1))
-    , bgm: parseBgm bgm
-    , volume: fromMaybe defaultVolume (Number.fromString vol)
-    , sfxVolume: fromMaybe defaultSfxVolume (Number.fromString sfxVol)
-    , page: inRange (length names) (fromMaybe 0 (fromString page))
-    , brain
-    , quick: isFlagOn quick
-    , grid: isFlagOn grid
-    , pop: max 0.0 (min popMsMax (fromMaybe popMs (Number.fromString pop)))
-    , drop: max 0.0 (min fallMsMax (fromMaybe fallMs (Number.fromString drop)))
-    , wait: max 0.0 (min waitMaxMs (fromMaybe 0.0 (Number.fromString wait)))
-    , think: max thinkLight (min thinkBest (fromMaybe thinkLight (fromString think)))
-    , minChain: max noMinChain (min maxMinChain (fromMaybe noMinChain (fromString minChain)))
-    , alarm: max alarmMin (min alarmMax (fromMaybe alarmAt (fromString alarm)))
-    }
-
-saveHi :: Int -> Effect Unit
-saveHi = storeSet key.hi <<< show
-
+-- | Choose one board pattern, for good.
 saveTheme :: Int -> Effect Unit
-saveTheme t = do
-  storeSet key.tile (show t)
-  storeSet key.bgMode fixedTile
+saveTheme t = save themeChoice t *> save randomThemeChoice false
 
-saveRandomTheme :: Effect Unit
-saveRandomTheme = storeSet key.bgMode randomTile
+pageChoice :: Choice Int
+pageChoice = place "jelly-pagebg" (length names)
 
-savePlayers :: Int -> Effect Unit
-savePlayers = storeSet key.players <<< show
+gridChoice :: Choice Boolean
+gridChoice = switch "jelly-grid" true
 
-saveSeats :: Array Seat -> Effect Unit
-saveSeats = storeSet key.seats <<< joinWith "," <<< map seatCode
+popChoice :: Choice Number
+popChoice = amount "jelly-pop" 0.0 popMsMax popMs
 
-saveBgm :: Bgm -> Effect Unit
-saveBgm = storeSet key.bgm <<< bgmCode
+dropChoice :: Choice Number
+dropChoice = amount "jelly-drop" 0.0 fallMsMax fallMs
 
-saveSfxVolume :: Number -> Effect Unit
-saveSfxVolume = storeSet key.sfxVolume <<< show
+quickChoice :: Choice Boolean
+quickChoice = switch "jelly-quick" false
 
-saveVolume :: Number -> Effect Unit
-saveVolume = storeSet key.volume <<< show
+waitChoice :: Choice Number
+waitChoice = amount "jelly-wait" 0.0 waitMaxMs 0.0
 
-saveDrop :: Number -> Effect Unit
-saveDrop = storeSet key.drop <<< show
+thinkChoice :: Choice Int
+thinkChoice = whole "jelly-think" thinkLight thinkBest thinkLight
 
-saveThink :: Int -> Effect Unit
-saveThink = storeSet key.think <<< show
+alarmChoice :: Choice Int
+alarmChoice = whole "jelly-alarm" alarmMin alarmMax alarmAt
 
-saveMinChain :: Int -> Effect Unit
-saveMinChain = storeSet key.minChain <<< show
+bgmChoice :: Choice Bgm
+bgmChoice = { key: "jelly-bgm", read: parseBgm, write: bgmCode }
 
-saveAlarm :: Int -> Effect Unit
-saveAlarm = storeSet key.alarm <<< show
+volumeChoice :: Choice Number
+volumeChoice = amount "jelly-vol" 0.0 1.0 defaultVolume
 
-saveWait :: Number -> Effect Unit
-saveWait = storeSet key.wait <<< show
-
-savePop :: Number -> Effect Unit
-savePop = storeSet key.pop <<< show
-
-saveQuick :: Boolean -> Effect Unit
-saveQuick = storeSet key.quick <<< flagText
-
-saveGrid :: Boolean -> Effect Unit
-saveGrid = storeSet key.grid <<< flagText
-
-savePage :: Int -> Effect Unit
-savePage = storeSet key.page <<< show
+sfxVolumeChoice :: Choice Number
+sfxVolumeChoice = amount "jelly-sfxvol" 0.0 1.0 defaultSfxVolume

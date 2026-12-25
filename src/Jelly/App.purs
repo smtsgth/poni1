@@ -1,21 +1,10 @@
--- | The running app's state, shared by the game flow, input and screens.
+-- | The running page's state, shared by the game flow, input and screens.
 module Jelly.App
-  ( PadSt
-  , G
-  , App
-  , newApp
-  , padIdle
-  , seatsInPlay
-  , modifyBoard
-  , stopSoftDrop
-  , firstHuman
-  , envOf
-  , ruleOf
-  , ensurePairs
-  , withView
-  , draw
-  , applyTile
-  , relayout
+  ( App, G, newApp
+  , PadSt, padIdle
+  , seatsInPlay, ruleOf, envOf, ensurePairs
+  , modifyBoard, stopSoftDrop, firstHuman
+  , withView, draw, relayout, applyTile
   ) where
 
 import Prelude
@@ -30,62 +19,48 @@ import Effect.Random (randomInt)
 import Effect.Ref (Ref)
 import Effect.Ref as Ref
 import FFI.Worker (Worker)
-import Jelly.AI.Neural (Memory, brainOf)
+import Jelly.AI (Memory, brainOf)
+import Jelly.Backgrounds (tileAt)
 import Jelly.Config (noMinChain, thinkLight)
 import Jelly.Core (Board, Pair, nColors)
-import Jelly.Dom (Pad, byId, setAttr, setText)
+import Jelly.Dom (Pad, setAttr, setTextId)
 import Jelly.Ids as Id
 import Jelly.Logic (Action, Env)
 import Jelly.Music as Music
 import Jelly.Players (Keys, Seat, defaultSeat)
-import Jelly.Settings (Settings)
-import Jelly.Backgrounds (tileAt)
+import Jelly.Settings (Choices, Settings)
 import Jelly.View (BoardView, Sizes, drawView)
 import Jelly.View as View
+import Record (merge)
 
--- | The state of the running page, all in mutable references (`Ref`) so that event handlers
--- | and the frame loop share it: `g` the settings and game flags, `boards`/`views` the
--- | players' boards and their page elements, `pairs` the shared queue of falling pairs, `pads`
--- | the controllers, `music` the player, `brain` the neural CPU in use, and the workers.
--- |
 -- | A controller's buttons last frame, with auto-repeat timers for left and right.
 type PadSt = { buttons :: Pad, repL :: Number, repR :: Number }
 
--- | The game's own state and the choices that can change during play.
+-- | The choices (`Jelly.Settings`) and how the game stands.
 type G =
-  { running :: Boolean
-  , paused :: Boolean
-  , elapsed :: Number
-  , theme :: Int -- the board background, an index into the tiles
-  , page :: Int -- the page background, an index into the paintings
-  , randomTheme :: Boolean
-  , hi :: Int
-  , players :: Int
-  , seats :: Array Seat -- all four, even when fewer play
-  , keys :: Array Keys
-  , last :: Number
-  , sideT :: Number
-  , hold :: Maybe { act :: Action, t :: Number } -- touch button held down
-  , quick :: Boolean -- CPUs act with no delay
-  , grid :: Boolean -- dots on the board
-  , pop :: Number -- ms a cleared jelly takes to vanish
-  , wait :: Number -- extra ms a CPU waits before moving
-  , think :: Int -- how hard the neural CPU thinks (`thinkLight` .. `thinkBest`)
-  , minChain :: Int -- the shortest chain that sends garbage (連鎖縛り; 1 = no rule)
-  , alarm :: Int -- announced garbage that makes a holding CPU pop what it can
-  , drop :: Number -- ms a jelly takes to fall one row
-  , training :: Boolean -- the neural CPU is practising in the background
+  { | Choices
+      ( running :: Boolean
+      , paused :: Boolean
+      , elapsed :: Number -- ms since the game began
+      , keys :: Array Keys -- of each seat
+      , last :: Number -- when the last frame was drawn
+      , sideT :: Number -- ms since the side panel's numbers were last refreshed
+      , hold :: Maybe { act :: Action, t :: Number } -- touch button held down
+      , training :: Boolean -- the neural CPU is practising in the background
+      )
   }
 
+-- | The state of the running page, all in mutable references (`Ref`) so that event handlers
+-- | and the frame loop share it.
 type App =
   { g :: Ref G
   , boards :: Ref (Array Board)
-  , views :: Ref (Array BoardView)
+  , views :: Ref (Array BoardView) -- the boards' page elements
   , sizes :: Ref Sizes
-  , pairs :: Ref (Array Pair)
+  , pairs :: Ref (Array Pair) -- the shared queue of falling pairs
   , pads :: Ref (Array PadSt)
   , music :: Ref Music.MState
-  , brain :: Ref Memory
+  , brain :: Ref Memory -- the neural CPU's weights in use
   , workers :: Ref (Array Worker) -- the practice workers, while they run
   , thinker :: Ref (Maybe (Maybe Worker)) -- the worker that does a neural CPU's looking ahead: not asked for yet, unavailable, or running
   , notify :: String -> Effect Unit -- shows what the music is doing
@@ -95,15 +70,10 @@ type App =
 pairsAhead :: Int
 pairsAhead = 4
 
--- | Build the state from the saved settings. The music's status line is the element `Id.nowPlaying`.
+-- | Build the state from the saved settings.
 newApp :: Settings -> Effect App
 newApp set = do
-  g <- Ref.new
-    { running: false, paused: false, elapsed: 0.0
-    , theme: set.theme, page: set.page, randomTheme: set.randomTheme, hi: set.hi
-    , players: set.players, seats: set.seats
-    , keys: [], last: 0.0, sideT: 0.0, hold: Nothing, quick: set.quick, grid: set.grid, pop: set.pop, drop: set.drop, wait: set.wait, think: set.think, minChain: set.minChain, alarm: set.alarm, training: false
-    }
+  g <- Ref.new (merge set.choices { running: false, paused: false, elapsed: 0.0, keys: [], last: 0.0, sideT: 0.0, hold: Nothing, training: false })
   boards <- Ref.new []
   views <- Ref.new []
   sizes <- Ref.new { s: 1.0, h: 1.0, nxw: 1.0, nxh: 1.0 }
@@ -113,8 +83,7 @@ newApp set = do
   brain <- Ref.new set.brain
   workers <- Ref.new []
   thinker <- Ref.new Nothing
-  nowEl <- byId Id.nowPlaying
-  pure { g, boards, views, sizes, pairs, pads, music, brain, workers, thinker, notify: setText nowEl }
+  pure { g, boards, views, sizes, pairs, pads, music, brain, workers, thinker, notify: setTextId Id.nowPlaying }
 
 padIdle :: PadSt
 padIdle =

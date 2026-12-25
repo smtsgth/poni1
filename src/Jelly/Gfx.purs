@@ -1,8 +1,8 @@
 -- | Drawing helpers on top of the `canvas` library (Graphics.Canvas).
 -- | `Ctx` is a 2D drawing context; `CanvasEl` the canvas itself. The functions are thin
 -- | wrappers (one per canvas call) so that drawing code reads as a list of steps.
--- | `cached` and `stamp` keep a small off-screen picture per key, so a shape that is drawn
--- | many times (the same jelly at rest) is painted once and copied afterwards.
+-- | `stamp` keeps a small off-screen picture per key, so a shape that is drawn many times
+-- | (the same jelly at rest) is painted once and copied afterwards.
 -- | Ellipses, rounded rectangles and off-screen caching are built here in PureScript.
 module Jelly.Gfx
   ( Ctx
@@ -35,7 +35,6 @@ module Jelly.Gfx
   , font
   , fillText
   , strokeText
-  , cached
   , stamp
   , newCanvas
   , snapshot
@@ -267,7 +266,7 @@ snapshot w h paint = do
 drawCanvas :: Ctx -> CanvasElement -> Number -> Number -> Effect Unit
 drawCanvas c cv x y = G.drawImage c (G.canvasElementToImageSource cv) x y
 
--- | The off-screen canvas for a key and size, painted by `paint` the first time and kept; a store of more than `cacheMax` is emptied first.
+-- | The off-screen canvas for a key and size, painted by `paint` the first time and kept.
 offscreen :: String -> Int -> Int -> (Ctx -> Effect Unit) -> Effect CanvasElement
 offscreen key w h paint = do
   let k = key <> ":" <> show w <> "x" <> show h
@@ -280,10 +279,6 @@ offscreen key w h paint = do
       paint ctx
       Ref.write (M.insert k cv (if M.size m > cacheMax then M.empty else m)) cache
       pure cv
-
--- | Draw a w×h picture at the top-left corner, painting it only the first time.
-cached :: String -> Int -> Int -> (Ctx -> Effect Unit) -> Ctx -> Effect Unit
-cached key w h paint c = stamp key w h paint c 0.0 0.0
 
 -- | Draw a w×h picture with its top-left corner at (x, y), painting it only the first time.
 stamp :: String -> Int -> Int -> (Ctx -> Effect Unit) -> Ctx -> Number -> Number -> Effect Unit

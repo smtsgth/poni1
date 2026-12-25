@@ -12,14 +12,13 @@ import Prelude
 import Effect (Effect)
 import Effect.Ref as Ref
 import Jelly.App (App, draw, newApp, relayout)
+import Jelly.Backgrounds (setPageLater)
 import Jelly.Dom as D
 import Jelly.Game (advance, build, updSide)
 import Jelly.Input (poll, wireKeys, wireTouch)
 import Jelly.Music as Music
-import Jelly.Backgrounds (setPageLater)
-import Jelly.Settings as S
-import Jelly.Setup (renderSetup, wireSetup)
-import Jelly.SidePanel (wireSidePanel)
+import Jelly.Settings as Settings
+import Jelly.Setup (renderSetup, wireControls)
 
 -- | The longest step one frame may take (ms), and the step taken for the first one.
 maxFrameMs :: Number
@@ -51,10 +50,9 @@ frame app now = do
 
 main :: Effect Unit
 main = do
-  set <- S.load
+  set <- Settings.load
   app <- newApp set
-  wireSidePanel app set
-  wireSetup app
+  wireControls app set
   wireKeys app
   wireTouch app
   D.onResize do

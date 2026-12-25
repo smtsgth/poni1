@@ -28,16 +28,16 @@ import Effect (Effect)
 import Effect.Ref (Ref)
 import Effect.Ref as Ref
 import Jelly.Core (Board, cols, visibleRows)
-import Jelly.Dom (Element, appendTo, byId, clear, create, cssNumber, setHidden, setStyle, setText, windowSize)
-import Jelly.Ids as Id
+import Jelly.Dom (Element, appendTo, byId, clear, create, cssNumber, setHidden, setHiddenId, setStyle, setText, setTextId, windowSize)
 import Jelly.Gfx (CanvasEl, Ctx, getContext, newCanvas, setSize)
+import Jelly.Ids as Id
 import Jelly.Logic (Env)
 import Jelly.Render (Layers, drawBoard, drawNext, nextKey)
 import Unsafe.Coerce (unsafeCoerce)
 
 -- | The pieces of one board on the page. `cv`/`nx`/`bgCv` are the canvases (the same
 -- | elements as `cvEl`/`nxEl`/`bgEl`, in the type the drawing library wants), `ctx`/`nctx` their
--- | contexts, `layers` the extra drawing layers (`Jelly.Render.Layers`).
+-- | contexts, `layers` the extra drawing layers (`Layers` of `Jelly.Render`).
 type BoardView =
   { root :: Element
   , cvEl :: Element
@@ -52,7 +52,6 @@ type BoardView =
   , sc :: Element
   , gar :: Element
   , ov :: Element
-  , nm :: Element
   , shown :: Ref { score :: Int, pending :: Int, next :: String } -- what is on screen now
   }
 
@@ -169,7 +168,7 @@ makeBoard label = do
   pile <- getContext pileEl
   keys <- Ref.new { bg: "", pile: "" }
   let layers = { bg, pile, pileEl, keys }
-  pure { root, cvEl, nxEl, cv, nx, ctx, nctx, bgEl, bgCv, layers, sc, gar, ov, nm, shown }
+  pure { root, cvEl, nxEl, cv, nx, ctx, nctx, bgEl, bgCv, layers, sc, gar, ov, shown }
 
 -- | Columns of boards on a narrow screen with more players than that.
 narrowColumns :: Int
@@ -244,19 +243,16 @@ data Panel = SetupPanel | ResultPanel String String | NoPanel
 
 -- | Show a panel: hide or show the overlay, the setup box and the result box as needed.
 showPanel :: Panel -> Effect Unit
-showPanel panel = do
-  ov <- byId Id.overlay
-  setup <- byId Id.setupBox
-  res <- byId Id.resultBox
-  case panel of
-    NoPanel -> setHidden ov true
-    SetupPanel -> do
-      setHidden res true
-      setHidden setup false
-      setHidden ov false
-    ResultPanel title sub -> do
-      byId Id.resultTitle >>= \el -> setText el title
-      byId Id.resultText >>= \el -> setText el sub
-      setHidden setup true
-      setHidden res false
-      setHidden ov false
+showPanel = case _ of
+  NoPanel -> setHiddenId Id.overlay true
+  SetupPanel -> cover true
+  ResultPanel title sub -> do
+    setTextId Id.resultTitle title
+    setTextId Id.resultText sub
+    cover false
+  where
+  -- the overlay, with the setup box or the result box in it
+  cover setup = do
+    setHiddenId Id.setupBox (not setup)
+    setHiddenId Id.resultBox setup
+    setHiddenId Id.overlay false

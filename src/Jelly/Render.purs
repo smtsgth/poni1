@@ -1,39 +1,40 @@
--- | Drawing of boards, jellies and the next-pair preview.
+-- | Drawing of boards, jellies and the next-pair preview. The colours, sizes and timings of
+-- | what is drawn are in `Jelly.Look`.
 -- |
 -- | A board is painted in layers, from back to front:
 -- |   1. `bg`, a canvas under the board on the page: the grid dots and the cross over
 -- |      the spawn column. Painted again only when the dot setting or the size changes.
--- |   2. `pile`, an off-screen canvas holding the bodies of joined jellies
--- |      (`Jelly.Render.Pile`). Painted again only when the resting jellies change
--- |      (`pileKey`), then copied onto the board each frame.
--- |   3. every cell's face and (for jellies not joined) body (`Jelly.Render.Blob`), moved by
--- |      its offset `oy` while it falls, squashed by `sq` as it lands, and shrunk while popping.
+-- |   2. `pile`, an off-screen canvas holding the bodies of joined jellies (`drawBodies`).
+-- |      Painted again only when the resting jellies change (`pileKey`), then copied onto the
+-- |      board each frame.
+-- |   3. every cell's face and (for jellies not joined) body (`blob`), moved by its offset
+-- |      `oy` while it falls, squashed by `sq` as it lands, and shrunk while popping.
 -- |   4. the falling pair with a faint ghost of where it would land.
 -- |   5. flying lights (`parts`) and chain words (`texts`).
 -- | Sizes are in pixels: `s` is the width of one cell; the board is `cols` cells wide and
--- | `visibleRows` high.
--- | `now` is the time in ms; it only drives the idle wobble and the blinking. The colours,
--- | sizes and timings of what is drawn are in `Jelly.Look`.
+-- | `visibleRows` high. `now` is the time in ms; it only drives the idle wobble and the
+-- | blinking.
 module Jelly.Render (Layers, drawBoard, drawNext, nextKey) where
 
 import Prelude
 
-import Data.Array (length, (!!), (..))
+import Data.Array (foldl, length, replicate, (!!), (..))
+import Data.Array.ST as STA
 import Data.Foldable (for_)
-import Data.Int (floor, toNumber)
-import Data.Maybe (Maybe(..), fromMaybe)
-import Data.Number (cos, sin)
+import Data.FoldableWithIndex (forWithIndex_)
+import Data.Int (ceil, floor, toNumber)
+import Data.Maybe (Maybe(..), fromMaybe, isJust)
+import Data.Number (cos, pi, sin)
+import Data.String.CodeUnits (charAt, fromCharArray)
 import Data.Tuple (Tuple(..))
 import Effect (Effect)
 import Effect.Ref (Ref)
 import Effect.Ref as Ref
-import Jelly.Gfx (CanvasEl, Ctx, arc, beginPath, circle, clearRect, drawCanvas, fill, fillStyle, fillText, font, globalAlpha, lineTo, lineWidth, moveTo, restore, roundCaps, save, scale, stroke, strokeStyle, strokeText, translate, wholeCircle)
-import Jelly.Core (Board, Grid, Pair, Phase(..), cellAt, cols, firstRow, ix, rows, spawnX, spawnY, visibleRows)
+import Jelly.Core (Board, Cell, Grid, Pair, Phase(..), allCells, cellAt, cellIx, colOf, cols, firstRow, garb, ix, regions, rowOf, rows, spawnX, spawnY, visibleRows)
 import Jelly.Effects (fullTurn, sparkOrb, sparkStar)
-import Jelly.Look (chainWord, cross, dotColour, dotRadius, ghostAlpha, ghostScale, orbGlow, palette, popLook, previewLook, ringLine, sparkCore, starShape, textMs, wobbleDepth, wobbleMs)
+import Jelly.Gfx (CanvasEl, Ctx, arc, beginPath, circle, clearRect, closePath, drawCanvas, ellipse, fill, fillStyle, fillText, font, globalAlpha, lineTo, lineWidth, linearFill, moveTo, quadTo, radialFill, restore, roundCaps, roundRect, save, scale, stamp, stroke, strokeStyle, strokeText, translate, wholeCircle)
 import Jelly.Logic (Env, childOf, fallOffset, ghostCells, inDanger, pairAt)
-import Jelly.Render.Blob (blinking, blob, opts)
-import Jelly.Render.Pile (components, drawBodies, linked, pileKey)
+import Jelly.Look (blinkEvery, blinkFor, blinkShift, bodyShape, chainWord, cheekColour, cheekSpread, cross, darkBand, darkFrom, dotColour, dotRadius, eyeSpread, faceColour, ghostAlpha, ghostScale, glossColour, heldRimColour, lightBand, orbGlow, palette, popLook, previewLook, radiusShare, rimShare, ringLine, sparkCore, squashDepth, squashSwings, starShape, textMs, wobbleDepth, wobbleMs)
 
 -- | Extra canvases behind and for one board, and what each one shows now.
 -- | `bg` lies under the board on the page; `pile` is off-screen.
@@ -44,9 +45,24 @@ type Layers =
   , keys :: Ref { bg :: String, pile :: String }
   }
 
--- | The angle between the two arms of a star.
-quarterTurn :: Number
-quarterTurn = 1.5708
+-- | Draw a board on `g`. The layer underneath carries the grid dots and the
+-- | cross over the spawn column; it is painted again only when they change.
+drawBoard :: Layers -> Ctx -> Number -> Number -> Env -> Board -> Effect Unit
+drawBoard layers g s now env b = do
+  let
+    w = toNumber cols * s
+    h = toNumber visibleRows * s
+    bgKey = show env.grid <> "/" <> show s
+  keys <- Ref.read layers.keys
+  when (keys.bg /= bgKey) do
+    clearRect layers.bg 0.0 0.0 w h
+    boardMarks env.grid layers.bg s
+    Ref.write keys { bg = bgKey } layers.keys
+  clearRect g 0.0 0.0 w h
+  drawCells layers g s now b.grid (if b.phase == Pop then b.popT else 0.0) env.pop (inDanger b)
+  drawPiece g s now env b
+  drawParticles g s b
+  drawTexts g s w b
 
 -- | The settled and falling jellies of the grid. The row `y - 0.5` puts a jelly's centre
 -- | in the middle of its cell (row 0 is hidden above the top). While popping, a jelly
@@ -78,33 +94,12 @@ drawCells layers g s now grid popT popLen danger = do
                 }
             else opts
           gid = fromMaybe (-1) (cs.comp !! ix x y)
-          inGroup = gid >= 0 && maybe0 (map length (cs.groups !! gid)) > 1
+          inGroup = gid >= 0 && fromMaybe 0 (map length (cs.groups !! gid)) > 1
           o = popped
             { sq = c.sq, worried = danger, faceOnly = inGroup
             , gloss = inGroup && not (linked grid x y 0 (-1)) && not (linked grid x y (-1) 0)
             }
         blob g s now ((toNumber x + 0.5) * s) py c.c o
-  where
-  maybe0 = fromMaybe 0
-
--- | Draw a board on `g`. The layer underneath carries the grid dots and the
--- | cross over the spawn column; it is painted again only when they change.
-drawBoard :: Layers -> Ctx -> Number -> Number -> Env -> Board -> Effect Unit
-drawBoard layers g s now env b = do
-  let
-    w = toNumber cols * s
-    h = toNumber visibleRows * s
-    bgKey = show env.grid <> "/" <> show s
-  keys <- Ref.read layers.keys
-  when (keys.bg /= bgKey) do
-    clearRect layers.bg 0.0 0.0 w h
-    boardMarks env.grid layers.bg s
-    Ref.write keys { bg = bgKey } layers.keys
-  clearRect g 0.0 0.0 w h
-  drawCells layers g s now b.grid (if b.phase == Pop then b.popT else 0.0) env.pop (inDanger b)
-  drawPiece g s now env b
-  drawParticles g s b
-  drawTexts g s w b
 
 -- | The falling pair and, faintly, where it would land.
 drawPiece :: Ctx -> Number -> Number -> Env -> Board -> Effect Unit
@@ -123,6 +118,10 @@ drawPiece g s now env b = case b.cur of
     blob g s now (px cx) (py (toNumber cy + f)) cur.b opts { sq = max 0.0 wob }
     blob g s now (px cur.x) (py (toNumber cur.y + f)) cur.a opts { glow = true }
   _ -> pure unit
+
+-- | The angle between the two arms of a star.
+quarterTurn :: Number
+quarterTurn = 1.5708
 
 -- | Lights flying off popped jellies: orbs with trails, stars and rings. `l` is how much
 -- | life is left, from 1 to 0, and `d` a delay before one appears.
@@ -218,6 +217,8 @@ boardMarks dots g s = do
   lineTo g (mx - q) (my + q)
   stroke g
 
+-- ---- the next pairs ----
+
 -- | Everything the preview shows; it needs drawing again only when this changes.
 nextKey :: Number -> Env -> Board -> String
 nextKey now env b
@@ -250,3 +251,219 @@ drawNext g w h now env b = do
     show2 0 (pairAt env b.qi)
     show2 1 (pairAt env (b.qi + 1))
     restore g
+
+-- ---- one jelly ----
+
+-- Each colour has three tones (`Jelly.Look.palette`): `l` light for the highlight, `b` base,
+-- `d` dark for the rim. The body is a radial gradient from light at the upper left to dark at
+-- the edge, with a white gloss, a face (two eyes, a mouth, cheeks; garbage gets crossed eyes)
+-- and a squash (`sq`: 1 right after landing, fading to 0, a damped wobble that is wider when
+-- low and narrower when tall).
+--
+-- Drawing is the costliest part of a frame, so a jelly that is plain (not squashed, normal
+-- size) is painted once into a small picture (`stamp`, keyed by every option that changes how
+-- it looks) and copied. Only squashed, popping or glowing jellies are painted afresh.
+
+-- | Room around a jelly in its cached picture: a share of its size plus some pixels.
+stampSlack :: Number
+stampSlack = 1.06
+
+stampPad :: Int
+stampPad = 4
+
+-- | `scale` size (popping shrinks it); `sq` squash from 0 to 1; `glow` white rim for the
+-- | piece in hand; `faceOnly` only the face, as `drawBodies` draws the body of a
+-- | joined group; `gloss` the highlight a joined group shows on its upper-left corner;
+-- | `noFace` for the landing ghost; `worried` a frown when the stack is near the top.
+type BlobOpts =
+  { scale :: Number, sq :: Number, glow :: Boolean, faceOnly :: Boolean
+  , gloss :: Boolean, noFace :: Boolean, worried :: Boolean
+  }
+
+opts :: BlobOpts
+opts = { scale: 1.0, sq: 0.0, glow: false, faceOnly: false, gloss: false, noFace: false, worried: false }
+
+-- | Draw one jelly centred at (x, y). Plain resting jellies come from a
+-- | picture painted once; squashed, glowing or popping ones are drawn afresh.
+blob :: Ctx -> Number -> Number -> Number -> Number -> Int -> BlobOpts -> Effect Unit
+blob g s now x y c o =
+  if o.sq == 0.0 && (o.scale == 1.0 || o.noFace) then do
+    let
+      n = ceil (s * o.scale * stampSlack) + stampPad
+      half = toNumber n / 2.0
+      key = "blob" <> show c <> "/" <> show s <> "/" <> show o.scale <> "/" <> show blink
+        <> show o.worried <> show o.faceOnly <> show o.gloss <> show o.noFace <> show o.glow
+    stamp key n n (\sg -> translate sg half half *> paintBlob sg s c o blink) g
+      (toNumber (floor (x - half + 0.5))) (toNumber (floor (y - half + 0.5)))
+  else do
+    save g
+    translate g x y
+    paintBlob g s c o blink
+    restore g
+  where
+  blink = blinking (now / 1000.0 + x * blinkShift.x + y * blinkShift.y)
+
+-- | Eyes close briefly every `blinkEvery` seconds; `phase` is in seconds.
+blinking :: Number -> Boolean
+blinking phase = phase - blinkEvery * toNumber (floor (phase / blinkEvery)) < blinkFor
+
+paintBlob :: Ctx -> Number -> Int -> BlobOpts -> Boolean -> Effect Unit
+paintBlob g s c o blink = do
+  let
+    k = palette c
+    r = s * radiusShare * o.scale
+    tt = 1.0 - o.sq
+    w = sin (tt * pi * squashSwings) * o.sq * squashDepth
+    sx = 1.0 + w
+    sy = 1.0 - w
+  save g
+  translate g 0.0 (r * (1.0 - sy))
+  scale g sx sy
+  when (not o.faceOnly) do
+    radialFill g (-r * 0.3) (-r * 0.35) (r * 0.1) 0.0 0.0 (r * 1.05)
+      [ { o: 0.0, c: k.l }, { o: 0.55, c: k.b }, { o: 1.0, c: k.d } ]
+    beginPath g
+    ellipse g 0.0 0.0 r (r * 0.96) 0.0
+    fill g
+    -- the piece being moved gets a white rim
+    when o.glow do
+      strokeStyle g heldRimColour
+      lineWidth g (s * 0.05)
+      stroke g
+  when (not o.faceOnly || o.gloss) do
+    fillStyle g glossColour
+    beginPath g
+    ellipse g (-r * 0.38) (-r * 0.45) (r * 0.22) (r * 0.13) (-0.6)
+    fill g
+  when (not o.noFace) do
+    fillStyle g faceColour
+    strokeStyle g faceColour
+    lineWidth g (r * 0.06)
+    roundCaps g
+    if c == garb then do
+      for_ [ -eyeSpread, eyeSpread ] \ex -> do
+        beginPath g
+        moveTo g (ex * r - r * 0.1) (-r * 0.08)
+        lineTo g (ex * r + r * 0.1) (r * 0.04)
+        moveTo g (ex * r + r * 0.1) (-r * 0.08)
+        lineTo g (ex * r - r * 0.1) (r * 0.04)
+        stroke g
+      beginPath g
+      moveTo g (-r * 0.15) (r * 0.32)
+      quadTo g (-r * 0.07) (r * 0.24) 0.0 (r * 0.32)
+      quadTo g (r * 0.07) (r * 0.4) (r * 0.15) (r * 0.32)
+      stroke g
+    else do
+      for_ [ -eyeSpread, eyeSpread ] \ex -> do
+        beginPath g
+        ellipse g (ex * r) (-0.02 * r) (r * 0.09) (if blink then r * 0.02 else r * 0.14) 0.0
+        fill g
+      beginPath g
+      if o.worried then arc g 0.0 (r * 0.38) (r * 0.1) 3.6 5.8 else arc g 0.0 (r * 0.2) (r * 0.12) 0.3 2.84
+      stroke g
+      fillStyle g cheekColour
+      for_ [ -cheekSpread, cheekSpread ] \ex -> do
+        beginPath g
+        ellipse g (ex * r) (r * 0.2) (r * 0.12) (r * 0.07) 0.0
+        fill g
+  restore g
+
+-- ---- joined jellies ----
+
+-- Jellies of the same colour that touch and rest become one blob: each is drawn as a
+-- rounded square slightly grown (`e`) in the dark tone, then the same shapes again in a
+-- vertical gradient (light at the top of the whole blob, dark at the bottom) so the group
+-- reads as one lump. Between neighbours a pinched "neck" is drawn (a curve that narrows in
+-- the middle), and a hole in a 2x2 corner is filled with a circle. The jellies' faces are
+-- drawn separately (`blob`).
+
+-- | A cell can join its neighbours when it is resting, visible and not garbage.
+joinable :: Grid -> Int -> Int -> Maybe Cell
+joinable grid x y = case cellAt grid x y of
+  Just c | y >= firstRow && c.oy == 0.0 && not c.pop && c.c /= garb -> Just c
+  _ -> Nothing
+
+-- | Whether the cells at (x, y) and (x+dx, y+dy) are both joinable and of one colour.
+linked :: Grid -> Int -> Int -> Int -> Int -> Boolean
+linked grid x y dx dy = case joinable grid x y, joinable grid (x + dx) (y + dy) of
+  Just a, Just b -> a.c == b.c
+  _, _ -> false
+
+-- | Groups of linked cells, and the group number of every cell (-1 for none).
+components :: Grid -> { comp :: Array Int, groups :: Array (Array Int) }
+components grid = { comp, groups }
+  where
+  groups = regions firstRow (\x y -> isJust (joinable grid x y)) (\x y qx qy -> linked grid x y (qx - x) (qy - y))
+  comp = STA.run do
+    arr <- STA.unsafeThaw (replicate (cols * rows) (-1))
+    forWithIndex_ groups \gid members -> for_ members \i -> STA.poke i gid arr
+    pure arr
+
+-- | One jelly's body plus the pinched necks towards linked neighbours.
+shape :: Ctx -> Number -> Grid -> Int -> Int -> Number -> Effect Unit
+shape g s grid x y e = do
+  let
+    m = s * bodyShape.margin
+    rr = s * bodyShape.round
+    h0 = s * bodyShape.neck
+    hw = s * bodyShape.waist
+    fx = toNumber x
+    fy = toNumber y
+    x0 = fx * s + m - e
+    y0 = (fy - 1.0) * s + m - e
+    w = s - 2.0 * (m - e)
+    cx = (fx + 0.5) * s
+    cy = (fy - 0.5) * s
+    a0 = h0 + e
+    c = 2.0 * (hw + e) - a0
+    l2 = s * bodyShape.reach
+  beginPath g
+  roundRect g x0 y0 w w (rr + e)
+  fill g
+  when (linked grid x y 1 0) do
+    let bx = (fx + 1.0) * s
+    beginPath g
+    moveTo g (bx - l2) (cy - a0)
+    quadTo g bx (cy - c) (bx + l2) (cy - a0)
+    lineTo g (bx + l2) (cy + a0)
+    quadTo g bx (cy + c) (bx - l2) (cy + a0)
+    closePath g
+    fill g
+  when (linked grid x y 0 1) do
+    let by = fy * s
+    beginPath g
+    moveTo g (cx - a0) (by - l2)
+    quadTo g (cx - c) by (cx - a0) (by + l2)
+    lineTo g (cx + a0) (by + l2)
+    quadTo g (cx + c) by (cx + a0) (by - l2)
+    closePath g
+    fill g
+  when (linked grid x y 1 0 && linked grid x y 0 1 && linked grid (x + 1) y 0 1 && linked grid x (y + 1) 1 0) do
+    beginPath g
+    arc g ((fx + 1.0) * s) (fy * s) (s * bodyShape.middle + e) 0.0 wholeCircle
+    fill g
+
+-- | Which resting jellies can join, and their colours: the joined bodies depend only on this.
+pileKey :: Number -> Grid -> String
+pileKey s grid = show s <> fromCharArray (map key allCells)
+  where
+  key i = case joinable grid (colOf i) (rowOf i) of
+    Just c -> fromMaybe '?' (charAt c.c "0123456789")
+    Nothing -> '.'
+
+-- | Bodies of joined jellies, with the pinched necks between them.
+drawBodies :: Ctx -> Number -> Grid -> Array (Array Int) -> Effect Unit
+drawBodies g s grid groups =
+  for_ groups \members -> when (length members > 1) do
+    let
+      first = fromMaybe 0 (members !! 0)
+      k = palette (fromMaybe 0 (map _.c (cellIx grid first)))
+      ys = map (toNumber <<< rowOf) members
+      top = (foldl min (toNumber rows) ys - 1.0) * s
+      bot = foldl max 0.0 ys * s
+      span = bot - top
+    fillStyle g k.d
+    for_ members \i -> shape g s grid (colOf i) (rowOf i) (s * rimShare)
+    linearFill g 0.0 top 0.0 bot
+      [ { o: 0.0, c: k.l }, { o: min lightBand (s * lightBand / span), c: k.b }, { o: max darkFrom (1.0 - s * darkBand / span), c: k.b }, { o: 1.0, c: k.d } ]
+    for_ members \i -> shape g s grid (colOf i) (rowOf i) 0.0

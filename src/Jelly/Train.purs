@@ -1,34 +1,35 @@
--- | The same game rules as on screen (`Jelly.Logic.update`), run in fixed steps with no
--- | drawing: a `SelfPlay` holds the boards, the shared network, the pair queue and the time,
--- | and `tick` advances it. Events of each board are handled here instead of by `Jelly.Game`:
--- | a learning event teaches the network (`remember`), an attack sends garbage (`pickTarget`).
--- | This is what practice workers, the strength trials and the offline tests run.
+-- | Games without a screen, which the neural CPU learns from: the rules are those of the game
+-- | on screen (`Jelly.Logic.update`), run in fixed steps as fast as the machine allows. This is
+-- | what the practice workers play.
 -- |
--- | Self-play without a screen: two neural CPUs play a battle, as fast as the
--- | machine allows, and both learn from every step. Also a plain test of strength.
+-- |   * Self-play: neural CPUs that share one network play a battle and learn from every
+-- |     step. A `SelfPlay` holds the boards, the network, the queue of pairs and the time, and
+-- |     `tick` advances it; what `Jelly.Game` does with the events of a board is done here by
+-- |     `react` (a learning event teaches the network, an attack sends garbage).
+-- |   * The teacher's lessons: in a battle, `collectValues` notes what the teacher
+-- |     (`Jelly.AI`) thinks each placement is worth, and `fitValues` teaches the network to
+-- |     answer the same.
 module Jelly.Train
-  ( SelfPlay
-  , newSelfPlay
-  , newBattle
-  , playGame
-  , tick
-  , finished
-  , scores
-  , winner
-  , Trial
-  , trial
+  ( SelfPlay, newSelfPlay, playGame, tick, finished, scores
+  , ValueSample, collectValues, fitValues, valueError
   ) where
 
 import Prelude
 
 import Data.Array (filter, find, foldl, length, mapMaybe, mapWithIndex, replicate, snoc, updateAt, (!!), (..))
-import Data.Int (floor)
+import Data.Foldable (sum)
+import Data.Int (floor, round, toNumber)
 import Data.Maybe (Maybe(..), fromMaybe)
-import Jelly.AI.Neural (Brain, learn)
-import Jelly.Config (alarmAt, fallMs, neuralLevel, noMinChain, popMs, thinkLight, thinkStrong)
-import Jelly.Core (Board, Experience, Pair, pairFrom, randoms)
-import Jelly.Logic (Env, Ev(..), newBoard, resetBoard, update)
+import Data.Number (abs)
+import Jelly.AI (Brain, learn, teacherWorth)
+import Jelly.Config (alarmAt, fallMs, neuralLevel, noMinChain, popMs, teacherLevel, thinkLight, thinkStrong)
+import Jelly.Core (Board, Experience, Pair, pairFrom, randoms, spawnX, spawnY)
+import Jelly.Logic (Env, Ev(..), newBoard, pairAt, resetBoard, update)
 import Jelly.Net (Net)
+import Jelly.Net as Net
+import Jelly.Sim (at, features, moves, place, prior, toI)
+
+-- ---- self-play ----
 
 -- | Milliseconds of game time per step. Coarser than on screen, which makes training faster.
 stepMs :: Number
@@ -42,21 +43,13 @@ limitMs = 300000.0
 pairsFrom :: Int -> Int -> Array Pair
 pairsFrom seed n = map pairFrom (randoms seed n)
 
--- | How many pairs a battle has (far more than any battle uses), and how many spare ones
--- | a trial is given beyond its limit.
+-- | How many pairs a battle has (far more than any battle uses).
 battlePairs :: Int
 battlePairs = 3000
-
-sparePairs :: Int
-sparePairs = 10
 
 -- | Keeps the random draws of the boards of a battle apart.
 boardSeedStep :: Int
 boardSeedStep = 977
-
--- | A trial is also cut off after this much game time.
-trialLimitMs :: Number
-trialLimitMs = 1.0e7
 
 -- | How many remembered steps are learned again with each new one, and the pattern
 -- | that picks them.
@@ -113,14 +106,6 @@ finished s = s.elapsed >= limitMs || length (filter _.alive s.boards) <= 1
 scores :: SelfPlay -> Array Int
 scores s = map _.score s.boards
 
--- | Which board won: the one left standing, or the higher score when time ran out.
-winner :: SelfPlay -> Int
-winner s = case filter _.alive s.boards of
-  [ w ] -> w.idx
-  _ -> fromMaybe 0 (map _.idx (foldl (\best b -> case best of
-    Just w | w.score >= b.score -> best
-    _ -> Just b) Nothing s.boards))
-
 -- | Advance every board by one step, learning from what they report.
 -- | (The first spawn happens in `newBattle`, whose events are not needed.)
 tick :: SelfPlay -> SelfPlay
@@ -171,17 +156,61 @@ remember e s = s { net = net, memory = memory, seen = s.seen + 1 }
 memoryMax :: Int
 memoryMax = 600
 
--- | How a CPU does alone on a fixed run of pairs.
-type Trial = { score :: Int, pieces :: Int, alive :: Boolean }
+-- ---- lessons from the teacher ----
 
--- | Play one board alone until it loses or has placed `limit` pairs, and report.
--- | Nothing is learned. The neural level plays with the network.
-trial :: Int -> Net -> Int -> Int -> Trial
-trial level net seed limit = go (resetBoard env0 (newBoard 0 (Just level) seed)).b 0.0
+-- | One board that a placement could leave (its features), and what the teacher thinks it is
+-- | worth, counting the best the next pair could do from there.
+type ValueSample = { f :: Array Number, v :: Number }
+
+-- | How often the network, playing for examples, strays onto a random placement.
+straying :: Number
+straying = 0.05
+
+-- | The teacher's worths are kept within this of zero, the range they normally have (a board
+-- | from which every next placement loses would be worth about -600000 and wreck the fit).
+valueLimit :: Number
+valueLimit = 10.0
+
+-- | What the teacher thinks of every placement at every decision of a battle of `ms` that the
+-- | teacher plays (`own` false) or that the network plays (`own` true, with a little
+-- | exploration, so that it strays into positions of its own).
+collectValues :: Boolean -> Net -> Int -> Number -> Array ValueSample
+collectValues own net seed ms = go start (map (const 0) start.boards) []
   where
-  pairs = pairsFrom seed (limit + sparePairs)
-  env t = headless pairs 1 t { net, explore: 0.0, deep: true, think: thinkStrong }
-  env0 = env 0.0
-  go b t
-    | not b.alive || b.qi > limit || t > trialLimitMs = { score: b.score, pieces: b.qi, alive: b.alive }
-    | otherwise = go (update (env t) stepMs b).b (t + stepMs)
+  start =
+    if own then newBattle net straying 0.0 false [ neuralLevel, neuralLevel ] seed
+    else newBattle (Net.init 1 1 1) 0.0 0.0 false [ teacherLevel, teacherLevel ] seed
+  -- `seen` has the last pair of each board that was noted
+  go s seen out
+    | finished s || s.elapsed >= ms = out
+    | otherwise =
+        let
+          s' = tick s
+          noted = foldl (note s') { seen, out } s'.boards
+        in
+          go s' noted.seen noted.out
+  note s acc b = case b.ai, b.cur of
+    Just a, Just c | b.qi /= fromMaybe 0 (acc.seen !! b.idx) && a.tries == 0 ->
+      let
+        g0 = toI b.grid
+        nx = pairAt s b.qi
+        judge m = case place g0 m c.a c.b of
+          Just res | at res.g spawnX spawnY < 0 ->
+            let f = features res
+            in Just { f, v: max (-valueLimit) (min valueLimit (teacherWorth f res nx)) }
+          _ -> Nothing
+      in
+        { seen: fromMaybe acc.seen (updateAt b.idx b.qi acc.seen), out: acc.out <> mapMaybe judge moves }
+    _, _ -> acc
+
+-- | Teach the network, `passes` times over, to answer what the teacher thinks a board is worth
+-- | (less the rough sense, which is added on its own).
+fitValues :: Int -> Number -> Array ValueSample -> Net -> Net
+fitValues passes lr samples net = foldl (\n _ -> foldl (\m x -> Net.train lr m x.f (x.v - prior x.f)) n samples) net (1 .. passes)
+
+-- | How far, on average, the network's answer (with the rough sense) is from the teacher's
+-- | worth of the same boards, in hundredths.
+valueError :: Net -> Array ValueSample -> Int
+valueError net samples
+  | length samples == 0 = 0
+  | otherwise = round (100.0 * sum (map (\x -> abs (x.v - prior x.f - Net.forward net x.f)) samples) / toNumber (length samples))

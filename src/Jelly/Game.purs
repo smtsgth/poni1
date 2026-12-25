@@ -6,51 +6,44 @@
 -- |   * `advance` is called every animation frame with the elapsed milliseconds; it
 -- |     updates each living board with `Logic.update`.
 -- |   * `applyStep` stores the new board and reacts to its events: sound, sending garbage
--- |     to rivals (`attack`), teaching the neural CPU (`learnFrom`), asking the worker to
+-- |     to rivals (`attack`), teaching the neural CPU (`learnFrom`), asking a worker to
 -- |     think ahead (`think`), and checking whether the game is over (`checkEnd`).
 -- |   * `doInput` handles a key or tap of a person.
 module Jelly.Game
-  ( build
-  , start
+  ( build, start, advance, togglePause
   , doInput
-  , advance
-  , togglePause
   , updSide
   ) where
 
 import Prelude
 
-import Data.Array (filter, find, length, mapMaybe, replicate, updateAt, zip, (!!), (..))
-
+import Data.Array (filter, find, length, replicate, updateAt, zip, (!!), (..))
 import Data.Foldable (for_)
-import Data.Int (fromString, toNumber)
+import Data.Int (toNumber)
 import Data.Maybe (Maybe(..), fromMaybe, isNothing, maybe)
-import Data.Number as Number
-import Data.String (Pattern(..), joinWith, split)
+import Data.Number (pow)
 import Data.Traversable (for)
 import Data.Tuple (Tuple(..))
 import Effect (Effect)
 import Effect.Random (randomInt)
 import Effect.Ref as Ref
+import FFI.Worker as W
+import Jelly.AI (brainOf, neuralPlan)
 import Jelly.App (App, applyTile, ensurePairs, envOf, firstHuman, modifyBoard, padIdle, relayout, ruleOf, seatsInPlay, withView)
 import Jelly.Backgrounds (tiles)
-import FFI.Worker as W
-import Jelly.AI.Neural (brainOf, planOn)
 import Jelly.Config (answeredPauseMs, seedMax)
-import Jelly.Core (AiPlan, Board, Phase(..))
-import Jelly.Net as Net
+import Jelly.Core (Board, Phase(..))
 import Jelly.Dom as D
 import Jelly.Ids as Id
-import Jelly.Protocol (fieldSep, listSep, placeTag, workerScript)
 import Jelly.Logic (Action(..), Ev(..), Step, Thought, input, newBoard, resetBoard, update)
 import Jelly.Music as Music
 import Jelly.Players (assignKeys, boardLabel, cpuLevel, cpuName, playerName)
+import Jelly.Practice (learnFrom, pausePracticeForPlay, rememberGame)
+import Jelly.Protocol (Placed, Request(..), readPlaced, workerScript, writeRequest)
 import Jelly.Settings as S
-import Jelly.Text as T
-import Jelly.SoundMix (chainBaseHz, chainChord, chainNote, chainNoteGapMs, chainRise, garbageSound, lockSound, loseSound, moveSound, turnSound)
 import Jelly.Sound as A
-import Jelly.Brain (learnFrom, rememberGame)
-import Jelly.Practice (pausePracticeForPlay)
+import Jelly.SoundMix (chainBaseHz, chainChord, chainNote, chainNoteGapMs, chainRise, garbageSound, lockSound, loseSound, moveSound, turnSound)
+import Jelly.Text as T
 import Jelly.View (Panel(..), banner, clearBoards, makeBoard, showPanel)
 
 -- ---- events ----
@@ -62,7 +55,7 @@ sfx = case _ of
   EvRotate -> A.beep turnSound
   EvLock -> A.beep lockSound
   EvChain c -> for_ (zip chainChord (map (_ * chainNoteGapMs) (0 .. (length chainChord - 1)))) \(Tuple st ms) ->
-    D.after ms (A.beep (chainNote (chainBaseHz * Number.pow 2.0 (toNumber (st + c * chainRise) / 12.0))))
+    D.after ms (A.beep (chainNote (chainBaseHz * pow 2.0 (toNumber (st + c * chainRise) / 12.0))))
   EvGarbage -> A.beep garbageSound
   EvLose -> A.beep loseSound
   EvAttack _ -> pure unit
@@ -97,39 +90,32 @@ think :: App -> Thought -> Effect Unit
 think app t = do
   g <- Ref.read app.g
   m <- Ref.read app.brain
+  mw <- thinker app
   let brain = brainOf g.think m
-  st <- Ref.read app.thinker
-  mw <- case st of
-    Just w -> pure w
-    Nothing -> do
-      w <- W.spawn workerScript
-      for_ w \x -> W.onMessage x (landed app)
-      Ref.write (Just w) app.thinker
-      pure w
   case mw of
-    Just w -> W.post w (joinWith fieldSep [ placeTag, show t.idx, show t.qi, show g.think, show (ruleOf g), show brain.explore, show t.seed, show t.cur.x, show t.cur.r, show t.cur.a, show t.cur.b, show t.nx.a, show t.nx.b, joinWith listSep (map show t.grid), Net.toBase64 m.net ])
-    Nothing -> settle app t.idx t.qi (planOn (ruleOf g) brain t.grid t.cur t.nx t.seed)
+    Just w -> W.post w $ writeRequest $ Place
+      { idx: t.idx, qi: t.qi, think: brain.think, minChain: ruleOf g, explore: brain.explore, seed: t.seed, cur: t.cur, nx: t.nx, grid: t.grid, net: brain.net }
+    Nothing -> do
+      let p = neuralPlan (ruleOf g) brain t.grid t.cur t.nx t.seed
+      -- (when no placement fits, the quick choice stands)
+      when (p.tries == 0) (settle app { idx: t.idx, qi: t.qi, x: p.x, r: p.r, feat: p.feat })
 
--- | The worker's answer: "P;board;counter;column;rotation;features". (The request that
--- | `think` sends is "P;board;counter;think;minChain;explore;seed;x;rotation;colourA;colourB;
--- | nextA;nextB;grid as comma-separated colours;network as base64".)
-landed :: App -> String -> Effect Unit
-landed app msg = case split (Pattern fieldSep) msg of
-  [ tag, idx, qi, x, r, feat ]
-    | tag == placeTag
-    , Just i <- fromString idx
-    , Just q <- fromString qi
-    , Just x' <- fromString x
-    , Just r' <- fromString r ->
-        settle app i q { x: x', r: r', t: 0.0, tries: 0, feat: mapMaybe Number.fromString (split (Pattern listSep) feat) }
-  _ -> pure unit
+-- | The worker that looks ahead, started when it is first needed (Nothing: there is none).
+thinker :: App -> Effect (Maybe W.Worker)
+thinker app = Ref.read app.thinker >>= case _ of
+  Just w -> pure w
+  Nothing -> do
+    w <- W.spawn workerScript
+    for_ w \x -> W.onMessage x \msg -> for_ (readPlaced msg) (settle app)
+    Ref.write (Just w) app.thinker
+    pure w
 
 -- | Aim for the placement thought out ahead, if that board is still on the same pair
 -- | (`qi` is the board's pair counter; an answer for an older pair is thrown away).
 -- | The CPU's pause is cut short to `answeredPauseMs`: it had been holding still for this answer.
-settle :: App -> Int -> Int -> AiPlan -> Effect Unit
-settle app idx qi p = modifyBoard app idx \b -> case b.ai of
-  Just a | b.qi == qi && b.alive && p.tries == 0 -> b { ai = Just a { x = p.x, r = p.r, feat = p.feat, t = max a.t (-answeredPauseMs) }, aim = map (_ { feat = p.feat }) b.aim }
+settle :: App -> Placed -> Effect Unit
+settle app p = modifyBoard app p.idx \b -> case b.ai of
+  Just a | b.qi == p.qi && b.alive -> b { ai = Just a { x = p.x, r = p.r, feat = p.feat, t = max a.t (-answeredPauseMs) }, aim = map (_ { feat = p.feat }) b.aim }
   _ -> b
 
 -- | Send garbage to the current target while a chain lasts, else to a random rival.
@@ -163,7 +149,6 @@ doInput app i act rep = do
 -- | Make fresh boards for the current seats: one canvas and one board per player, with
 -- | a random seed each (for garbage placement and the CPU's choices), the key assignment
 -- | and a tap on the first person's board that turns their pair.
--- | Make fresh boards for the current seats.
 build :: App -> Effect Unit
 build app = do
   g <- Ref.read app.g
@@ -208,12 +193,11 @@ start app = do
   bs <- Ref.read app.boards
   for_ bs \b -> applyStep app b.idx (resetBoard env b)
   showPanel NoPanel
-  D.byId Id.pause >>= (_ `D.setText` T.pause)
+  D.setTextId Id.pause T.pause
   Music.start app.music app.notify
 
 -- | Move every board on by dt milliseconds (not while paused). After the game ends the
 -- | lost boards are still updated so that their particles finish.
--- | Move every board on by dt milliseconds.
 advance :: App -> Number -> Effect Unit
 advance app dt = do
   g <- Ref.read app.g
@@ -262,7 +246,7 @@ checkEnd app = do
     SoloOver b -> do
       let hi = if isNothing b.cpu then max g.hi b.score else g.hi
       finish app hi
-      S.saveHi hi
+      S.save S.hiChoice hi
       showPanel (ResultPanel T.gameOver (T.soloResult b.score b.maxChain))
     Winner w -> do
       finish app g.hi
@@ -281,8 +265,8 @@ togglePause app = do
   when g.running do
     let p = not g.paused
     Ref.write g { paused = p } app.g
-    D.byId Id.pause >>= (_ `D.setText` (if p then T.resume else T.pause))
-    D.byId Id.pauseOverlay >>= (_ `D.setHidden` (not p))
+    D.setTextId Id.pause (if p then T.resume else T.pause)
+    D.setHiddenId Id.pauseOverlay (not p)
     if p then A.suspend else A.resume
 
 -- | Best chain and high score in the side panel (shown for one player).
@@ -291,6 +275,6 @@ updSide app = do
   g <- Ref.read app.g
   bs <- Ref.read app.boards
   let b0 = bs !! 0
-  D.byId Id.bestChain >>= (_ `D.setText` show (fromMaybe 0 (map _.maxChain b0)))
-  D.byId Id.highScore >>= (_ `D.setText` show (max g.hi (if g.players == 1 then fromMaybe 0 (map _.score b0) else 0)))
+  D.setTextId Id.bestChain (show (fromMaybe 0 (map _.maxChain b0)))
+  D.setTextId Id.highScore (show (max g.hi (if g.players == 1 then fromMaybe 0 (map _.score b0) else 0)))
 

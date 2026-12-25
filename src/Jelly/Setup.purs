@@ -1,61 +1,113 @@
--- | Every control here is a button or slider that already exists in `index.html`; this module
--- | finds each by its id (`Jelly.Ids`) and connects it. A choice is applied to the game's
--- | state (`app.g`), saved (`Jelly.Settings`) and shown again (the pressed look of a button is
--- | the attribute `aria-pressed`).
--- |
--- | The setup screen: number of players, who sits at each board, and the
--- | neural CPU's training card (its buttons and the choices of how many
--- | practice games and how many take part).
-module Jelly.Setup (wireSetup, renderSetup) where
+-- | The controls of the page: the setup screen, the side panel and the neural CPU's card.
+-- | (The keys that play the game are in `Jelly.Input`.) The buttons, sliders and menus are in
+-- | `index.html`; this module finds each by its id (`Jelly.Ids`) and connects it. A choice is
+-- | put into the game's state (`app.g`), saved (`Jelly.Settings`) and shown.
+module Jelly.Setup (wireControls, renderSetup) where
 
 import Prelude
 
-import Data.Array (filter, head, length, updateAt, zip, (..))
+import Data.Array (filter, head, length, mapWithIndex, updateAt, zip, (..))
 import Data.Foldable (for_)
 import Data.Int (floor, fromString, round, toNumber)
-import Data.Maybe (fromMaybe)
+import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Number (log, log10e, pow)
 import Data.Number as Number
 import Data.Tuple (Tuple(..))
 import Effect (Effect)
+import Effect.Random (randomInt)
+import Effect.Ref (Ref)
 import Effect.Ref as Ref
-import Jelly.App (App, draw, seatsInPlay)
-import Jelly.Config (alarmMax, alarmMin, fallMsMax, maxMinChain, maxPlayers, noMinChain, popMsMax, thinkBest, thinkLight, waitMaxMs)
-import Jelly.Brain (renderBrain, freshId, keep, progress, useBrain, useNew)
 import FFI.Files as F
-import Jelly.Brains (brainsList, builtinId, defaultName, deleteSlot, fromFile, learnSetting, newBrain, saveLearn, slots)
+import Jelly.App (App, G, applyTile, draw, seatsInPlay)
+import Jelly.Backgrounds (names, setPage, tiles)
+import Jelly.Brains (brainsList, builtinId, defaultName, deleteSlot, fromFile, learnSetting, nameMax, newBrain, saveLearn, slots)
+import Jelly.Config (alarmMax, alarmMin, fallMsMax, maxMinChain, maxPlayers, noMinChain, popMsMax, thinkBest, thinkLight, waitMaxMs)
 import Jelly.Dom as D
+import Jelly.Game (build, start, togglePause)
 import Jelly.Ids as Id
-import Jelly.Game (build, start)
+import Jelly.Music as Music
 import Jelly.Players (Seat, controlsHelp, parseSeat, playerName, seatChoices, seatCode)
-import Jelly.Practice (endPractice, imitate, practice)
+import Jelly.Practice (endPractice, freshId, imitate, keep, practice, progress, renderBrain, useBrain, useNew)
+import Jelly.Settings (Settings)
 import Jelly.Settings as S
 import Jelly.Sound as A
+import Jelly.SoundMix (volumeTest)
 import Jelly.Text as T
 import Jelly.View (Panel(..), showPanel)
 
--- | Change the number of players: save, redraw the setup screen and rebuild the boards.
-setPlayers :: App -> Int -> Effect Unit
-setPlayers app n = do
-  Ref.modify_ (_ { players = n }) app.g
-  S.savePlayers n
-  renderSetup app
-  build app
+-- | Connect everything.
+wireControls :: App -> Settings -> Effect Unit
+wireControls app set = do
+  g <- Ref.read app.g
+  wireSetup app g
+  wireSpeeds app g
+  wireBackgrounds app g
+  wireSound app set
+  wireTrainer app
+  wireSlots app
+  wireFiles app
 
--- | Change who sits at board `i`.
-setSeat :: App -> Int -> Seat -> Effect Unit
-setSeat app i seat = do
-  g <- Ref.modify (\x -> x { seats = fromMaybe x.seats (updateAt i seat x.seats) }) app.g
-  S.saveSeats g.seats
-  renderSetup app
-  build app
+-- ---- helpers ----
 
--- | Show the player-count buttons, a seat menu per player, the controls line and 連鎖縛り.
+-- | Put a choice into the game's state and save it.
+choose :: forall a. App -> S.Choice a -> (a -> G -> G) -> a -> Effect Unit
+choose app choice put x = Ref.modify_ (put x) app.g *> S.save choice x
+
+-- | Buttons of which one is pressed, each with the value it stands for; `act` is given the
+-- | value of the button that is clicked.
+segment :: forall a. Eq a => Array (Tuple String a) -> a -> (a -> Effect Unit) -> Effect Unit
+segment buttons first act = do
+  press first
+  for_ buttons \(Tuple id x) -> D.onClickId id (press x *> act x)
+  where
+  press v = for_ buttons \(Tuple id x) -> D.setPressedId id (x == v)
+
+-- | A slider: its id and that of the label that says (`say`) where it stands, its limits,
+-- | where it stands at first, and what a move does.
+type Slider =
+  { id :: String, label :: String, lo :: Int, hi :: Int, start :: Number
+  , say :: Number -> String, move :: Number -> Effect Unit
+  }
+
+slider :: Slider -> Effect Unit
+slider s = do
+  el <- D.byId s.id
+  -- the value is set after the limits, or the browser would clamp it
+  D.setAttr el "min" (show s.lo)
+  D.setAttr el "max" (show s.hi)
+  D.setValue el (show s.start)
+  D.setTextId s.label (s.say s.start)
+  D.onInput el \v -> for_ (Number.fromString v) \x -> s.move x *> D.setTextId s.label (s.say x)
+
+-- | A menu: its choices, the one in force, and what a change does.
+menu :: String -> Array { value :: String, label :: String } -> String -> (String -> Effect Unit) -> Effect Unit
+menu id options current act = do
+  el <- D.byId id
+  D.setOptions el options
+  D.setValue el current
+  D.onChange el act
+
+-- ---- the setup screen ----
+
+-- | The number of players, 連鎖縛り, and the buttons that start a game or leave it.
+wireSetup :: App -> G -> Effect Unit
+wireSetup app g = do
+  segment (map (\n -> Tuple (Id.playersButton n) n) (1 .. maxPlayers)) g.players \n -> do
+    choose app S.playersChoice (\x -> _ { players = x }) n
+    renderSetup app
+    build app
+  menu Id.minChain (map (\n -> { value: show n, label: if n == noMinChain then T.noRule else T.ruleChoice n }) (noMinChain .. maxMinChain)) (show g.minChain) \v ->
+    for_ (fromString v) \n -> do
+      choose app S.minChainChoice (\x -> _ { minChain = x }) n
+      renderRule app
+  for_ [ Id.start, Id.again ] \id -> D.onClickId id (start app)
+  for_ [ Id.back, Id.menu ] \id -> D.onClickId id (showSetup app)
+  for_ [ Id.pause, Id.resume ] \id -> D.onClickId id (togglePause app)
+
+-- | Show a seat menu per player, the controls line, what 連鎖縛り does, and the weights in use.
 renderSetup :: App -> Effect Unit
 renderSetup app = do
-  g <- Ref.read app.g
-  let seats = seatsInPlay g
-  for_ (1 .. maxPlayers) \k -> D.byId (Id.playersButton k) >>= \b -> D.setAttr b "aria-pressed" (show (k == g.players))
+  seats <- seatsInPlay <$> Ref.read app.g
   host <- D.byId Id.seats
   D.clear host
   for_ (zip (0 .. (length seats - 1)) seats) \(Tuple i seat) -> do
@@ -67,109 +119,118 @@ renderSetup app = do
     D.onChange sel \v -> for_ (parseSeat v) (setSeat app i)
     D.appendTo lab sel
     D.appendTo host lab
-  D.byId Id.controlsLine >>= (_ `D.setText` controlsHelp seats)
-  renderRule g.players g.minChain
+  D.setTextId Id.controlsLine (controlsHelp seats)
+  renderRule app
   renderBrain app
 
+-- | Change who sits at board `i`.
+setSeat :: App -> Int -> Seat -> Effect Unit
+setSeat app i seat = do
+  g <- Ref.read app.g
+  choose app S.seatsChoice (\x -> _ { seats = x }) (fromMaybe g.seats (updateAt i seat g.seats))
+  renderSetup app
+  build app
+
 -- | Say what the chosen 連鎖縛り does (nothing when there is none).
-renderRule :: Int -> Int -> Effect Unit
-renderRule players n = do
-  D.byId Id.minChain >>= (_ `D.setValue` show n)
-  D.byId Id.minChainNote >>= (_ `D.setText` note)
-  where
-  note
-    | n <= noMinChain = ""
-    | players == 1 = T.ruleAlone
-    | otherwise = T.ruleNote n
+renderRule :: App -> Effect Unit
+renderRule app = do
+  g <- Ref.read app.g
+  D.setTextId Id.minChainNote
+    if g.minChain <= noMinChain then ""
+    else if g.players == 1 then T.ruleAlone
+    else T.ruleNote g.minChain
 
 -- | Leave a game for the setup screen.
 showSetup :: App -> Effect Unit
 showSetup app = do
   Ref.modify_ (_ { running = false, paused = false }) app.g
   A.resume
-  D.byId Id.pauseOverlay >>= (_ `D.setHidden` true)
+  D.setHiddenId Id.pauseOverlay true
   showPanel SetupPanel
   renderSetup app
 
--- | Show the state of the two switches in the side panel.
-renderQuick :: App -> Effect Unit
-renderQuick app = do
-  g <- Ref.read app.g
-  for_ (thinkLight .. thinkBest) \k -> D.byId (Id.thinkButton k) >>= \b -> D.setAttr b "aria-pressed" (show (g.think == k))
-  D.byId Id.quickOn >>= \b -> D.setAttr b "aria-pressed" (show (not g.quick))
-  D.byId Id.quickOff >>= \b -> D.setAttr b "aria-pressed" (show g.quick)
-  D.byId Id.gridOn >>= \b -> D.setAttr b "aria-pressed" (show g.grid)
-  D.byId Id.gridOff >>= \b -> D.setAttr b "aria-pressed" (show (not g.grid))
+-- ---- the side panel ----
 
--- | A slider of `index.html`, with its limits taken from `Jelly.Config` (the value is set
--- | after them, or the browser would clamp it).
-slider :: String -> String -> String -> Effect D.Element
-slider id lo hi = do
-  el <- D.byId id
-  D.setAttr el "min" lo
-  D.setAttr el "max" hi
-  pure el
-
--- | A time slider in ms: show the saved value, and on change hand the value to `keep`,
--- | with the label in seconds.
-wireTime :: String -> String -> Number -> Number -> (Number -> Effect Unit) -> Effect Unit
-wireTime sliderId labelId max' start keep = do
-  el <- slider sliderId "0" (show (round max'))
-  label <- D.byId labelId
-  let
-    show' ms = D.setText label (T.seconds (Number.round (ms / 10.0) / 100.0))
-  D.setValue el (show start)
-  show' start
-  D.onInput el \v -> for_ (Number.fromString v) \x -> keep x *> show' x
-
--- | Connect the whole setup screen: player count, CPU speed, thinking, dots, the time sliders,
--- | the start/back/menu buttons, and the neural CPU's card (`wireTrainer`).
-wireSetup :: App -> Effect Unit
-wireSetup app = do
-  for_ (1 .. maxPlayers) \n -> D.byId (Id.playersButton n) >>= \b -> D.onClick b (setPlayers app n)
-  wireTrainer app
-  rule <- D.byId Id.minChain
-  D.setOptions rule (map (\n -> { value: show n, label: if n == noMinChain then T.noRule else T.ruleChoice n }) (noMinChain .. maxMinChain))
-  D.onChange rule \v -> for_ (fromString v) \n -> do
-    g <- Ref.modify (_ { minChain = n }) app.g
-    S.saveMinChain n
-    renderRule g.players n
-  for_ [ Tuple Id.quickOn false, Tuple Id.quickOff true ] \(Tuple id q) -> D.onClickId id do
-    Ref.modify_ (_ { quick = q }) app.g
-    S.saveQuick q
-    renderQuick app
-  for_ (thinkLight .. thinkBest) \k -> D.onClickId (Id.thinkButton k) do
-    Ref.modify_ (_ { think = k }) app.g
-    S.saveThink k
-    renderQuick app
-  for_ [ Tuple Id.gridOn true, Tuple Id.gridOff false ] \(Tuple id on) -> D.onClickId id do
-    Ref.modify_ (_ { grid = on }) app.g
-    S.saveGrid on
-    renderQuick app
+-- | The dots on the board, the speed of the game, and how the CPUs act.
+wireSpeeds :: App -> G -> Effect Unit
+wireSpeeds app g = do
+  segment [ Tuple Id.gridOn true, Tuple Id.gridOff false ] g.grid \on -> do
+    choose app S.gridChoice (\x -> _ { grid = x }) on
     -- a paused game is not drawn each frame, so show the change now
     D.nowMs >>= draw app
-  renderQuick app
-  g0 <- Ref.read app.g
-  wireTime Id.popSlider Id.popLabel popMsMax g0.pop \x -> Ref.modify_ (_ { pop = x }) app.g *> S.savePop x
-  wireTime Id.fallSlider Id.fallLabel fallMsMax g0.drop \x -> Ref.modify_ (_ { drop = x }) app.g *> S.saveDrop x
-  waitSlider <- slider Id.waitSlider "0" (show (round waitMaxMs))
-  waitLabel <- D.byId Id.waitLabel
-  let showWait x = D.setText waitLabel (show (round x) <> "ms")
-  D.setValue waitSlider (show g0.wait)
-  showWait g0.wait
-  D.onInput waitSlider \v -> for_ (Number.fromString v) \x -> Ref.modify_ (_ { wait = x }) app.g *> S.saveWait x *> showWait x
-  alarmSlider <- slider Id.alarmSlider (show alarmMin) (show alarmMax)
-  alarmLabel <- D.byId Id.alarmLabel
-  let showAlarm n = D.setText alarmLabel (T.alarmFrom n)
-  D.setValue alarmSlider (show g0.alarm)
-  showAlarm g0.alarm
-  D.onInput alarmSlider \v -> for_ (fromString v) \n -> Ref.modify_ (_ { alarm = n }) app.g *> S.saveAlarm n *> showAlarm n
-  D.onClickId Id.start (start app)
-  D.onClickId Id.again (start app)
-  D.onClickId Id.back (showSetup app)
-  D.onClickId Id.menu (showSetup app)
+  slider
+    { id: Id.popSlider, label: Id.popLabel, lo: 0, hi: round popMsMax, start: g.pop, say: inSeconds
+    , move: choose app S.popChoice (\x -> _ { pop = x })
+    }
+  slider
+    { id: Id.fallSlider, label: Id.fallLabel, lo: 0, hi: round fallMsMax, start: g.drop, say: inSeconds
+    , move: choose app S.dropChoice (\x -> _ { drop = x })
+    }
+  slider
+    { id: Id.waitSlider, label: Id.waitLabel, lo: 0, hi: round waitMaxMs, start: g.wait, say: \x -> show (round x) <> "ms"
+    , move: choose app S.waitChoice (\x -> _ { wait = x })
+    }
+  slider
+    { id: Id.alarmSlider, label: Id.alarmLabel, lo: alarmMin, hi: alarmMax, start: toNumber g.alarm, say: T.alarmFrom <<< round
+    , move: choose app S.alarmChoice (\x -> _ { alarm = x }) <<< round
+    }
+  segment (map (\k -> Tuple (Id.thinkButton k) k) (thinkLight .. thinkBest)) g.think (choose app S.thinkChoice (\x -> _ { think = x }))
+  segment [ Tuple Id.quickOn false, Tuple Id.quickOff true ] g.quick (choose app S.quickChoice (\x -> _ { quick = x }))
+  where
+  inSeconds ms = T.seconds (Number.round (ms / 10.0) / 100.0)
 
--- ---- the neural CPU's training card ----
+-- | The board's pattern (or another one with each game) and the picture behind the page.
+wireBackgrounds :: App -> G -> Effect Unit
+wireBackgrounds app g = do
+  menu Id.boardBackground
+    (mapWithIndex (\i t -> { value: show i, label: t.name }) tiles <> [ { value: S.randomTile, label: T.randomBackground } ])
+    (if g.randomTheme then S.randomTile else show g.theme)
+    \v -> do
+      case fromString v of
+        Just t -> do
+          Ref.modify_ (_ { theme = t, randomTheme = false }) app.g
+          S.saveTheme t
+        Nothing -> do
+          t <- randomInt 0 (length tiles - 1)
+          Ref.modify_ (_ { theme = t }) app.g
+          choose app S.randomThemeChoice (\x -> _ { randomTheme = x }) true
+      applyTile app
+  D.bodyAttr "data-page" "on"
+  setPage g.page
+  menu Id.pageBackground (mapWithIndex (\i n -> { value: show i, label: n }) names) (show g.page) \v ->
+    for_ (fromString v) \i -> do
+      choose app S.pageChoice (\x -> _ { page = x }) i
+      setPage i
+
+-- | The music (all songs, one, or none, with each song's length) and the two volumes.
+wireSound :: App -> Settings -> Effect Unit
+wireSound app set = do
+  menu Id.bgm
+    ( [ { value: Music.bgmCode Music.AllSongs, label: T.allSongs } ]
+        <> mapWithIndex (\i s -> { value: Music.bgmCode (Music.OneSong i), label: T.songChoice (i + 1) s.name (minutes s.seconds) }) Music.songTitles
+        <> [ { value: Music.bgmCode Music.NoBgm, label: T.noMusic } ]
+    )
+    (Music.bgmCode set.bgm)
+    \v -> do
+      let m = Music.parseBgm v
+      S.save S.bgmChoice m
+      Music.setMode app.music app.notify m
+  volume Id.volume S.volumeChoice set.volume A.setVolume
+  volume Id.sfxVolume S.sfxVolumeChoice set.sfxVolume A.setSfxVolume
+  -- moving the effects slider plays a beep, so that the level can be heard
+  D.byId Id.sfxVolume >>= \el -> D.onInput el \_ -> A.beep volumeTest
+  where
+  volume id choice first apply = do
+    el <- D.byId id
+    D.setValue el (show first)
+    apply first
+    D.onInput el \v -> for_ (Number.fromString v) \x -> apply x *> S.save choice x
+  -- as 5:07, rounded to whole seconds
+  minutes sec =
+    let t = round sec
+    in show (t / 60) <> ":" <> (if t `mod` 60 < 10 then "0" else "") <> show (t `mod` 60)
+
+-- ---- the neural CPU's card ----
 
 -- | The count slider has this many steps to each power of ten, and runs to `countSliderMax`
 -- | (a million practice games).
@@ -201,73 +262,58 @@ practiceSizeMin = 2
 imitateGamesMax :: Int
 imitateGamesMax = 400
 
--- | The name of the files that keep all the weights.
-backupName :: String
-backupName = "purujelly-brains"
-
--- | The neural CPU's card: learning on/off, the count slider, how many CPUs play each
--- | self-play game, the start buttons (self-play, imitation), stop, reset, and the list
--- | of weights.
+-- | Learning on or off, how many practice games and how many CPUs play each, the buttons that
+-- | start practice (self-play or imitation) and stop it, and reset.
 wireTrainer :: App -> Effect Unit
 wireTrainer app = do
-  D.onClickId Id.nnLearn do
+  D.onClickId Id.nnLearn $ unlessBuiltin app do
     m <- Ref.read app.brain
-    when (m.id /= builtinId) do
-      saveLearn (not m.learn)
-      keep app (_ { learn = not m.learn })
-  rng <- slider Id.nnCountSlider "0" (show countSliderMax)
-  num <- D.byId Id.nnCountLabel
-  let
-    posOf v = fromMaybe defaultPos (fromString v)
-    showCount v = D.setText num (T.gameCount (countAt (posOf v)))
-  D.setValue rng (show defaultPos)
-  showCount (show defaultPos)
-  D.onInput rng showCount
-  -- how many CPUs play each practice game
-  let sizes = practiceSizeMin .. maxPlayers
+    saveLearn (not m.learn)
+    keep app (_ { learn = not m.learn })
+  games <- Ref.new (countAt defaultPos)
+  slider
+    { id: Id.nnCountSlider, label: Id.nnCountLabel, lo: 0, hi: countSliderMax, start: toNumber defaultPos, say: T.gameCount <<< countAt <<< round
+    , move: \x -> Ref.write (countAt (round x)) games
+    }
   size <- Ref.new practiceSizeMin
-  for_ sizes \k -> D.onClickId (Id.nnPracticeSize k) do
-    Ref.write k size
-    for_ sizes \j -> D.byId (Id.nnPracticeSize j) >>= \b -> D.setAttr b "aria-pressed" (show (j == k))
+  segment (map (\k -> Tuple (Id.nnPracticeSize k) k) (practiceSizeMin .. maxPlayers)) practiceSizeMin (_ `Ref.write` size)
   D.onClickId Id.nnTrain do
     -- the built-in weights stay as they are: practice goes to a copy of them
-    cur <- Ref.read app.brain
-    when (cur.id == builtinId) (copyBrain app)
-    n <- D.getValue rng
-    ps <- Ref.read size
+    m <- Ref.read app.brain
+    when (m.id == builtinId) (copyBrain app)
     progress ""
-    practice app (countAt (posOf n)) ps
+    join (practice app <$> Ref.read games <*> Ref.read size)
   D.onClickId Id.nnImitate do
-    n <- D.getValue rng
     progress ""
-    imitate app (min imitateGamesMax (countAt (posOf n)))
+    Ref.read games >>= \n -> imitate app (min imitateGamesMax n)
   for_ [ Id.nnStop, Id.nnLiveStop ] \id -> D.onClickId id (endPractice app T.practiceStopped)
-  D.onClickId Id.nnReset do
-    cur <- Ref.read app.brain
-    when (cur.id /= builtinId) do
-      keep app (\m -> (newBrain m.id m.name) { learn = m.learn })
-      progress T.learningReset
-  wireSlots app
-  wireFiles app
+  D.onClickId Id.nnReset $ unlessBuiltin app do
+    keep app (\m -> (newBrain m.id m.name) { learn = m.learn })
+    progress T.learningReset
+
+-- | The built-in weights are never changed.
+unlessBuiltin :: App -> Effect Unit -> Effect Unit
+unlessBuiltin app act = Ref.read app.brain >>= \m -> when (m.id /= builtinId) act
 
 -- | The list of saved weights: switch, rename, add, copy, delete.
 wireSlots :: App -> Effect Unit
 wireSlots app = do
-  D.byId Id.nnSlot >>= \slotSel -> D.onChange slotSel \v -> for_ (fromString v) (useBrain app)
-  D.byId Id.nnName >>= \el -> D.onChange el \v -> keep app (_ { name = if v == "" then T.newWeights else v })
+  D.byId Id.nnSlot >>= \el -> D.onChange el \v -> for_ (fromString v) (useBrain app)
+  D.byId Id.nnName >>= \el -> do
+    D.setAttr el "maxlength" (show nameMax)
+    D.onChange el \v -> keep app (_ { name = if v == "" then T.newWeights else v })
   D.onClickId Id.nnNew do
     id <- freshId
     learn <- learnSetting
     useNew app ((newBrain id (defaultName id)) { learn = learn })
   D.onClickId Id.nnCopy (copyBrain app)
-  D.onClickId Id.nnDelete do
+  D.onClickId Id.nnDelete $ unlessBuiltin app do
     m <- Ref.read app.brain
-    when (m.id /= builtinId) do
-      deleteSlot m.id
-      rest <- slots
-      -- the first stored brain, or the built-in one when none is left
-      for_ (head (filter (\s -> s.id /= builtinId) rest <> rest)) \s -> useBrain app s.id
-      progress T.deleted
+    deleteSlot m.id
+    rest <- slots
+    -- the first stored brain, or the built-in one when none is left
+    for_ (head (filter (\s -> s.id /= builtinId) rest <> rest)) \s -> useBrain app s.id
+    progress T.deleted
 
 -- | Save a copy of the brain in use, under a new number, and switch to it.
 copyBrain :: App -> Effect Unit
@@ -277,31 +323,33 @@ copyBrain app = do
   learn <- learnSetting
   useNew app m { id = id, name = T.copyOf m.name, learn = learn }
 
+-- | The name of the files that keep all the weights.
+backupName :: String
+backupName = "purujelly-brains"
+
 -- | Weight files: JSON or safetensors, one brain or all the saved ones; reading tells them apart.
 wireFiles :: App -> Effect Unit
 wireFiles app = do
   safe <- Ref.new false
-  for_ [ Tuple Id.nnJson false, Tuple Id.nnSafetensors true ] \(Tuple id v) -> D.onClickId id do
-    Ref.write v safe
-    D.byId Id.nnJson >>= \b -> D.setAttr b "aria-pressed" (show (not v))
-    D.byId Id.nnSafetensors >>= \b -> D.setAttr b "aria-pressed" (show v)
+  segment [ Tuple Id.nnJson false, Tuple Id.nnSafetensors true ] false (_ `Ref.write` safe)
   D.onClickId Id.nnSave do
     m <- Ref.read app.brain
-    s <- Ref.read safe
-    if s then F.downloadBytes (m.name <> ".safetensors") (F.brainBytes m)
-    else F.download (m.name <> ".json") (F.brainFileJson m)
+    download safe m.name (F.brainJson m) (F.brainBytes m)
     progress (T.savedFile m.name)
   D.onClickId Id.nnSaveAll do
     all' <- brainsList
-    s <- Ref.read safe
-    if s then F.downloadBytes (backupName <> ".safetensors") (F.brainsBytes all')
-    else F.download (backupName <> ".json") (F.brainsJson all')
+    download safe backupName (F.brainsJson all') (F.brainsBytes all')
     progress T.savedAll
-  D.onClickId Id.nnLoad $ F.pickBrains \raws -> case fromFile raws of
+  D.onClickId Id.nnLoad $ F.pickBrains \found -> case fromFile found of
     [] -> progress T.noWeightsInFile
-    found -> do
-      for_ found \b -> do
+    brains -> do
+      for_ brains \b -> do
         id <- freshId
         learn <- learnSetting
         useNew app { id, name: if b.name == "" then defaultName id else b.name, net: b.net, games: b.games, learn }
-      progress (T.loadedWeights (length found))
+      progress (T.loadedWeights (length brains))
+
+-- | Hand over a file in the chosen form (`safe`: safetensors, else JSON).
+download :: Ref Boolean -> String -> String -> F.Bytes -> Effect Unit
+download safe name json bytes = Ref.read safe >>=
+  if _ then F.downloadBytes (name <> ".safetensors") bytes else F.download (name <> ".json") json

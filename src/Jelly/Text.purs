@@ -1,6 +1,6 @@
 -- | The words the game shows: change the wording here. Not here are the fixed words of the
--- | page (in `index.html`) and the names of the songs (`Jelly.Music.Songs`) and of the
--- | backgrounds (`Jelly.Backgrounds`, `Jelly.Background.*`), which stay beside their data.
+-- | page (in `index.html`) and the names of the songs (`Jelly.Songs`) and of the
+-- | backgrounds (`Jelly.Backgrounds`, `Jelly.Paintings`), which stay beside their data.
 module Jelly.Text where
 
 import Prelude

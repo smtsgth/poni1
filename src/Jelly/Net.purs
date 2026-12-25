@@ -1,16 +1,16 @@
+-- | A small neural network: inputs, one tanh hidden layer, one number out.
+-- | It is trained by plain gradient descent, one example at a time.
+-- |
 -- | Weights are stored flat: `w1` is `hid` rows of `inp` numbers (row j = hidden unit j),
 -- | `b1` the hidden biases, `w2` one weight per hidden unit, `b2` the output bias. The
 -- | answer is `b2 + sum_j w2[j] * tanh(b1[j] + w1[j] . x)`. `toBase64`/`fromBase64` save
 -- | and load it as a safetensors file; a different number of hidden units loads as is.
--- |
--- | A small neural network: inputs, one tanh hidden layer, one number out.
--- | It is trained by plain gradient descent, one example at a time.
-module Jelly.Net (Net, init, size, forward, train, gradient, descend, addChange, widen, toBase64, fromBase64, fromText) where
+module Jelly.Net (Net, init, forward, train, addChange, widen, toBase64, fromBase64, fromText) where
 
 import Prelude
 
-import Data.Array (concatMap, head, replicate, slice, unsafeIndex, length, mapWithIndex, zipWith, (!!), (..))
-import Data.Foldable (foldl, sum)
+import Data.Array (concatMap, head, length, mapWithIndex, replicate, slice, unsafeIndex, zipWith, (!!), (..))
+import Data.Foldable (sum)
 import Data.Int (round)
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Number as Number
@@ -20,8 +20,8 @@ import FFI.Files as F
 import Jelly.Core (randoms)
 import Partial.Unsafe (unsafePartial)
 
--- | `w1` holds `hid` rows of `inp` weights.
-type Net = { inp :: Int, hid :: Int, w1 :: Array Number, b1 :: Array Number, w2 :: Array Number, b2 :: Number }
+-- | `inp` inputs, `hid` hidden units and their weights.
+type Net = F.Weights
 
 -- | The width of the range the weights start in (centred on 0).
 weightSpread :: Number
@@ -42,10 +42,6 @@ init seed inp hid =
   }
   where
   replicateN n v = map (const v) (0 .. (n - 1))
-
--- | How many numbers the network is made of.
-size :: Net -> Int
-size n = n.inp * n.hid + n.hid + n.hid + 1
 
 dot :: Array Number -> Array Number -> Number
 dot a b = sum (zipWith (*) a b)
@@ -117,38 +113,12 @@ train lr n x target =
       , b2 = n.b2 - lr * err
       }
 
--- | How each number of the network should move to change its answer for inputs `x`
--- | by `g` (a gradient of the answer, held in a network-shaped record).
-gradient :: Net -> Array Number -> Number -> Net
-gradient n x g =
-  let
-    h = hidden n x
-    dz = zipWith (\w hj -> g * w * (1.0 - hj * hj)) n.w2 h
-  in
-    n
-      { w1 = mapWithIndex (\i _ -> unsafePartial (unsafeIndex dz (i / n.inp)) * unsafePartial (unsafeIndex x (i `mod` n.inp))) n.w1
-      , b1 = dz
-      , w2 = map (_ * g) h
-      , b2 = g
-      }
-
--- | One step of size `lr` against the sum of several gradients, all taken at `n`.
-descend :: Number -> Net -> Array Net -> Net
-descend lr n gs = foldl (\a g -> a
-  { w1 = zipWith (\w d -> w - lr * d) a.w1 g.w1
-  , b1 = zipWith (\w d -> w - lr * d) a.b1 g.b1
-  , w2 = zipWith (\w d -> w - lr * d) a.w2 g.w2
-  , b2 = a.b2 - lr * g.b2
-  }) n gs
-
 -- | The network as base64 text of a safetensors file, to keep or send.
 toBase64 :: Net -> String
 toBase64 n = F.brainBase64 { name: "", games: 0, net: n }
 
 fromBase64 :: String -> Maybe Net
-fromBase64 s = case head (F.parseBase64 s) of
-  Just b -> Just { inp: b.inp, hid: b.hid, w1: b.w1, b1: b.b1, w2: b.w2, b2: b.b2 }
-  Nothing -> Nothing
+fromBase64 s = map _.net (head (F.parseBase64 s))
 
 -- | The numbers of a network in one line, as earlier versions kept it.
 fromText :: String -> Maybe Net

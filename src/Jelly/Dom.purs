@@ -2,48 +2,25 @@
 -- |
 -- | Everything that touches the browser page goes through here, so the rest of the game
 -- | never calls the web libraries directly. The groups are: finding and changing elements
--- | (`byId`, `setText`, `setHidden`, ...), events (`onClick`, `onKeyDown`, `onHold` for
--- | repeating keys, `onPointerDown`), the gamepad (`gamepad`, read as a `Pad`), timing
+-- | (`byId`, `setText`, ...; `setTextId` and its like do both at once), events (`onClickId`,
+-- | `onKeyDown`, `onHold`, `onPointerDown`), the gamepad (`gamepad`, read as a `Pad`), timing
 -- | (`animate` for the frame loop, `every`, `after`, `nowMs`) and the browser's local
 -- | storage (`storeGet` with a default, `storeSet`). Anything the browser may refuse (storage
 -- | in private mode, say) is caught, so the game keeps running.
 module Jelly.Dom
-  ( module Web.DOM.Element
-  , Pad
-  , byId
-  , setText
-  , clear
-  , create
-  , appendTo
-  , setHidden
-  , isHidden
-  , setAttr
-  , setStyle
-  , getValue
-  , setValue
-  , setOptions
-  , bodyClass
-  , bodyAttr
-  , onClick
-  , onClickId
-  , onChange
-  , onInput
-  , windowSize
-  , cssNumber
-  , onResize
-  , animate
-  , every
-  , nowMs
-  , after
-  , storeGet
-  , storeSet
-  , flagText
-  , isFlagOn
-  , onKeyDown
-  , onKeyUp
-  , onHold
-  , onPointerDown
-  , gamepad
+  -- elements
+  ( module Exports
+  , byId, create, appendTo, clear, setText, setAttr, setStyle, setHidden, isHidden
+  , setValue, setOptions
+  , setTextId, setHiddenId, setPressedId
+  , bodyClass, bodyAttr
+  -- events
+  , onClickId, onChange, onInput, onKeyDown, onKeyUp, onHold, onPointerDown, onResize
+  -- window, timing, storage
+  , windowSize, cssNumber, animate, nowMs, every, after
+  , storeGet, storeSet, flagText, isFlagOn
+  -- game controllers
+  , Pad, gamepad
   ) where
 
 import Prelude
@@ -53,6 +30,7 @@ import Data.Array ((!!))
 import Data.DateTime.Instant (unInstant)
 import Data.Either (Either(..), either)
 import Data.Foldable (any, for_)
+import Data.Int (toNumber)
 import Data.Maybe (Maybe(..), maybe)
 import Data.Newtype (unwrap)
 import Data.Tuple (Tuple(..))
@@ -63,12 +41,12 @@ import Effect.Timer as Timer
 import FFI.Browser as B
 import Foreign (readBoolean, readNumber, unsafeToForeign)
 import Foreign.Index (readProp, (!))
-import Data.Int (toNumber)
 import Jelly.Keys (padControls, stickAxis, stickThreshold)
-import Web.DOM.Element as El
 import Web.DOM.DOMTokenList as DTL
 import Web.DOM.Document (createElement)
+import Web.DOM.Element (Element) as Exports
 import Web.DOM.Element (Element, classList, setAttribute, tagName, toEventTarget, toNode)
+import Web.DOM.Element as El
 import Web.DOM.Node (appendChild, setTextContent)
 import Web.DOM.NonElementParentNode (getElementById)
 import Web.Event.Event (Event, EventType(..), preventDefault, target)
@@ -126,7 +104,7 @@ setHidden el h = for_ (HE.fromElement el) (HE.setHidden h)
 isHidden :: Element -> Effect Boolean
 isHidden el = maybe (pure true) HE.hidden (HE.fromElement el)
 
--- | Set an attribute, for example `aria-pressed` for a pressed button.
+-- | Set an attribute.
 setAttr :: Element -> String -> String -> Effect Unit
 setAttr el k v = setAttribute k v el
 
@@ -153,6 +131,17 @@ setOptions :: Element -> Array { value :: String, label :: String } -> Effect Un
 setOptions sel opts = do
   clear sel
   for_ opts \o -> create "option" [ Tuple "value" o.value ] o.label >>= appendTo sel
+
+-- | The same for the element with an id: its text, whether it is hidden, and whether a
+-- | button looks pressed.
+setTextId :: String -> String -> Effect Unit
+setTextId id s = byId id >>= \el -> setText el s
+
+setHiddenId :: String -> Boolean -> Effect Unit
+setHiddenId id h = byId id >>= \el -> setHidden el h
+
+setPressedId :: String -> Boolean -> Effect Unit
+setPressedId id p = byId id >>= \el -> setAttr el "aria-pressed" (show p)
 
 -- | Run an action on the body element, if the page has one.
 withBody :: (Element -> Effect Unit) -> Effect Unit
@@ -184,13 +173,9 @@ onWindow ty f = do
   l <- eventListener f
   addEventListener (EventType ty) l false (Win.toEventTarget w)
 
--- | Run an action when the element is clicked.
-onClick :: Element -> Effect Unit -> Effect Unit
-onClick el f = on "click" el (const f)
-
 -- | Run something when the element with this id is clicked.
 onClickId :: String -> Effect Unit -> Effect Unit
-onClickId id f = byId id >>= \el -> onClick el f
+onClickId id f = byId id >>= \el -> on "click" el (const f)
 
 -- | Run an action with the new value when a select box or input is changed and let go.
 onChange :: Element -> (String -> Effect Unit) -> Effect Unit

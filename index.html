@@ -138,7 +138,7 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-o
 <section class="nncard"><h2>ニューラルCPUの学習</h2>
 <div class="nnbox">
   <b id="nnstat"></b>
-  <div class="row"><select id="nnslot" aria-label="使う重み"></select><input id="nnname" maxlength="12" aria-label="重みの名前"></div>
+  <div class="row"><select id="nnslot" aria-label="使う重み"></select><input id="nnname" aria-label="重みの名前"></div>
   <div class="row"><button id="nnnew">新規</button><button id="nncopy">複製</button><button id="nndel">削除</button></div>
   <div class="row" id="nnfiles"><span role="group" aria-label="ファイルの形式"><button id="nnjson" aria-pressed="true">JSON</button><button id="nnsafe" aria-pressed="false">safetensors</button></span><button id="nnsave">ファイルに保存</button><button id="nnsaveall">全部の枠を保存</button><button id="nnload">ファイルから読込</button></div>
   <label class="nncount" id="nncount">学習する試合数：<b id="nnnum"></b><input type="range" id="nnrange" step="1"></label>

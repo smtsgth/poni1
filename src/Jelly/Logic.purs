@@ -23,11 +23,8 @@ module Jelly.Logic
   , resetBoard
   , input
   , update
-  , speed
-  , childOf, ghostCells, grounded, inDanger
-  , setCell, fits, move, rotate
-  , fallOffset
   , pairAt
+  , childOf, ghostCells, inDanger, fallOffset
   ) where
 
 import Prelude
@@ -36,12 +33,12 @@ import Data.Array (any, concat, elem, filter, foldl, length, mapMaybe, mapWithIn
 import Data.Int (floor, toNumber)
 import Data.Maybe (Maybe(..), fromMaybe, isJust, isNothing, maybe)
 import Data.Tuple (Tuple(..), fst, snd)
+import Jelly.AI (Brain, deathReward, rewardOf)
 import Jelly.AI as AI
-import Jelly.AI.Neural (Brain, rewardOf, deathReward)
-import Jelly.AI.Sim (toI)
 import Jelly.Config (fallAccel, fallMs, garbageDropMax, garbageJitter, hardDropPoints, levelEveryMs, levelEveryPoints, lockMs, lockResets, lookAheadWaitMs, maxSpeedLevel, maxTries, neuralLevel, noMinChain, pairLevelStepMs, pairMinMs, pairStartMs, softDropMs, softDropPoints, softLockMs, squashMs, thinkLight)
-import Jelly.Core (AiPlan, Board, Cell, Experience, Grid, Pair, Phase(..), Piece, clearScore, dxOf, dyOf, garbageFor, ix, allCells, byColumns, cellAt, cellIx, clearedBy, colOf, colorAt, cols, emptyGrid, findGroups, garb, newCell, nextRand, randoms, rowOf, rows, spawnX, spawnY, turns)
+import Jelly.Core (AiPlan, Board, Cell, Experience, Grid, Pair, Phase(..), Piece, allCells, byColumns, cellAt, cellIx, clearScore, clearedBy, colOf, colorAt, cols, dxOf, dyOf, emptyGrid, findGroups, garb, garbageFor, ix, newCell, nextRand, randoms, rowOf, rows, spawnX, spawnY, turns)
 import Jelly.Effects (ageParticles, ageTexts, chainText, sparks)
+import Jelly.Sim (toI)
 
 -- | What a board needs to know about the game around it. `brain` is the neural
 -- | CPU's network, if there is one; `quick` means CPUs act without any delay and
@@ -60,6 +57,8 @@ data Action = ALeft | ARight | ADown | ARotR | ARotL | AHard
 
 derive instance eqAction :: Eq Action
 
+-- | The result of advancing a board: the new board and what happened (for sound, effects,
+-- | and learning); the caller must handle the events.
 type Step = { b :: Board, evs :: Array Ev }
 
 -- | Offsets that keep the random draws for garbage and sparks apart from the board's
@@ -74,13 +73,12 @@ sparkSalt = 97
 noTarget :: Int
 noTarget = -1
 
--- | The result of advancing a board: the new board and what happened (for sound, effects,
--- | and learning); the caller must handle the events.
 -- | A step with no events.
 quiet :: Board -> Step
 quiet b = { b, evs: [] }
 
-pairAt :: Env -> Int -> Pair
+-- | The `i`th pair of the queue.
+pairAt :: forall r. { pairs :: Array Pair | r } -> Int -> Pair
 pairAt env i = fromMaybe { a: 0, b: 0 } (env.pairs !! i)
 
 newBoard :: Int -> Maybe Int -> Int -> Board

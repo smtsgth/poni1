@@ -29,6 +29,7 @@
             "partial",
             "prelude",
             "random",
+            "record",
             "refs",
             "st",
             "strings",
@@ -1310,6 +1311,16 @@
         "effect",
         "integers",
         "prelude"
+      ]
+    },
+    "record": {
+      "type": "registry",
+      "version": "4.0.1",
+      "integrity": "sha256-HcobvK5HoDEmh5pT9A2LgUujPiEbKlVOFZ+3qWnKbRI=",
+      "dependencies": [
+        "functions",
+        "prelude",
+        "unsafe-coerce"
       ]
     },
     "refs": {

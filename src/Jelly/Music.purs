@@ -1,8 +1,7 @@
--- | ## How the music plays
+-- | Background music: the player of the five songs (`Jelly.Songs`), which run 5-7 minutes on
+-- | sampled instruments.
 -- |
--- | Nothing is recorded: a song (`Songs.purs`) is a set of numbers and rhythm patterns, and
--- | `Compose.arrange` turns it into a list of sections (intro, themes, bridge, ending).
--- | The player here steps through it one sixteenth note at a time. `tick` (called every
+-- | It steps through a song's sections one sixteenth note at a time. `tick` (called every
 -- | `tickMs`) schedules every step that falls within the next `lookAhead` on the audio clock
 -- | (`Sound.now`), which keeps the timing exact even if the page stutters; `playStep` then
 -- | starts the drums, bass, chords, arpeggio and melody of that step.
@@ -11,10 +10,6 @@
 -- | `token` numbers each start, so that a late "instruments loaded" or "song ended"
 -- | answer from an older start is ignored. How loud each part is, how long its notes are
 -- | held and when the parts join are set in `Jelly.SoundMix`.
--- |
--- | Background music: five original songs composed from chord progressions and
--- | seeded motifs, arranged to run 5-7 minutes and played on sampled instruments.
--- | This module is the player; the songs and their composition live under Jelly.Music.
 module Jelly.Music
   ( MState
   , Bgm(..)
@@ -39,11 +34,10 @@ import Effect (Effect)
 import Effect.Ref (Ref)
 import Effect.Ref as Ref
 import Jelly.Dom (after)
-import Jelly.Music.Compose (Part(..), Sec, arrange, ch, chordAt, chordSemis, degreesPerOctave, fdiv, introBars, octave, scaleOf, semi, songSeconds, stepsPerBar, stepsPerBeat)
+import Jelly.Songs (Part(..), Sec, Song, arrange, ch, chordAt, chordSemis, degreesPerOctave, fdiv, introBars, octave, scaleOf, semi, songSeconds, songs, stepsPerBar, stepsPerBeat)
+import Jelly.Sound as A
 import Jelly.SoundMix (arpFrom, arpOrder, doubleEvery, held, maxChordSteps, mix, ringOut, songGapMs, voiceTop)
 import Jelly.Text as T
-import Jelly.Music.Songs (Song, songs)
-import Jelly.Sound as A
 
 -- ---- timing ----
 
@@ -80,7 +74,6 @@ songTitles = map (\s -> { name: s.name, seconds: songSeconds s }) songs
 
 -- | What to play: every song in turn (`AllSongs`), one song on repeat, or none. Saved as
 -- | "seq", the song number, or "off".
--- | Every song in turn, one song on repeat, or silence.
 data Bgm = AllSongs | OneSong Int | NoBgm
 
 derive instance eqBgm :: Eq Bgm

@@ -1,5 +1,5 @@
 -- | The neural CPU's weights that come with the app (brain number 0, `Jelly.Brains`). They were
--- | grown from the values a one-pair search finds: the teacher (`Jelly.AI.Teacher`) rates every
+-- | grown from the values a one-pair search finds: the teacher (in `Jelly.AI`) rates every
 -- | placement, and for the best placement of the next pair the network itself is asked about the
 -- | board left, and a fresh network learns all of those answers. In games of 120 seconds they
 -- | average a longest chain of about 6 with the strong thinking setting (about 5.2 without

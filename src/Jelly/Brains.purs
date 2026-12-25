@@ -1,55 +1,44 @@
--- | Storage layout, all in the browser's local storage:
+-- | The neural CPU's weights ("brains") kept in the browser: any number of them, each with a
+-- | number, a name, its games and its network, and one of them in use.
+-- |
+-- | Brain number 0 is built into the app (`Jelly.Preset`): it is not stored, and it is never
+-- | changed (play does not teach it; training and copying work on a copy).
+-- |
+-- | What is kept in the browser's local storage:
 -- |   jelly-nn-ids          the brain numbers, comma-separated
--- |   jelly-nn-<id>         the network, as base64 text of a safetensors file
--- |   jelly-nn-name-<id>    its name
+-- |   jelly-nn-<id>         the brain, as base64 text of a safetensors file
+-- |   jelly-nn-name-<id>    its name, as earlier versions kept it
 -- |   jelly-nn-cur          the number of the brain in use
 -- |   jelly-nnlearn         "1" if play teaches the brain (one setting for all brains; off
 -- |                         unless chosen, as play weakens trained weights)
 -- |   jelly-nnlearn-reset   "1" once the setting saved by earlier versions (on by itself)
 -- |                         has been turned off
 -- |   jelly-builtin         "1" once the built-in weights have been made the brain in use
--- | Older versions stored the network as JSON or as one line of numbers; `loadSlot` still
--- | reads those. Networks read from a file with fewer inputs are widened (`Net.widen`).
--- |
--- | Brain number 0 is built into the app (`Jelly.Preset`): it is not stored, and it is never
--- | changed (play does not teach it; training and copying work on a copy).
--- |
--- | Neural CPU weights kept in the browser: any number of saved brains, one of
--- | them in use. Each brain has a number, a name, its games and its network.
+-- | Older versions stored the network as JSON or as one line of numbers; `loadStored` still
+-- | reads those. Networks with fewer inputs than this game uses are widened (`Net.widen`).
 module Jelly.Brains
-  ( Slot
-  , slots
-  , loadBrain
-  , openBrain
-  , loadSlot
-  , saveSlot
-  , deleteSlot
-  , setCurrent
-  , newBrain
-  , builtinId
-  , learnSetting
-  , saveLearn
-  , brainsList
-  , fromFile
-  , defaultName
+  ( Slot, slots, brainsList
+  , builtinId, nameMax, defaultName, newBrain, fromFile
+  , loadBrain, openBrain, saveSlot, deleteSlot, setCurrent
+  , learnSetting, saveLearn
   ) where
 
 import Prelude
 
-import Data.Array (cons, filter, find, head, mapMaybe, sort)
+import Data.Array (cons, elem, filter, head, mapMaybe, sort)
 import Data.Foldable (maximum)
 import Data.Int (fromString)
 import Data.Maybe (Maybe(..), fromMaybe)
-import Data.String (Pattern(..), contains, joinWith, split)
+import Data.String (Pattern(..), joinWith, split)
 import Data.String.CodeUnits (take)
 import Data.Traversable (for)
 import Effect (Effect)
-import Jelly.AI.Features (nFeatures)
-import Jelly.AI.Neural (Memory, newNet)
 import FFI.Files as F
+import Jelly.AI (Memory, newNet)
 import Jelly.Dom (flagText, isFlagOn, storeGet, storeSet)
 import Jelly.Net as Net
 import Jelly.Preset as Preset
+import Jelly.Sim (nFeatures)
 import Jelly.Text as T
 
 -- | What the list of saved brains shows.
@@ -95,9 +84,17 @@ defaultName id = T.newWeights <> show id
 netSeed :: Int
 netSeed = 2024
 
--- | The built-in brain's name, games and network.
-builtin :: Maybe { name :: String, games :: Int, net :: Net.Net }
-builtin = map (\b -> { name: T.builtinWeights, games: Preset.games, net: Net.widen nFeatures (netOf b) }) (head (F.parseBase64 Preset.weights))
+-- | Names longer than this are cut when they are read.
+nameMax :: Int
+nameMax = 12
+
+-- | A brain that was read, made fit for this game: its network widened, its name cut short.
+fit :: F.Brain -> F.Brain
+fit b = b { name = take nameMax b.name, net = Net.widen nFeatures b.net }
+
+-- | The built-in brain.
+builtin :: Maybe F.Brain
+builtin = map (\b -> (fit b) { name = T.builtinWeights, games = Preset.games }) (head (F.parseBase64 Preset.weights))
 
 -- | A brain that has learned nothing yet.
 newBrain :: Int -> String -> Memory
@@ -111,28 +108,25 @@ ids = (sort <<< mapMaybe fromString <<< split (Pattern ",")) <$> storeGet idsKey
 writeIds :: Array Int -> Effect Unit
 writeIds = storeSet idsKey <<< joinWith "," <<< map show
 
--- | Name, games and network of a brain: the built-in one, or one kept in storage.
-loadSlot :: Int -> Effect (Maybe { name :: String, games :: Int, net :: Net.Net })
+-- | A brain by its number: the built-in one, or one kept in storage.
+loadSlot :: Int -> Effect (Maybe F.Brain)
 loadSlot id = if id == builtinId then pure builtin else loadStored id
 
--- | A brain kept in storage.
-loadStored :: Int -> Effect (Maybe { name :: String, games :: Int, net :: Net.Net })
+-- | A brain kept in storage. Its text is base64 of a safetensors file; earlier versions kept
+-- | JSON, and before that "games;numbers".
+loadStored :: Int -> Effect (Maybe F.Brain)
 loadStored id = do
   name <- storeGet (nameKey id) ""
   raw <- storeGet (slotKey id) ""
   let
-    called n = if n == "" then defaultName id else n
-  pure
-    if take 1 raw == "{" then
-      -- the form before safetensors: a JSON text
-      map (\b -> { name: called b.name, games: b.games, net: Net.widen nFeatures (netOf b) }) (head (F.parseBrains raw))
-    else if not (contains (Pattern ";") raw) then
-      -- the current form: base64 text of a safetensors file
-      map (\b -> { name: called b.name, games: b.games, net: Net.widen nFeatures (netOf b) }) (head (F.parseBase64 raw))
-    else case split (Pattern ";") raw of
-      -- the form of earlier versions: games, then the numbers in one line
-      [ games, text ] | Just net <- Net.fromText text -> Just { name: called name, games: fromMaybe 0 (fromString games), net: Net.widen nFeatures net }
-      _ -> Nothing
+    found
+      | take 1 raw == "{" = head (F.parseBrains raw)
+      | otherwise = case split (Pattern ";") raw of
+          [ _ ] -> head (F.parseBase64 raw)
+          [ games, text ] -> map (\net -> { name, games: fromMaybe 0 (fromString games), net }) (Net.fromText text)
+          _ -> Nothing
+    named b = if b.name == "" then b { name = defaultName id } else b
+  pure (map (named <<< fit) found)
 
 -- | All brains, the built-in one first, then the stored ones by number.
 slots :: Effect (Array Slot)
@@ -146,7 +140,7 @@ saveSlot :: Memory -> Effect Unit
 saveSlot m = when (m.id /= builtinId) do
   storeSet (slotKey m.id) (F.brainBase64 m)
   is <- ids
-  when (find (_ == m.id) is == Nothing) (writeIds (is <> [ m.id ]))
+  unless (elem m.id is) (writeIds (is <> [ m.id ]))
 
 -- | Forget a stored brain (its number leaves the list and the network is emptied).
 deleteSlot :: Int -> Effect Unit
@@ -196,23 +190,19 @@ loadBrain = do
     saveLearn false
   cur <- fromMaybe builtinId <<< fromString <$> storeGet currentKey (show builtinId)
   all' <- ids
-  let pick = if cur == builtinId || find (_ == cur) all' /= Nothing then cur else fromMaybe builtinId (maximum all')
+  let pick = if cur == builtinId || elem cur all' then cur else fromMaybe builtinId (maximum all')
   loaded <- openBrain pick
   learn <- learnSetting
   pure (fromMaybe ((newBrain firstId (defaultName firstId)) { learn = learn }) loaded)
 
--- | The network inside a parsed file entry.
-netOf :: F.Raw -> Net.Net
-netOf b = { inp: b.inp, hid: b.hid, w1: b.w1, b1: b.b1, w2: b.w2, b2: b.b2 }
-
 -- | Every saved brain, for a file.
-brainsList :: Effect (Array { name :: String, games :: Int, net :: Net.Net })
+brainsList :: Effect (Array F.Brain)
 brainsList = do
   is <- ids
   found <- for is loadSlot
   pure (mapMaybe identity found)
 
--- | The brains read from a file, ready to be saved under new numbers. Networks
--- | with fewer inputs than this game uses are widened; ones with more are left out.
-fromFile :: Array F.Raw -> Array { name :: String, games :: Int, net :: Net.Net }
-fromFile raws = map (\b -> { name: b.name, games: b.games, net: Net.widen nFeatures (netOf b) }) (filter (\b -> b.inp <= nFeatures) raws)
+-- | The brains read from a file, ready to be saved under new numbers. Ones whose network has
+-- | more inputs than this game uses are left out.
+fromFile :: Array F.Brain -> Array F.Brain
+fromFile = map fit <<< filter (\b -> b.net.inp <= nFeatures)

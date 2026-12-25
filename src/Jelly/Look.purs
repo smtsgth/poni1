@@ -1,8 +1,8 @@
 -- | How the game looks: the colours and proportions of the jellies and their faces, the
 -- | pops, lights and chain words, the marks on the board and the next-pair preview. Change a
--- | value here to change the look. The drawing itself is in `Jelly.Render` and
--- | `Jelly.Render.*`; where things go on the screen is in `Jelly.View` and `index.html`; the
--- | backgrounds are in `Jelly.Backgrounds` and `Jelly.Background.*`.
+-- | value here to change the look. The drawing itself is in `Jelly.Render`; where things go
+-- | on the screen is in `Jelly.View` and `index.html`; the backgrounds are in
+-- | `Jelly.Backgrounds` and `Jelly.Paintings`.
 module Jelly.Look where
 
 -- ---- jelly colours ----
