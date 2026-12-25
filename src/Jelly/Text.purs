@@ -328,3 +328,76 @@ needsWorker = "手本をまねるには Worker が必要です（サーバー経
 
 workerStopped :: String
 workerStopped = "Worker が止まったので手本まねを終えました"
+
+-- ---- records ----
+
+recordScore :: String
+recordScore = "ハイスコア"
+
+recordChain :: String
+recordChain = "最大連鎖"
+
+recordSent :: String
+recordSent = "送ったおじゃま"
+
+recordBig :: String
+recordBig = "一撃のおじゃま"
+
+recordGroups :: String
+recordGroups = "同時消し"
+
+recordPopped :: String
+recordPopped = "消した数"
+
+recordClears :: String
+recordClears = "全消し"
+
+pointsScored :: Int -> String
+pointsScored n = show n <> "点"
+
+chains :: Int -> String
+chains n = show n <> "連鎖"
+
+pieces :: Int -> String
+pieces n = show n <> "個"
+
+groupsAtOnce :: Int -> String
+groupsAtOnce n = show n <> "組"
+
+times :: Int -> String
+times n = show n <> "回"
+
+noRecords :: String
+noRecords = "まだ記録がありません。にんげんが遊ぶと、ここに並びます。"
+
+watch :: String
+watch = "▶ 見る"
+
+-- | How a game went for the person: alone, won, lost or drawn.
+match :: forall r. { players :: Int, result :: Int | r } -> String
+match m
+  | m.players <= 1 = "ひとり"
+  | otherwise = show m.players <> "人 " <> (if m.result > 0 then "かち" else if m.result < 0 then "まけ" else "ひきわけ")
+
+totals :: forall r. { games :: Int, wins :: Int, losses :: Int, popped :: Int, sent :: Int, clears :: Int, secs :: Int | r } -> String
+totals t = "通算：" <> show t.games <> "試合（" <> show t.wins <> "勝" <> show t.losses <> "敗）　消した数 " <> show t.popped
+  <> "　送ったおじゃま " <> show t.sent <> "　全消し " <> show t.clears <> "回　遊んだ時間 " <> show (t.secs / 60) <> "分"
+
+chainTotals :: Array { length :: String, count :: Int } -> String
+chainTotals cs = "連鎖の回数：" <> joinWith "　" (map (\c -> c.length <> "連鎖 " <> show c.count) cs)
+
+orLonger :: Int -> String
+orLonger n = show n <> "以上の"
+
+replaySpeed :: Int -> String
+replaySpeed n = "×" <> show n
+
+replayName :: Int -> String -> String
+replayName i name = "P" <> show i <> " " <> name
+
+replayEnd :: String
+replayEnd = "おわり"
+
+noReplay :: String
+noReplay = "再生なし"
+

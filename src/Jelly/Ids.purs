@@ -111,6 +111,22 @@ setupSlot = "setupslot"
 pauseSlot :: String
 pauseSlot = "pauseslot"
 
+-- | The records' tab: its kinds, its list and totals; and the speed of a replay.
+recordKinds :: String
+recordKinds = "reccats"
+
+recordList :: String
+recordList = "reclist"
+
+recordTotals :: String
+recordTotals = "rectotals"
+
+speedBox :: String
+speedBox = "speed"
+
+speedButtons :: String
+speedButtons = "speeds"
+
 -- | The buttons for what the tactics CPU goes for.
 chainsOn :: String
 chainsOn = "tcon"

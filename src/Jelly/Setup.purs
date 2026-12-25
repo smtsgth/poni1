@@ -6,10 +6,10 @@ module Jelly.Setup (wireControls, renderSetup) where
 
 import Prelude
 
-import Data.Array (elem, filter, head, length, mapWithIndex, modifyAt, updateAt, zip, (!!), (..))
-import Data.Foldable (for_)
+import Data.Array (elem, filter, head, length, mapWithIndex, modifyAt, null, updateAt, zip, (!!), (..))
+import Data.Foldable (for_, traverse_)
 import Data.Int (floor, fromString, round, toNumber)
-import Data.Maybe (Maybe(..), fromMaybe)
+import Data.Maybe (Maybe(..), fromMaybe, isJust)
 import Data.Number (log, log10e, pow)
 import Data.Number as Number
 import Data.Number.Format (toString)
@@ -23,19 +23,20 @@ import FFI.Files as F
 import Jelly.App (App, G, applyTile, draw, seatsInPlay)
 import Jelly.Backgrounds (names, setPage, tiles)
 import Jelly.Brains (brainsList, builtinId, defaultName, deleteSlot, fromFile, learnSetting, nameMax, newBrain, saveLearn, slots)
-import Jelly.Config (Range, Traits, alarmRange, cpuSlots, fallRange, maxMinChain, maxPlayers, neuralLevel, noMinChain, ordinaryTraits, popRange, thinkBest, thinkLight, usualLevel, volumeRange, waitRange)
+import Jelly.Config (Range, Traits, alarmRange, chainCounts, cpuSlots, fallRange, maxMinChain, maxPlayers, neuralLevel, noMinChain, ordinaryTraits, popRange, replaySpeeds, thinkBest, thinkLight, usualLevel, volumeRange, waitRange)
 import Jelly.Dom as D
-import Jelly.Game (build, start, togglePause)
+import Jelly.Game (build, start, togglePause, watch)
 import Jelly.Ids as Id
 import Jelly.Music as Music
 import Jelly.Players (Seat(..), controlsHelp, cpuName, parseSeat, playerName, seatChoices, seatCode)
 import Jelly.Practice (endPractice, freshId, imitate, keep, offerWeights, practice, progress, renderBrain, useBrain, useNew)
+import Jelly.Records as Records
 import Jelly.Settings (Settings)
 import Jelly.Settings as S
 import Jelly.Sound as A
 import Jelly.SoundMix (volumeTest)
 import Jelly.Text as T
-import Jelly.View (Panel(..), placeSettings, showPanel, showTab, tabs)
+import Jelly.View (Panel(..), placeSettings, recordsTab, showPanel, showTab, tabs)
 
 -- | Connect everything.
 wireControls :: App -> Settings -> Effect Unit
@@ -113,6 +114,7 @@ wireSetup app g = do
   for_ [ Id.start, Id.again ] \id -> D.onClickId id (start app)
   for_ [ Id.back, Id.menu, Id.quit ] \id -> D.onClickId id (showSetup app)
   for_ (0 .. (tabs - 1)) \k -> D.onClickId (Id.tabButton k) (showTab k)
+  wireRecords app
   for_ [ Id.pause, Id.resume ] \id -> D.onClickId id (togglePause app)
 
 -- | Show a seat menu per player, the controls line, what 連鎖縛り does, and the weights in use.
@@ -170,11 +172,74 @@ renderNotes app = do
 showSetup :: App -> Effect Unit
 showSetup app = do
   Ref.modify_ (_ { running = false, paused = false }) app.g
+  -- after a replay the boards are those of the replayed game
+  Ref.read app.watching >>= \w -> when (isJust w) do
+    D.setHiddenId Id.speedBox true
+    build app
   A.resume
   D.setHiddenId Id.pauseOverlay true
   placeSettings false
   showPanel SetupPanel
   renderSetup app
+
+-- ---- the records ----
+
+-- | The records' tab is filled when it is opened: a button for each measure, the best games
+-- | by the one chosen, each with a way to watch it, and the totals.
+wireRecords :: App -> Effect Unit
+wireRecords app = do
+  chosen <- Ref.new 0
+  kinds <- D.byId Id.recordKinds
+  buttons <- for (mapWithIndex Tuple Records.categories) \(Tuple i c) -> do
+    button <- D.create "button" [ Tuple "type" "button" ] c.name
+    D.appendTo kinds button
+    pure (Tuple i button)
+  let
+    render = do
+      i <- Ref.read chosen
+      for_ buttons \(Tuple k button) -> D.setAttr button "aria-pressed" (show (k == i))
+      for_ (Records.categories !! i) (renderRanking app)
+  for_ buttons \(Tuple i button) -> D.onClick button (Ref.write i chosen *> render)
+  D.onClickId (Id.tabButton recordsTab) render
+  speeds <- D.byId Id.speedButtons
+  faster <- for replaySpeeds \n -> do
+    button <- D.create "button" [ Tuple "type" "button" ] (T.replaySpeed n)
+    D.appendTo speeds button
+    pure (Tuple n button)
+  for_ faster \(Tuple n button) -> D.onClick button do
+    Ref.modify_ (map (_ { speed = n })) app.watching
+    for_ faster \(Tuple k other) -> D.setAttr other "aria-pressed" (show (k == n))
+  for_ [ Id.start, Id.again ] \id -> D.onClickId id (D.setHiddenId Id.speedBox true)
+  -- a replay starts at the plain speed
+  D.onClickId Id.recordList do
+    watching <- Ref.read app.watching
+    for_ watching \w -> do
+      D.setHiddenId Id.speedBox false
+      for_ faster \(Tuple k other) -> D.setAttr other "aria-pressed" (show (k == w.speed))
+
+renderRanking :: App -> Records.Category -> Effect Unit
+renderRanking app c = do
+  records <- Records.load
+  list <- D.byId Id.recordList
+  D.clear list
+  let best = Records.ranking c records.entries
+  when (null best) $ D.create "li" [] T.noRecords >>= D.appendTo list
+  for_ (mapWithIndex Tuple best) \(Tuple i e) -> do
+    row <- D.create "li" [] ""
+    for_ [ show (i + 1), c.say (c.value e), T.match e, e.date ] \text -> D.create "span" [] text >>= D.appendTo row
+    kept <- Records.hasReplay e.replay
+    button <- D.create "button" [ Tuple "type" "button" ] (if kept then T.watch else T.noReplay)
+    D.setDisabled button (not kept)
+    D.onClick button (Records.loadReplay e.replay >>= traverse_ (watch app))
+    D.appendTo row button
+    D.appendTo list row
+  let t = records.totals
+  totals <- D.byId Id.recordTotals
+  D.clear totals
+  D.create "div" [] (T.totals t) >>= D.appendTo totals
+  let
+    counted = mapWithIndex (\i n -> { length: if i == chainCounts - 1 then T.orLonger chainCounts else show (i + 1), count: n }) t.chains
+  D.create "div" [] (T.chainTotals (filter (\x -> x.count > 0) counted)) >>= D.appendTo totals
 
 -- ---- the side panel ----
 

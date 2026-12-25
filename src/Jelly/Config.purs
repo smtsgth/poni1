@@ -138,6 +138,29 @@ softLockMs = 120.0
 lockResets :: Int
 lockResets = 15
 
+-- ---- records ----
+
+-- | How many games each ranking keeps.
+rankingSize :: Int
+rankingSize = 50
+
+-- | In a replay, the share of a pair's time spent going across before it comes down.
+replayMoveShare :: Number
+replayMoveShare = 0.4
+
+-- | How many characters of replays are kept at most (the browser's storage is small, and
+-- | the neural CPU's weights live there too).
+replayBudget :: Int
+replayBudget = 1500000
+
+-- | How many times faster a replay can be run.
+replaySpeeds :: Array Int
+replaySpeeds = [ 1, 2, 4 ]
+
+-- | Chains are counted by length up to this; longer ones count with it.
+chainCounts :: Int
+chainCounts = 12
+
 -- ---- CPUs ----
 
 -- | How many sets of settings for the ordinary CPUs can be kept, and the longest name of one.

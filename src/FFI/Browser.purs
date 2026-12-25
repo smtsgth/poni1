@@ -1,4 +1,4 @@
-module FFI.Browser (cssNumber, gamepads, toDataURL, keepAwake, letSleep) where
+module FFI.Browser (cssNumber, gamepads, toDataURL, keepAwake, letSleep, today) where
 
 import Prelude (Unit)
 
@@ -21,3 +21,6 @@ foreign import keepAwake :: Effect Unit
 
 -- | Let the tab be frozen again.
 foreign import letSleep :: Effect Unit
+
+-- | Today's date and the time of day, short ("12/25 20:41").
+foreign import today :: Effect String

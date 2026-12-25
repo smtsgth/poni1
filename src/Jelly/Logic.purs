@@ -24,6 +24,7 @@ module Jelly.Logic
   , input
   , update
   , pairAt
+  , lock
   , childOf, ghostCells, inDanger, fallOffset
   ) where
 
@@ -55,7 +56,7 @@ type Env = { pairs :: Array Pair, players :: Int, elapsed :: Number, brain :: Ma
 -- | it is for, its placement counter, the grid, the pair to place, the next pair and the seed.
 type Thought = { idx :: Int, qi :: Int, grid :: Array Int, cur :: Piece, nx :: Pair, seed :: Int }
 
-data Ev = EvThink Thought | EvMove | EvRotate | EvLock | EvChain Int | EvGarbage | EvLose | EvAttack Int | EvLearn Experience
+data Ev = EvThink Thought | EvMove | EvRotate | EvLock Piece | EvPop Int Int | EvChain Int | EvGarbage | EvLose | EvAttack Int | EvLearn Experience
 
 data Action = ALeft | ARight | ADown | ARotR | ARotL | AHard
 
@@ -244,7 +245,7 @@ lock b = case b.cur of
       g1 = if c.y >= 0 then setCell c.x c.y (Just (newCell c.a) { sq = 1.0 }) b.grid else b.grid
       g2 = if cy >= 0 then setCell cx cy (Just (newCell c.b) { sq = 1.0 }) g1 else g1
     in
-      { b: b { grid = gravity g2, cur = Nothing, phase = Settle }, evs: [ EvLock ] }
+      { b: b { grid = gravity g2, cur = Nothing, phase = Settle }, evs: [ EvLock c ] }
 
 -- | Compact every column downward; moved cells get a negative offset so they animate falling.
 gravity :: Grid -> Grid
@@ -298,7 +299,7 @@ popGroups env b gs =
       , held = total - off - att, target = target
       }
   in
-    { b: b1, evs: [ EvChain chain ] <> (if att > 0 then [ EvAttack att ] else []) }
+    { b: b1, evs: [ EvPop (length (clearedBy (colorAt b.grid) gs)) (length gs), EvChain chain ] <> (if att > 0 then [ EvAttack att ] else []) }
   where
   markPop g i = case cellIx g i of
     Just c -> fromMaybe g (updateAt i (Just c { pop = true }) g)

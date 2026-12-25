@@ -100,7 +100,7 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-o
 .stage:has(#ov:not([hidden]) #setup:not([hidden])) .side,.stage:has(#pov:not([hidden])) .side{display:none}
 .stage:has(#ov:not([hidden]) #setup:not([hidden])) #boards,.stage:has(#pov:not([hidden])) #boards{position:absolute;visibility:hidden}
 .stage:has(#ov:not([hidden]) #setup:not([hidden])) .main,.stage:has(#pov:not([hidden])) .main{width:min(880px,calc(100vw - 32px));height:calc(100vh - 44px);height:calc(100dvh - 44px);min-height:420px}
-body:has(#ov:not([hidden]) #setup:not([hidden])) .pad,body:has(#pov:not([hidden])) .pad{display:none}
+body:has(#ov:not([hidden]) #setup:not([hidden])) .pad,body:has(#pov:not([hidden])) .pad,body.watching .pad{display:none}
 #setup,#paused{width:100%;max-width:840px;height:100%;margin:0 auto;gap:8px}
 #setup h2,#paused h2{font-size:24px}
 .slot-settings{flex:1;min-height:0;width:100%;display:flex}
@@ -108,7 +108,9 @@ body:has(#ov:not([hidden]) #setup:not([hidden])) .pad,body:has(#pov:not([hidden]
 .tabs{display:flex;flex-wrap:wrap;gap:4px;justify-content:center}
 .ovb .tabs button{min-height:36px;padding:0 12px;font-size:13px;border-radius:999px;background:#fff;border:2px solid #ffc2d3}
 .ovb .tabs button[aria-pressed=true]{background:#ffd23f;border-color:#2a1638}
-#paused #tab0{display:none}
+#paused #tab0,#paused #tab5{display:none}
+#panel5{height:100%;min-height:0;gap:4px}#reclist{flex:1;min-height:80px;overflow:auto;width:100%;max-width:640px;margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:3px}#reclist li{display:grid;grid-template-columns:2.6em 1fr auto auto auto;gap:8px;align-items:center;background:#fff;color:#2a1638;border-radius:10px;padding:2px 8px;font-size:13px;font-weight:800}.ovb #reclist button,.ovb #reccats button{min-height:30px;padding:0 10px;font-size:12px;box-shadow:none}.ovb #reccats button{background:#fff;border:2px solid #ffc2d3}.ovb #reccats button[aria-pressed=true]{background:#ffd23f;border-color:#2a1638}#reccats{gap:4px}#panel5 p{font-size:12px;line-height:1.5}
+#speeds{gap:4px;margin-top:4px}.side #speeds button{min-width:44px;padding:0 6px}.side #speeds button[aria-pressed=true]{background:#ffd23f}
 .panels{flex:1;min-height:0;overflow:auto;padding:2px}
 .panel{display:flex;flex-direction:column;align-items:center;gap:8px;min-height:100%}
 .panel[hidden]{display:none}
@@ -133,7 +135,7 @@ body:has(#ov:not([hidden]) #setup:not([hidden])) .pad,body:has(#pov:not([hidden]
         <h2>ぷるジェリー</h2>
         <div class="slot-settings" id="setupslot">
 <div id="settings">
-<div class="tabs" role="group" aria-label="設定の分類"><button id="tab0" aria-pressed="true">対戦</button><button id="tab1" aria-pressed="false">ゲーム</button><button id="tab2" aria-pressed="false">通常CPU</button><button id="tab3" aria-pressed="false">ニューラル学習</button><button id="tab4" aria-pressed="false">表示と音</button></div>
+<div class="tabs" role="group" aria-label="設定の分類"><button id="tab0" aria-pressed="true">対戦</button><button id="tab1" aria-pressed="false">ゲーム</button><button id="tab2" aria-pressed="false">通常CPU</button><button id="tab3" aria-pressed="false">ニューラル学習</button><button id="tab4" aria-pressed="false">表示と音</button><button id="tab5" aria-pressed="false">成績</button></div>
 <div class="panels">
 <section class="panel" id="panel0">
         <p>同じ色を4つつなげると消えるよ。消えたあとに落ちたゼリーがまたそろうと連鎖！<br>対戦では連鎖で相手におじゃまゼリーを送れます。</p>
@@ -181,6 +183,11 @@ body:has(#ov:not([hidden]) #setup:not([hidden])) .pad,body:has(#pov:not([hidden]
 </div>
 <p class="credit">BGMの楽器音：FluidR3 GM サウンドフォント（<a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>、<a href="https://github.com/gleitz/midi-js-soundfonts">gleitz/midi-js-soundfonts</a> より）。曲はこのゲームのオリジナルです。</p>
 </section>
+<section class="panel" id="panel5" hidden>
+<div class="row" id="reccats" role="group" aria-label="成績の種類"></div>
+<ol id="reclist"></ol>
+<p id="rectotals"></p>
+</section>
 </div>
 </div>
         </div>
@@ -198,6 +205,7 @@ body:has(#ov:not([hidden]) #setup:not([hidden])) .pad,body:has(#pov:not([hidden]
     <div class="box solo"><b>最大連鎖</b><span id="mc">0</span></div>
     <div class="box solo"><b>ハイスコア</b><span id="hs">0</span></div>
     <div class="box" id="nnlive" hidden><b>自己対戦学習</b><div id="nnlivetxt"></div><button id="nnstop2">とめる</button></div>
+    <div class="box" id="speed" hidden><b>再生の速さ</b><div class="row" id="speeds"></div></div>
     <button id="pz">一時停止</button>
     <button id="menu">設定にもどる</button>
   </div>

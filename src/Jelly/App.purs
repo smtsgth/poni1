@@ -1,6 +1,6 @@
 -- | The running page's state, shared by the game flow, input and screens.
 module Jelly.App
-  ( App, G, newApp
+  ( App, Watching, G, newApp
   , PadSt, padIdle
   , seatsInPlay, ruleOf, weightsOf, playsCard, envOf, ensurePairs
   , modifyBoard, stopSoftDrop, firstHuman
@@ -28,6 +28,8 @@ import Jelly.Ids as Id
 import Jelly.Logic (Action, Env)
 import Jelly.Music as Music
 import Jelly.Players (Keys, Seat, defaultSeat)
+import Jelly.Records (Replay)
+import Jelly.Replay (Cursor, Tape)
 import Jelly.Settings (Choices, Settings)
 import Jelly.View (BoardView, Sizes, drawView)
 import Jelly.View as View
@@ -50,6 +52,9 @@ type G =
       )
   }
 
+-- | A replay being shown: where each board stands, and how many times faster it runs.
+type Watching = { replay :: Replay, cursors :: Array Cursor, speed :: Int }
+
 -- | The state of the running page, all in mutable references (`Ref`) so that event handlers
 -- | and the frame loop share it.
 type App =
@@ -62,6 +67,8 @@ type App =
   , music :: Ref Music.MState
   , brain :: Ref Memory -- the neural CPU's weights on the card: those that learn
   , chosen :: Ref (Array (Maybe Memory)) -- of each board, the weights its seat has chosen instead
+  , tapes :: Ref (Array Tape) -- what each board of the game has done, for the records
+  , watching :: Ref (Maybe Watching) -- the replay being shown, if one is
   , workers :: Ref (Array Worker) -- the practice workers, while they run
   , thinker :: Ref (Maybe (Maybe Worker)) -- the worker that does a neural CPU's looking ahead: not asked for yet, unavailable, or running
   , notify :: String -> Effect Unit -- shows what the music is doing
@@ -85,7 +92,9 @@ newApp set = do
   chosen <- Ref.new []
   workers <- Ref.new []
   thinker <- Ref.new Nothing
-  pure { g, boards, views, sizes, pairs, pads, music, brain, chosen, workers, thinker, notify: setTextId Id.nowPlaying }
+  tapes <- Ref.new []
+  watching <- Ref.new Nothing
+  pure { g, boards, views, sizes, pairs, pads, music, brain, chosen, tapes, watching, workers, thinker, notify: setTextId Id.nowPlaying }
 
 padIdle :: PadSt
 padIdle =

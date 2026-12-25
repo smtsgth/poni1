@@ -12,3 +12,8 @@ export const keepAwake = () => {
   navigator.locks.request("purujelly-practice", () => new Promise(done => { release = done; })).catch(() => {});
 };
 export const letSleep = () => { if (release) { release(); release = null; } };
+
+export const today = () => {
+  const d = new Date(), two = n => String(n).padStart(2, '0');
+  return `${d.getMonth() + 1}/${d.getDate()} ${two(d.getHours())}:${two(d.getMinutes())}`;
+};

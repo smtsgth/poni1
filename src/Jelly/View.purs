@@ -20,6 +20,7 @@ module Jelly.View
   , placeSettings
   , tabs
   , matchTab
+  , recordsTab
   ) where
 
 import Prelude
@@ -263,16 +264,19 @@ showPanel = case _ of
 
 -- ---- the settings' tabs ----
 
--- | The match (players and seats), the game, the ordinary CPUs, the neural CPU's learning
--- | and the looks and sound.
+-- | The match (players and seats), the game, the ordinary CPUs, the neural CPU's learning,
+-- | the looks and sound, and the records.
 tabs :: Int
-tabs = 5
+tabs = 6
 
 matchTab :: Int
 matchTab = 0
 
 gameTab :: Int
 gameTab = 1
+
+recordsTab :: Int
+recordsTab = 5
 
 -- | Show one tab of the settings.
 showTab :: Int -> Effect Unit

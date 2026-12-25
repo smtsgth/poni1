@@ -18,7 +18,7 @@ module Jelly.Dom
   , onClickId, onChange, onInput, onKeyDown, onKeyUp, onHold, onPointerDown, onResize
   -- window, timing, storage
   , windowSize, cssNumber, animate, nowMs, every, after
-  , storeGet, storeSet, flagText, isFlagOn
+  , storeGet, storeSet, storeRemove, flagText, isFlagOn
   -- game controllers
   , Pad, gamepad
   ) where
@@ -58,7 +58,7 @@ import Web.HTML.HTMLInputElement as HI
 import Web.HTML.HTMLSelectElement as HS
 import Web.HTML.Window (document, innerHeight, innerWidth, localStorage, requestAnimationFrame)
 import Web.HTML.Window as Win
-import Web.Storage.Storage (getItem, setItem)
+import Web.Storage.Storage (getItem, removeItem, setItem)
 import Web.UIEvent.KeyboardEvent as KE
 
 -- | One controller read once: `ok` is false when none is connected; the rest say whether each button is held (left, right, down, hard drop, turn right, turn left). Sticks count as the pad directions too.
@@ -318,3 +318,6 @@ gamepad i = do
       , rl: any bt padControls.turnLeft
       }
 
+
+storeRemove :: String -> Effect Unit
+storeRemove k = void $ try (window >>= localStorage >>= removeItem k)
