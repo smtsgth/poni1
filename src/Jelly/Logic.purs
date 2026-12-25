@@ -275,7 +275,8 @@ dropGarbage b =
           let y = rows - 1 - h - k
           in if y < 0 then gg else setCell x y (Just (newCell garb) { oy = -(toNumber rows) - jitter }) gg
       in
-        foldl add g (0 .. (count x - 1))
+        -- a range never is empty (0 .. -1 is [0, -1]), so ask first
+        if count x == 0 then g else foldl add g (0 .. (count x - 1))
     Tuple s' _ = nextRand (b.seed + garbageSalt)
   in
     { b: b { grid = foldl addCol b.grid (0 .. (cols - 1)), pending = b.pending - n, seed = s' }, evs: [ EvGarbage ] }
