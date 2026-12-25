@@ -140,6 +140,13 @@ lockResets = 15
 
 -- ---- CPUs ----
 
+-- | How many sets of settings for the ordinary CPUs can be kept, and the longest name of one.
+cpuSlots :: Int
+cpuSlots = 10
+
+cpuSlotNameMax :: Int
+cpuSlotNameMax = 8
+
 -- | The CPU strengths: three hand-made ones, the neural network, and the chain-building
 -- | teacher (not offered in the menus).
 weakLevel :: Int
@@ -212,7 +219,7 @@ type Traits =
   , aim :: Int -- the shortest chain it goes for (1: it pops whatever it can)
   , links :: Number -- how much neighbours of one colour count (1: as below)
   , low :: Number -- how much a tall or uneven stack counts against a board (1: as below)
-  , danger :: Int -- from this height of the middle column it pops whatever it can
+  , danger :: Int -- from this height of the middle column it pops whatever it can (0: never by height)
   , tactics :: Int -- 1: it decides with the tactics' eyes instead of `aim`, `links`, `low` and `danger`
   }
 
@@ -262,8 +269,8 @@ traitRanges =
   , noise: { lo: 0.0, hi: 600.0, step: 2.0 }
   , next: { lo: 0.0, hi: 1.5, step: 0.05 }
   , aim: { lo: 1.0, hi: toNumber maxMinChain, step: 1.0 }
-  , links: { lo: 0.0, hi: 3.0, step: 0.1 }
-  , low: { lo: 0.0, hi: 3.0, step: 0.1 }
+  , links: { lo: 0.1, hi: 3.0, step: 0.1 }
+  , low: { lo: 0.1, hi: 3.0, step: 0.1 }
   , danger: { lo: 3.0, hi: 12.0, step: 1.0 }
   , tactics: { lo: 0.0, hi: 1.0, step: 1.0 }
   }

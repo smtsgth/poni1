@@ -45,7 +45,7 @@ import Jelly.Settings as S
 import Jelly.Sound as A
 import Jelly.SoundMix (chainBaseHz, chainChord, chainNote, chainNoteGapMs, chainRise, garbageSound, lockSound, loseSound, moveSound, turnSound)
 import Jelly.Text as T
-import Jelly.View (Panel(..), banner, clearBoards, makeBoard, showPanel)
+import Jelly.View (Panel(..), banner, clearBoards, makeBoard, showPanel, placeSettings)
 
 -- ---- events ----
 
@@ -280,6 +280,7 @@ togglePause app = do
     Ref.write g { paused = p } app.g
     D.setTextId Id.pause (if p then T.resume else T.pause)
     D.setHiddenId Id.pauseOverlay (not p)
+    placeSettings p
     if p then A.suspend else A.resume
 
 -- | Best chain and high score in the side panel (shown for one player).

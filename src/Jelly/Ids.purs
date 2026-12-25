@@ -90,6 +90,27 @@ quickOn = "qon"
 quickOff :: String
 quickOff = "qoff"
 
+-- | The tabs of the settings (from 0; the first is the match), the settings as a whole and
+-- | the places on the setup and pause screens that take them.
+tabButton :: Int -> String
+tabButton k = "tab" <> show k
+
+tabPanel :: Int -> String
+tabPanel k = "panel" <> show k
+
+settings :: String
+settings = "settings"
+
+-- | The pause screen's way back to the setup screen.
+quit :: String
+quit = "quit"
+
+setupSlot :: String
+setupSlot = "setupslot"
+
+pauseSlot :: String
+pauseSlot = "pauseslot"
+
 -- | The buttons for what the tactics CPU goes for.
 chainsOn :: String
 chainsOn = "tcon"
@@ -165,6 +186,13 @@ touchTurnRight = "bx"
 -- | The buttons for which strength the card shows.
 cpuButton :: Int -> String
 cpuButton level = "cpu" <> show level
+
+-- | The buttons for the kept sets of settings, and the name of the one in use.
+cpuSlots :: String
+cpuSlots = "cpuslots"
+
+cpuSlotName :: String
+cpuSlotName = "cpuslotname"
 
 cpuKnobs :: String
 cpuKnobs = "cpuknobs"

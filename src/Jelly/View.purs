@@ -16,11 +16,15 @@ module Jelly.View
   , drawView
   , banner
   , showPanel
+  , showTab
+  , placeSettings
+  , tabs
+  , matchTab
   ) where
 
 import Prelude
 
-import Data.Array (length, replicate)
+import Data.Array (length, range, replicate)
 import Data.Foldable (for_)
 import Data.Int (floor, round, toNumber)
 import Data.Tuple (Tuple(..))
@@ -28,7 +32,7 @@ import Effect (Effect)
 import Effect.Ref (Ref)
 import Effect.Ref as Ref
 import Jelly.Core (Board, cols, visibleRows)
-import Jelly.Dom (Element, appendTo, byId, clear, create, cssNumber, setHidden, setHiddenId, setStyle, setText, setTextId, windowSize)
+import Jelly.Dom (Element, appendTo, byId, clear, create, cssNumber, setHidden, setHiddenId, setPressedId, setStyle, setText, setTextId, windowSize)
 import Jelly.Gfx (CanvasEl, Ctx, getContext, newCanvas, setSize)
 import Jelly.Ids as Id
 import Jelly.Logic (Env)
@@ -256,3 +260,31 @@ showPanel = case _ of
     setHiddenId Id.setupBox (not setup)
     setHiddenId Id.resultBox setup
     setHiddenId Id.overlay false
+
+-- ---- the settings' tabs ----
+
+-- | The match (players and seats), the game, the ordinary CPUs, the neural CPU's learning
+-- | and the looks and sound.
+tabs :: Int
+tabs = 5
+
+matchTab :: Int
+matchTab = 0
+
+gameTab :: Int
+gameTab = 1
+
+-- | Show one tab of the settings.
+showTab :: Int -> Effect Unit
+showTab k = for_ (range 0 (tabs - 1)) \i -> do
+  setPressedId (Id.tabButton i) (i == k)
+  setHiddenId (Id.tabPanel i) (i /= k)
+
+-- | The settings are one set of elements, shown on the setup screen and, while a game is
+-- | paused, on the pause screen (without the tab for the match, which is under way).
+placeSettings :: Boolean -> Effect Unit
+placeSettings paused = do
+  host <- byId (if paused then Id.pauseSlot else Id.setupSlot)
+  byId Id.settings >>= appendTo host
+  showTab (if paused then gameTab else matchTab)
+

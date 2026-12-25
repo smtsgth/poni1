@@ -7,11 +7,11 @@
 -- | neural CPU's weights themselves are kept separately (`Jelly.Brains`).
 module Jelly.Settings
   ( Choices, Settings, load
-  , Choice, save, saveTheme, randomTile
+  , Choice, get, save, saveTheme, randomTile
   , hiChoice, playersChoice, seatsChoice, weightsChoice, minChainChoice
   , randomThemeChoice, pageChoice, gridChoice
   , popChoice, dropChoice, quickChoice, waitChoice, thinkChoice, chainsChoice, alarmChoice
-  , stylesChoice, Knob, knobs
+  , stylesChoice, slotChoice, slotNameChoice, Knob, Kind(..), knobs
   , bgmChoice, volumeChoice, sfxVolumeChoice
   ) where
 
@@ -22,12 +22,12 @@ import Data.Int (fromString, round, toNumber)
 import Data.Maybe (Maybe(..), fromMaybe, maybe)
 import Data.Number as Number
 import Data.Number.Format (toString)
-import Data.String (Pattern(..), joinWith, split)
+import Data.String (Pattern(..), joinWith, split, take, trim)
 import Effect (Effect)
 import Jelly.AI (Memory)
 import Jelly.Backgrounds (names, tiles)
 import Jelly.Brains (loadBrain)
-import Jelly.Config (Range, Traits, alarmAt, alarmRange, defaultSfxVolume, defaultVolume, fallMs, fallRange, maxMinChain, maxPlayers, noMinChain, ordinaryTraits, popMs, popRange, thinkBest, thinkLight, traitRanges, volumeRange, waitRange)
+import Jelly.Config (Range, Traits, alarmAt, alarmRange, cpuSlotNameMax, cpuSlots, defaultSfxVolume, defaultVolume, fallMs, fallRange, maxMinChain, maxPlayers, noMinChain, ordinaryTraits, popMs, popRange, thinkBest, thinkLight, traitRanges, volumeRange, waitRange)
 import Jelly.Dom (flagText, isFlagOn, storeGet, storeSet)
 import Jelly.Music (Bgm, bgmCode, parseBgm)
 import Jelly.Players (Seat, defaultSeat, parseSeat, seatCode)
@@ -52,6 +52,7 @@ type Choices r =
   , chains :: Boolean -- the tactics CPU goes for long chains rather than only for the win
   , alarm :: Int -- announced garbage that makes a holding CPU pop what it can
   , styles :: Array Traits -- how the ordinary CPUs play, in the order of their levels
+  , styleSlot :: Int -- which of the kept sets of settings `styles` is (from 0)
   | r
   )
 
@@ -82,13 +83,14 @@ load = do
   think <- get thinkChoice
   chains <- get chainsChoice
   alarm <- get alarmChoice
-  styles <- get stylesChoice
+  styleSlot <- get slotChoice
+  styles <- get (stylesChoice styleSlot)
   bgm <- get bgmChoice
   volume <- get volumeChoice
   sfxVolume <- get sfxVolumeChoice
   brain <- loadBrain
   pure
-    { choices: { hi, players, seats, weights, minChain, theme, randomTheme, page, grid, pop, drop, quick, wait, think, chains, alarm, styles }
+    { choices: { hi, players, seats, weights, minChain, theme, randomTheme, page, grid, pop, drop, quick, wait, think, chains, alarm, styles, styleSlot }
     , bgm, volume, sfxVolume, brain
     }
 
@@ -205,11 +207,18 @@ sfxVolumeChoice = amount "jelly-sfxvol" volumeRange defaultSfxVolume
 
 -- ---- how the ordinary CPUs play ----
 
+-- | How a knob is set: with a slider, with a button each for off and on, or with a slider
+-- | that can also be switched off altogether (to the value given).
+data Kind = Slide | Switch | Optional Number
+
+derive instance eqKind :: Eq Kind
+
 -- | One of the things that can be set about them, a slider each: the name it is stored under,
 -- | its words (`Jelly.Text`), what the slider offers (`Jelly.Config`), where it is kept in
 -- | `Traits`, and how its value is shown.
 type Knob =
-  { code :: String
+  { kind :: Kind
+  , code :: String
   , words :: T.Words
   , range :: Range
   , get :: Traits -> Number
@@ -219,25 +228,36 @@ type Knob =
 
 knobs :: Array Knob
 knobs =
-  [ { code: "delay", words: T.traits.delay, range: traitRanges.delay, get: _.delay, set: \x -> _ { delay = x }, say: millis }
-  , { code: "step", words: T.traits.stepMs, range: traitRanges.stepMs, get: _.stepMs, set: \x -> _ { stepMs = x }, say: millis }
-  , { code: "drop", words: T.traits.drop, range: traitRanges.drop, get: toNumber <<< _.drop, set: \x -> _ { drop = round x }, say: T.dropStyle <<< round }
-  , { code: "tactics", words: T.traits.tactics, range: traitRanges.tactics, get: toNumber <<< _.tactics, set: \x -> _ { tactics = round x }, say: T.tacticsStyle <<< round }
-  , { code: "aim", words: T.traits.aim, range: traitRanges.aim, get: toNumber <<< _.aim, set: \x -> _ { aim = round x }, say: T.aimAt <<< round }
-  , { code: "next", words: T.traits.next, range: traitRanges.next, get: _.next, set: \x -> _ { next = x }, say: percent }
-  , { code: "noise", words: T.traits.noise, range: traitRanges.noise, get: _.noise, set: \x -> _ { noise = x }, say: show <<< round }
-  , { code: "links", words: T.traits.links, range: traitRanges.links, get: _.links, set: \x -> _ { links = x }, say: percent }
-  , { code: "low", words: T.traits.low, range: traitRanges.low, get: _.low, set: \x -> _ { low = x }, say: percent }
-  , { code: "danger", words: T.traits.danger, range: traitRanges.danger, get: toNumber <<< _.danger, set: \x -> _ { danger = round x }, say: T.rowsHigh <<< round }
+  [ { kind: Slide, code: "delay", words: T.traits.delay, range: traitRanges.delay, get: _.delay, set: \x -> _ { delay = x }, say: millis }
+  , { kind: Slide, code: "step", words: T.traits.stepMs, range: traitRanges.stepMs, get: _.stepMs, set: \x -> _ { stepMs = x }, say: millis }
+  , { kind: Slide, code: "drop", words: T.traits.drop, range: traitRanges.drop, get: toNumber <<< _.drop, set: \x -> _ { drop = round x }, say: T.dropStyle <<< round }
+  , { kind: Switch, code: "tactics", words: T.traits.tactics, range: traitRanges.tactics, get: toNumber <<< _.tactics, set: \x -> _ { tactics = round x }, say: T.tacticsStyle <<< round }
+  , { kind: Slide, code: "aim", words: T.traits.aim, range: traitRanges.aim, get: toNumber <<< _.aim, set: \x -> _ { aim = round x }, say: T.aimAt <<< round }
+  , { kind: Slide, code: "next", words: T.traits.next, range: traitRanges.next, get: _.next, set: \x -> _ { next = x }, say: percent }
+  , { kind: Slide, code: "noise", words: T.traits.noise, range: traitRanges.noise, get: _.noise, set: \x -> _ { noise = x }, say: show <<< round }
+  , { kind: Optional 0.0, code: "links", words: T.traits.links, range: traitRanges.links, get: _.links, set: \x -> _ { links = x }, say: percent }
+  , { kind: Optional 0.0, code: "low", words: T.traits.low, range: traitRanges.low, get: _.low, set: \x -> _ { low = x }, say: percent }
+  , { kind: Optional 0.0, code: "danger", words: T.traits.danger, range: traitRanges.danger, get: toNumber <<< _.danger, set: \x -> _ { danger = round x }, say: T.rowsHigh <<< round }
   ]
   where
   millis = T.millis <<< round
   percent x = T.percent (round (x * 100.0))
 
+-- | The set of settings in use, and the names given to the sets.
+slotChoice :: Choice Int
+slotChoice = whole "jelly-cpus-slot" 0 (cpuSlots - 1) 0
+
+slotNameChoice :: Int -> Choice String
+slotNameChoice slot =
+  { key: "jelly-cpus-name-" <> show (slot + 1)
+  , read: \s -> if trim s == "" then T.cpuSlotName (slot + 1) else take cpuSlotNameMax (trim s)
+  , write: identity
+  }
+
 -- | How each of them plays. Only what is not as usual is stored, by name ("delay:300,aim:5"),
 -- | with a semicolon between the strengths; so a name no longer known does no harm.
-stylesChoice :: Choice (Array Traits)
-stylesChoice = { key: "jelly-cpus", read, write }
+stylesChoice :: Int -> Choice (Array Traits)
+stylesChoice slot = { key: if slot == 0 then "jelly-cpus" else "jelly-cpus-" <> show (slot + 1), read, write }
   where
   read s =
     let parts = split (Pattern ";") s
@@ -246,7 +266,7 @@ stylesChoice = { key: "jelly-cpus", read, write }
     [ code, value ] -> do
       knob <- find (\k -> k.code == code) knobs
       x <- Number.fromString value
-      pure (knob.set (within knob.range x) tr)
+      pure (knob.set (if knob.kind == Optional x then x else within knob.range x) tr)
     _ -> Nothing
   write = joinWith ";" <<< zipWith (\usual tr -> joinWith "," (mapMaybe (changed usual tr) knobs)) ordinaryTraits
   changed usual tr knob

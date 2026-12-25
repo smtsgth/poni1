@@ -55,13 +55,13 @@ body:not(.multi) .gar{display:none}
 .box b{display:block;font-size:13px;font-weight:800;opacity:.7}
 .box span{font:22px/1.2 "Mochiy Pop One",sans-serif;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 body.multi .solo{display:none}
-.side label+label,.side #now+label{margin-top:8px}
-.side label{display:block;font-size:13px;font-weight:800;text-align:start}
+.box label+label,.box #now+label{margin-top:8px}
+.box label{display:block;font-size:13px;font-weight:800;text-align:start}
 select,input[type=range]{width:100%;font:500 16px "M PLUS Rounded 1c",sans-serif;min-height:40px;border-radius:10px;border:2px solid var(--well);background:#fff;color:#2a1638;margin-top:2px}
 #nnlivetxt{font-size:12px;margin:4px 0;overflow-wrap:anywhere}
 #now{font-size:13px;margin-top:4px;opacity:.8;overflow-wrap:anywhere}
 .side button,.ovb button{font:800 15px "M PLUS Rounded 1c",sans-serif;border:0;border-radius:14px;min-height:44px;background:#7fe3ee;color:#2a1638;cursor:pointer;padding:0 16px}
-.side button{box-shadow:0 3px 0 #3fb4c4}
+.side button,.box button{box-shadow:0 3px 0 #3fb4c4}
 button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 .ov{position:absolute;inset:0;display:flex;background:repeating-linear-gradient(135deg,rgba(255,252,240,.97) 0 26px,rgba(255,236,244,.97) 26px 52px);color:#2a1638;border-radius:18px;padding:16px;z-index:5;overflow:auto;box-shadow:inset 0 0 0 6px #fff}
 .ov[hidden],.ovb[hidden]{display:none}
@@ -79,26 +79,48 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-o
 #ctl{font-size:13px;opacity:.85}
 .rule{display:flex;flex-direction:column;align-items:center;gap:2px;font-weight:800}.rule label{display:flex;align-items:center;gap:8px}.rule select{width:auto;min-height:34px;padding:0 8px;margin:0}.ovb .rule p{font-size:12px;font-weight:500;line-height:1.4}.rule p:empty,#weightsnote:empty{display:none}.ovb #weightsnote{font-size:12px;line-height:1.4}
 @media(max-width:759px){.ovb{gap:8px}.seat select+select{min-height:32px}}
-.nncard{width:min(100%,640px);background:var(--panel);border-radius:20px;padding:12px 14px;margin-top:16px;box-shadow:0 4px 0 rgba(0,0,0,.15)}.nncard h2,.nncard summary{font:18px "Mochiy Pop One",sans-serif;text-align:center}.nncard h2,.nncard[open] summary{margin:0 0 8px}.nncard summary{cursor:pointer}.nnbox{display:flex;flex-direction:column;align-items:center;gap:6px;width:100%;background:rgba(255,255,255,.6);border-radius:14px;padding:8px 10px;font-size:13px}
-.nncard button{font:800 13px "M PLUS Rounded 1c",sans-serif;border-radius:14px;cursor:pointer}
+.nnbox{display:flex;flex-direction:column;align-items:center;gap:6px;width:100%;background:rgba(255,255,255,.6);border-radius:14px;padding:8px 10px;font-size:13px}
+.nnbox button{font:800 13px "M PLUS Rounded 1c",sans-serif;border-radius:14px;cursor:pointer}
 .nnbox button{min-height:36px!important;font-size:13px!important;padding:0 12px!important;background:#fff!important;color:#2a1638!important;border:2px solid #ffc2d3!important}
 .nnbox button[aria-pressed=true]{background:#ffd23f!important;border-color:#2a1638!important}
 .nnbox button[hidden]{display:none}
 .nncount{display:block;width:100%;font-size:13px;font-weight:800;margin-top:6px;text-align:center}.nncount input{display:block;width:90%;margin:4px auto 0}
 .nnbox input:not([type=range]){width:8em;min-height:36px;font:500 14px "M PLUS Rounded 1c",sans-serif;border-radius:10px;border:2px solid var(--well);padding:0 8px}
-#cpuknobs{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px 20px;width:100%;margin-top:4px}
-.knob{display:block;font-weight:800}.knob b{float:right}.knob input{display:block;min-height:28px;margin:0}.knob small{display:block;font-size:12px;font-weight:500;line-height:1.4}
+#cpuknobs{display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:4px 14px;width:100%;margin-top:2px}#cpuslots{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:3px;width:100%}@media(max-width:759px){#cpuslots{grid-template-columns:repeat(5,minmax(0,1fr))}}.cpuhead{align-items:center;column-gap:24px}.nnbox #cpuslots button{min-height:30px!important;padding:0 2px!important;font-size:11px!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.slotname{display:flex;align-items:center;gap:6px;font-weight:800}.slotname input{min-height:30px!important}#panel2 .nnbox{gap:4px}#panel2 p{font-size:11px;min-height:0}
+.knob{display:block;font-weight:800}.pick{display:flex;gap:4px;justify-content:center;margin:2px 0}.nnbox .pick button{min-height:24px!important;min-width:56px}.knob input:disabled{opacity:.35}.knob b{float:right}.knob input{display:block;min-height:28px;margin:0}.knob small{display:block;font-size:10.5px;font-weight:500;line-height:1.3}
 .nnbox select{width:auto;min-height:36px;font-size:13px;margin:0}
 .nnbox p{min-height:1.4em}
 .row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
 .pad{display:grid;grid-template-columns:repeat(5,minmax(0,64px));gap:8px;margin-top:16px;justify-content:center;width:100%}
 .pad button{height:58px;border:0;border-radius:18px;background:var(--panel);color:var(--ink);font:32px "Mochiy Pop One",sans-serif;box-shadow:0 5px 0 rgba(0,0,0,.25);touch-action:none;cursor:pointer}
 .seg{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}.seg button{padding:0 4px}
-.side .seg button[aria-pressed=true]{background:#ffd23f;color:#2a1638}
+.seg button[aria-pressed=true]{background:#ffd23f;color:#2a1638}
 .pad button:active{transform:translateY(3px);box-shadow:0 2px 0 rgba(0,0,0,.25)}
+/* The settings: tabs, one shown at a time, so that the setup and pause screens fit the window. */
+.stage:has(#ov:not([hidden]) #setup:not([hidden])) .side,.stage:has(#pov:not([hidden])) .side{display:none}
+.stage:has(#ov:not([hidden]) #setup:not([hidden])) #boards,.stage:has(#pov:not([hidden])) #boards{position:absolute;visibility:hidden}
+.stage:has(#ov:not([hidden]) #setup:not([hidden])) .main,.stage:has(#pov:not([hidden])) .main{width:min(880px,calc(100vw - 32px));height:calc(100vh - 44px);height:calc(100dvh - 44px);min-height:420px}
+body:has(#ov:not([hidden]) #setup:not([hidden])) .pad,body:has(#pov:not([hidden])) .pad{display:none}
+#setup,#paused{width:100%;max-width:840px;height:100%;margin:0 auto;gap:8px}
+#setup h2,#paused h2{font-size:24px}
+.slot-settings{flex:1;min-height:0;width:100%;display:flex}
+#settings{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
+.tabs{display:flex;flex-wrap:wrap;gap:4px;justify-content:center}
+.ovb .tabs button{min-height:36px;padding:0 12px;font-size:13px;border-radius:999px;background:#fff;border:2px solid #ffc2d3}
+.ovb .tabs button[aria-pressed=true]{background:#ffd23f;border-color:#2a1638}
+#paused #tab0{display:none}
+.panels{flex:1;min-height:0;overflow:auto;padding:2px}
+.panel{display:flex;flex-direction:column;align-items:center;gap:8px;min-height:100%}
+.panel[hidden]{display:none}
+#panel0{justify-content:safe center}
+#slots{max-width:460px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;width:100%;align-items:start}
+.stack{display:flex;flex-direction:column;gap:10px}
+#settings .box{color:#2a1638;--panel:#fff;box-shadow:0 2px 0 rgba(0,0,0,.12)}
+#panel4 .credit{margin-top:auto}
 .credit{font-size:13px;opacity:.7;margin-top:12px;text-align:center;max-width:640px}
 .credit a{color:inherit}
-@media(max-width:759px){.stage{flex-direction:column;padding:10px;gap:10px}.side{width:100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}}
+@media(max-width:759px){.stage:has(#ov:not([hidden]) #setup:not([hidden])) .main,.stage:has(#pov:not([hidden])) .main{height:calc(100dvh - 60px)}.stage{flex-direction:column;padding:10px;gap:10px}.side{width:100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}#setup h2,#paused h2{font-size:20px}.ovb{gap:6px}}
 @media(prefers-reduced-motion:reduce){.pad button:active{transform:none}}
 </style>
 </head>
@@ -109,46 +131,39 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-o
     <div class="ov" id="ov">
       <div class="ovb" id="setup">
         <h2>ぷるジェリー</h2>
+        <div class="slot-settings" id="setupslot">
+<div id="settings">
+<div class="tabs" role="group" aria-label="設定の分類"><button id="tab0" aria-pressed="true">対戦</button><button id="tab1" aria-pressed="false">ゲーム</button><button id="tab2" aria-pressed="false">通常CPU</button><button id="tab3" aria-pressed="false">ニューラル学習</button><button id="tab4" aria-pressed="false">表示と音</button></div>
+<div class="panels">
+<section class="panel" id="panel0">
         <p>同じ色を4つつなげると消えるよ。消えたあとに落ちたゼリーがまたそろうと連鎖！<br>対戦では連鎖で相手におじゃまゼリーを送れます。</p>
         <div id="np"><button id="np1" data-n="1">1</button><button id="np2" data-n="2">2</button><button id="np3" data-n="3">3</button><button id="np4" data-n="4">4</button></div>
         <div id="slots"></div>
         <p id="weightsnote"></p>
         <div class="rule"><label>連鎖縛り<select id="minchain"></select></label><p id="minchainnote"></p></div>
         <p id="ctl"></p>
-        <button class="big" id="go">スタート</button>
-      </div>
-      <div class="ovb" id="result" hidden>
-        <h2 id="rt"></h2>
-        <p id="rp"></p>
-        <div class="row"><button class="big" id="again">もういちど</button><button id="back">設定にもどる</button></div>
-      </div>
-    </div>
-    <div class="ov" id="pov" hidden><div class="ovb"><h2>一時停止中</h2><p>ひと休みしよう</p><button class="big" id="resume">つづける</button></div></div>
-  </div>
-  <div class="side">
-    <div class="box solo"><b>最大連鎖</b><span id="mc">0</span></div>
-    <div class="box solo"><b>ハイスコア</b><span id="hs">0</span></div>
-    <div class="box" id="nnlive" hidden><b>自己対戦学習</b><div id="nnlivetxt"></div><button id="nnstop2">とめる</button></div>
-    <div class="box"><b>盤面の点</b><div class="seg"><button id="gon" aria-pressed="true">あり</button><button id="goff" aria-pressed="false">なし</button></div></div>
+</section>
+<section class="panel" id="panel1" hidden>
+<div class="cards">
     <div class="box"><label>消えるまでの時間 <b id="popv"></b><input type="range" id="popms"></label><label>落ちる時間（1マス） <b id="dropv"></b><input type="range" id="dropms"></label><label>CPUの操作の遅れ <b id="waitv"></b><input type="range" id="cpuwait"></label><label>CPUが消し始める予告 <b id="alarmv"></b><input type="range" id="alarm"></label></div>
+<div class="stack">
+    <div class="box"><b>盤面の点</b><div class="seg"><button id="gon" aria-pressed="true">あり</button><button id="goff" aria-pressed="false">なし</button></div></div>
     <div class="box"><b>ニューラル・戦術CPUの思考</b><div class="seg"><button id="th0" aria-pressed="true">軽い（先読みなし）</button><button id="th1" aria-pressed="false">ふつう</button><button id="th2" aria-pressed="false">強い</button><button id="th3" aria-pressed="false">最強（手本）</button></div></div>
     <div class="box"><b>戦術CPUの打ち方</b><div class="seg"><button id="tcon" aria-pressed="true">連鎖重視</button><button id="tcoff" aria-pressed="false">勝ち重視</button></div></div>
     <div class="box"><b>CPUの操作遅延</b><div class="seg"><button id="qon" aria-pressed="true">あり</button><button id="qoff" aria-pressed="false">なし</button></div></div>
-    <div class="box"><label>BGM<select id="bgm"></select></label><div id="now">スタートで再生</div><label>BGMの音量<input type="range" id="vol"></label><label>効果音の音量<input type="range" id="sfxvol"></label></div>
-    <div class="box"><label>全体の背景<select id="pagebg"></select></label><label>盤面の背景<select id="bgsel"></select></label></div>
-    <button id="pz">一時停止</button>
-    <button id="menu">設定にもどる</button>
-  </div>
 </div>
-<details class="nncard"><summary>通常CPUの設定</summary>
+</div>
+</section>
+<section class="panel" id="panel2" hidden>
 <div class="nnbox">
-  <div class="row" role="group" aria-label="設定するCPU"><button id="cpu0" aria-pressed="false"></button><button id="cpu1" aria-pressed="false"></button><button id="cpu2" aria-pressed="false"></button></div>
+  <div id="cpuslots" role="group" aria-label="設定の保存枠"></div>
+  <div class="row cpuhead"><label class="slotname">枠の名前<input id="cpuslotname" maxlength="8"></label><div class="row" role="group" aria-label="設定するCPU"><button id="cpu0" aria-pressed="false"></button><button id="cpu1" aria-pressed="false"></button><button id="cpu2" aria-pressed="false"></button></div></div>
   <div id="cpuknobs"></div>
   <button id="cpureset" hidden></button>
-  <p>変えた値はすぐに効き、このブラウザに残ります。「CPUの操作遅延」が「なし」のあいだは、動き出すまでの時間とキーを押す間隔は効きません。</p>
+  <p>変えた値はすぐに効き、選んでいる枠に残ります（1枠に3つの強さ）。操作遅延「なし」では、上の時間2つは効きません。</p>
 </div>
-</details>
-<section class="nncard"><h2>ニューラルCPUの学習</h2>
+</section>
+<section class="panel" id="panel3" hidden>
 <div class="nnbox">
   <b id="nnstat"></b>
   <div class="row"><select id="nnslot" aria-label="使う重み"></select><input id="nnname" aria-label="重みの名前"></div>
@@ -159,6 +174,34 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-o
   <p id="nnprog"></p>
 </div>
 </section>
+<section class="panel" id="panel4" hidden>
+<div class="cards">
+    <div class="box"><label>BGM<select id="bgm"></select></label><div id="now">スタートで再生</div><label>BGMの音量<input type="range" id="vol"></label><label>効果音の音量<input type="range" id="sfxvol"></label></div>
+    <div class="box"><label>全体の背景<select id="pagebg"></select></label><label>盤面の背景<select id="bgsel"></select></label></div>
+</div>
+<p class="credit">BGMの楽器音：FluidR3 GM サウンドフォント（<a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>、<a href="https://github.com/gleitz/midi-js-soundfonts">gleitz/midi-js-soundfonts</a> より）。曲はこのゲームのオリジナルです。</p>
+</section>
+</div>
+</div>
+        </div>
+        <button class="big" id="go">スタート</button>
+      </div>
+      <div class="ovb" id="result" hidden>
+        <h2 id="rt"></h2>
+        <p id="rp"></p>
+        <div class="row"><button class="big" id="again">もういちど</button><button id="back">設定にもどる</button></div>
+      </div>
+    </div>
+    <div class="ov" id="pov" hidden><div class="ovb" id="paused"><h2>一時停止中</h2><div class="slot-settings" id="pauseslot"></div><div class="row"><button class="big" id="resume">つづける</button><button id="quit">設定にもどる</button></div></div></div>
+  </div>
+  <div class="side">
+    <div class="box solo"><b>最大連鎖</b><span id="mc">0</span></div>
+    <div class="box solo"><b>ハイスコア</b><span id="hs">0</span></div>
+    <div class="box" id="nnlive" hidden><b>自己対戦学習</b><div id="nnlivetxt"></div><button id="nnstop2">とめる</button></div>
+    <button id="pz">一時停止</button>
+    <button id="menu">設定にもどる</button>
+  </div>
+</div>
 <div class="pad">
   <button id="bl" aria-label="左へ">◀</button>
   <button id="bd" aria-label="はやく落とす">▼</button>
@@ -166,7 +209,6 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-o
   <button id="bz" aria-label="左回転">↺</button>
   <button id="bx" aria-label="右回転">↻</button>
 </div>
-<p class="credit">BGMの楽器音：FluidR3 GM サウンドフォント（<a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>、<a href="https://github.com/gleitz/midi-js-soundfonts">gleitz/midi-js-soundfonts</a> より）。曲はこのゲームのオリジナルです。</p>
 <script src="js/app.js"></script>
 </body>
 </html>

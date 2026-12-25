@@ -13,6 +13,7 @@ import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Number (log, log10e, pow)
 import Data.Number as Number
 import Data.Number.Format (toString)
+import Data.Traversable (for)
 import Data.Tuple (Tuple(..))
 import Effect (Effect)
 import Effect.Random (randomInt)
@@ -22,7 +23,7 @@ import FFI.Files as F
 import Jelly.App (App, G, applyTile, draw, seatsInPlay)
 import Jelly.Backgrounds (names, setPage, tiles)
 import Jelly.Brains (brainsList, builtinId, defaultName, deleteSlot, fromFile, learnSetting, nameMax, newBrain, saveLearn, slots)
-import Jelly.Config (Range, Traits, alarmRange, fallRange, maxMinChain, maxPlayers, neuralLevel, noMinChain, ordinaryTraits, popRange, thinkBest, thinkLight, usualLevel, volumeRange, waitRange)
+import Jelly.Config (Range, Traits, alarmRange, cpuSlots, fallRange, maxMinChain, maxPlayers, neuralLevel, noMinChain, ordinaryTraits, popRange, thinkBest, thinkLight, usualLevel, volumeRange, waitRange)
 import Jelly.Dom as D
 import Jelly.Game (build, start, togglePause)
 import Jelly.Ids as Id
@@ -34,7 +35,7 @@ import Jelly.Settings as S
 import Jelly.Sound as A
 import Jelly.SoundMix (volumeTest)
 import Jelly.Text as T
-import Jelly.View (Panel(..), showPanel)
+import Jelly.View (Panel(..), placeSettings, showPanel, showTab, tabs)
 
 -- | Connect everything.
 wireControls :: App -> Settings -> Effect Unit
@@ -110,7 +111,8 @@ wireSetup app g = do
       choose app S.minChainChoice (\x -> _ { minChain = x }) n
       renderNotes app
   for_ [ Id.start, Id.again ] \id -> D.onClickId id (start app)
-  for_ [ Id.back, Id.menu ] \id -> D.onClickId id (showSetup app)
+  for_ [ Id.back, Id.menu, Id.quit ] \id -> D.onClickId id (showSetup app)
+  for_ (0 .. (tabs - 1)) \k -> D.onClickId (Id.tabButton k) (showTab k)
   for_ [ Id.pause, Id.resume ] \id -> D.onClickId id (togglePause app)
 
 -- | Show a seat menu per player, the controls line, what 連鎖縛り does, and the weights in use.
@@ -170,6 +172,7 @@ showSetup app = do
   Ref.modify_ (_ { running = false, paused = false }) app.g
   A.resume
   D.setHiddenId Id.pauseOverlay true
+  placeSettings false
   showPanel SetupPanel
   renderSetup app
 
@@ -260,6 +263,7 @@ wireCpus app = do
     Ref.write lv shown
     renderKnobs app lv
   renderKnobs app usualLevel
+  wireCpuSlots app (Ref.read shown >>= renderKnobs app)
   D.onClickId Id.cpuReset do
     lv <- Ref.read shown
     for_ (ordinaryTraits !! lv) \usual -> setStyle app lv (const usual)
@@ -267,28 +271,106 @@ wireCpus app = do
   where
   levels = 0 .. (length ordinaryTraits - 1)
 
+-- | The buttons for the kept sets of settings and the name of the one in use. Another set is
+-- | taken up at once; `redraw` shows it in the knobs.
+wireCpuSlots :: App -> Effect Unit -> Effect Unit
+wireCpuSlots app redraw = do
+  host <- D.byId Id.cpuSlots
+  name <- D.byId Id.cpuSlotName
+  buttons <- for (0 .. (cpuSlots - 1)) \k -> do
+    title <- S.get (S.slotNameChoice k)
+    button <- D.create "button" [ Tuple "type" "button" ] title
+    D.appendTo host button
+    pure (Tuple k button)
+  let
+    press on = do
+      for_ buttons \(Tuple k button) -> D.setAttr button "aria-pressed" (show (k == on))
+      S.get (S.slotNameChoice on) >>= D.setValue name
+  g <- Ref.read app.g
+  press g.styleSlot
+  for_ buttons \(Tuple k button) -> D.onClick button do
+    styles <- S.get (S.stylesChoice k)
+    choose app S.slotChoice (\x -> _ { styleSlot = x }) k
+    Ref.modify_ (_ { styles = styles }) app.g
+    press k
+    redraw
+  D.onInput name \text -> do
+    now <- Ref.read app.g
+    S.save (S.slotNameChoice now.styleSlot) text
+    title <- S.get (S.slotNameChoice now.styleSlot)
+    for_ buttons \(Tuple k button) -> when (k == now.styleSlot) (D.setText button title)
+
 -- | The sliders of one strength, one for each of `Settings.knobs`.
 renderKnobs :: App -> Int -> Effect Unit
 renderKnobs app lv = do
   host <- D.byId Id.cpuKnobs
   D.clear host
   g <- Ref.read app.g
-  for_ (g.styles !! lv) \tr -> for_ S.knobs \knob -> do
-    row <- D.create "label" [ Tuple "class" "knob" ] (knob.words.name <> " ")
-    value <- D.create "b" [] ""
-    el <- D.create "input" [ Tuple "type" "range" ] ""
-    hint <- D.create "small" [] knob.words.hint
-    slider el value { range: knob.range, start: knob.get tr, say: knob.say, move: \x -> setStyle app lv (knob.set x) }
-    for_ [ value, el, hint ] \part -> D.appendTo row part
+  for_ (g.styles !! lv) \tr -> for_ (ordinaryTraits !! lv) \usual -> for_ S.knobs \knob -> do
+    row <- knobRow app lv tr usual knob
     D.appendTo host row
   D.setTextId Id.cpuReset (T.resetCpu (cpuName lv))
   showReset app lv
+
+-- | One setting of the card: its name, what sets it and a word about it.
+knobRow :: App -> Int -> Traits -> Traits -> S.Knob -> Effect D.Element
+knobRow app lv tr usual knob = do
+  -- not a label: a click on the text would press the first button in it
+  row <- D.create (if knob.kind == S.Slide then "label" else "div") [ Tuple "class" "knob" ] (knob.words.name <> " ")
+  hint <- D.create "small" [] knob.words.hint
+  let add part = D.appendTo row part
+  let move x = setStyle app lv (knob.set x)
+  case knob.kind of
+    S.Switch -> do
+      pick <- choices [ Tuple T.tacticsOn 1.0, Tuple T.tacticsOff 0.0 ] (knob.get tr) move
+      add pick
+    S.Slide -> do
+      value <- D.create "b" [] ""
+      el <- D.create "input" [ Tuple "type" "range" ] ""
+      slider el value { range: knob.range, start: knob.get tr, say: knob.say, move }
+      add value
+      add el
+    S.Optional off -> do
+      value <- D.create "b" [] ""
+      el <- D.create "input" [ Tuple "type" "range" ] ""
+      let isOff = knob.get tr == off
+      -- the slider keeps its place while the setting is off, to be taken up again
+      kept <- Ref.new (if isOff then knob.get usual else knob.get tr)
+      slider el value { range: knob.range, start: if isOff then knob.get usual else knob.get tr, say: knob.say, move: \x -> Ref.write x kept *> move x }
+      let
+        shown on = do
+          D.setDisabled el (not on)
+          when (not on) $ D.setText value T.offName
+      shown (not isOff)
+      pick <- choices [ Tuple T.onName true, Tuple T.offName false ] (not isOff) \on -> do
+        x <- Ref.read kept
+        move (if on then x else off)
+        shown on
+        when on $ D.setText value (knob.say x)
+      add value
+      add pick
+      add el
+  add hint
+  pure row
+
+-- | Buttons side by side, one pressed, as `segment` has them.
+choices :: forall a. Eq a => Array (Tuple String a) -> a -> (a -> Effect Unit) -> Effect D.Element
+choices options first act = do
+  host <- D.create "span" [ Tuple "class" "pick" ] ""
+  buttons <- for options \(Tuple name x) -> do
+    button <- D.create "button" [ Tuple "type" "button" ] name
+    D.appendTo host button
+    pure (Tuple button x)
+  let press v = for_ buttons \(Tuple button x) -> D.setAttr button "aria-pressed" (show (x == v))
+  press first
+  for_ buttons \(Tuple button x) -> D.onClick button (press x *> act x)
+  pure host
 
 -- | Change how one strength plays; games in progress follow at once.
 setStyle :: App -> Int -> (Traits -> Traits) -> Effect Unit
 setStyle app lv change = do
   g <- Ref.read app.g
-  choose app S.stylesChoice (\x -> _ { styles = x }) (fromMaybe g.styles (modifyAt lv change g.styles))
+  choose app (S.stylesChoice g.styleSlot) (\x -> _ { styles = x }) (fromMaybe g.styles (modifyAt lv change g.styles))
   showReset app lv
 
 -- | The way back shows only when there is something to undo.

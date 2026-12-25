@@ -10,7 +10,7 @@
 module Jelly.Dom
   -- elements
   ( module Exports
-  , byId, create, appendTo, clear, setText, setAttr, setStyle, setHidden, isHidden
+  , byId, create, appendTo, clear, setText, setAttr, setDisabled, onClick, setStyle, setHidden, isHidden
   , setValue, setOptions
   , setTextId, setHiddenId, setPressedId
   , bodyClass, bodyAttr
@@ -174,6 +174,13 @@ onWindow ty f = do
   addEventListener (EventType ty) l false (Win.toEventTarget w)
 
 -- | Run something when the element with this id is clicked.
+onClick :: Element -> Effect Unit -> Effect Unit
+onClick el f = on "click" el (const f)
+
+-- | Grey an input out, or let it be used again.
+setDisabled :: Element -> Boolean -> Effect Unit
+setDisabled el off = for_ (HI.fromElement el) (HI.setDisabled off)
+
 onClickId :: String -> Effect Unit -> Effect Unit
 onClickId id f = byId id >>= \el -> on "click" el (const f)
 

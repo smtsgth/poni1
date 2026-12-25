@@ -204,12 +204,29 @@ traits =
   , links: { name: "同じ色をくっつける強さ", hint: "大きいほど、同じ色のとなりに置きたがります" }
   , low: { name: "低く平らに積む強さ", hint: "大きいほど、高い列やでこぼこを避けます" }
   , danger: { name: "あぶないと感じる高さ", hint: "×の列がこの高さになると、短い連鎖でも消します" }
-  , tactics: { name: "戦術の目", hint: "両方の盤面を読んで、連鎖の組み立てや攻めどきを決めます。「あり」の間、狙う連鎖・くっつける強さ・低く平らに積む強さ・あぶないと感じる高さは使いません" }
+  , tactics: { name: "戦術の目", hint: "両方の盤面を読んで決めます。「あり」では、狙う連鎖・くっつける・低く積む・高さは使いません" }
   }
+
+-- | What a set of the ordinary CPUs' settings is called until it is given a name.
+cpuSlotName :: Int -> String
+cpuSlotName n = "枠" <> show n
+
+-- | The buttons that switch a setting on or off altogether.
+onName :: String
+onName = "有効"
+
+offName :: String
+offName = "無効"
 
 -- | Whether a CPU decides with the tactics' eyes.
 tacticsStyle :: Int -> String
-tacticsStyle n = if n > 0 then "あり" else "なし"
+tacticsStyle n = if n > 0 then tacticsOn else tacticsOff
+
+tacticsOn :: String
+tacticsOn = "あり"
+
+tacticsOff :: String
+tacticsOff = "なし"
 
 -- | How a CPU lets its pair down: by itself, with the down key held, or at once.
 dropStyle :: Int -> String

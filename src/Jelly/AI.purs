@@ -178,7 +178,7 @@ judge tr minChain danger g0 m a b = map score (place g0 m a b)
 classicPlan :: Int -> Traits -> IGrid -> Piece -> Pair -> Int -> AiPlan
 classicPlan minChain tr g0 cur nx seed =
   let
-    danger = (fromMaybe 0 (heights g0 !! spawnX)) >= tr.danger
+    danger = tr.danger > 0 && (fromMaybe 0 (heights g0 !! spawnX)) >= tr.danger
     best g = foldl (\b m -> maybe b (\o -> max b o.v) (judge tr minChain danger g m nx.a nx.b)) noRating moves
     step acc m =
       case judge tr minChain danger g0 m cur.a cur.b of
