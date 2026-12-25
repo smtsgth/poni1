@@ -336,12 +336,16 @@ wireCpus app = do
   where
   levels = 0 .. (length ordinaryTraits - 1)
 
--- | The buttons for the kept sets of settings and the name of the one in use. Another set is
--- | taken up at once; `redraw` shows it in the knobs.
+-- | The buttons for the kept sets of settings, the name of the one chosen, and saving the
+-- | settings in use to it or calling it up; `redraw` shows what was called up in the knobs.
 wireCpuSlots :: App -> Effect Unit -> Effect Unit
 wireCpuSlots app redraw = do
   host <- D.byId Id.cpuSlots
   name <- D.byId Id.cpuSlotName
+  saver <- D.byId Id.cpuSave
+  loader <- D.byId Id.cpuLoad
+  D.setText saver T.save
+  D.setText loader T.load
   buttons <- for (0 .. (cpuSlots - 1)) \k -> do
     title <- S.get (S.slotNameChoice k)
     button <- D.create "button" [ Tuple "type" "button" ] title
@@ -351,19 +355,37 @@ wireCpuSlots app redraw = do
     press on = do
       for_ buttons \(Tuple k button) -> D.setAttr button "aria-pressed" (show (k == on))
       S.get (S.slotNameChoice on) >>= D.setValue name
+      -- nothing to call up from a set never saved to
+      S.hasStyles on >>= \kept -> D.setDisabled loader (not kept)
+    -- say for a moment that it was done
+    done button said plain = do
+      D.setText button said
+      D.after saidMs (D.setText button plain)
   g <- Ref.read app.g
   press g.styleSlot
   for_ buttons \(Tuple k button) -> D.onClick button do
-    styles <- S.get (S.stylesChoice k)
     choose app S.slotChoice (\x -> _ { styleSlot = x }) k
-    Ref.modify_ (_ { styles = styles }) app.g
     press k
+  D.onClick saver do
+    now <- Ref.read app.g
+    S.save (S.stylesChoice now.styleSlot) now.styles
+    D.setDisabled loader false
+    done saver T.saved T.save
+  D.onClick loader do
+    now <- Ref.read app.g
+    styles <- S.get (S.stylesChoice now.styleSlot)
+    choose app S.currentStylesChoice (\x -> _ { styles = x }) styles
     redraw
+    done loader T.loaded T.load
   D.onInput name \text -> do
     now <- Ref.read app.g
     S.save (S.slotNameChoice now.styleSlot) text
     title <- S.get (S.slotNameChoice now.styleSlot)
     for_ buttons \(Tuple k button) -> when (k == now.styleSlot) (D.setText button title)
+
+-- | How long a button says that it has done its work (ms).
+saidMs :: Int
+saidMs = 1200
 
 -- | The sliders of one strength, one for each of `Settings.knobs`.
 renderKnobs :: App -> Int -> Effect Unit
@@ -435,7 +457,7 @@ choices options first act = do
 setStyle :: App -> Int -> (Traits -> Traits) -> Effect Unit
 setStyle app lv change = do
   g <- Ref.read app.g
-  choose app (S.stylesChoice g.styleSlot) (\x -> _ { styles = x }) (fromMaybe g.styles (modifyAt lv change g.styles))
+  choose app S.currentStylesChoice (\x -> _ { styles = x }) (fromMaybe g.styles (modifyAt lv change g.styles))
   showReset app lv
 
 -- | The way back shows only when there is something to undo.

@@ -86,7 +86,7 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-o
 .nnbox button[hidden]{display:none}
 .nncount{display:block;width:100%;font-size:13px;font-weight:800;margin-top:6px;text-align:center}.nncount input{display:block;width:90%;margin:4px auto 0}
 .nnbox input:not([type=range]){width:8em;min-height:36px;font:500 14px "M PLUS Rounded 1c",sans-serif;border-radius:10px;border:2px solid var(--well);padding:0 8px}
-#cpuknobs{display:grid;grid-template-columns:repeat(auto-fit,minmax(146px,1fr));gap:3px 10px;width:100%;margin-top:2px}#cpuslots{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:3px;width:100%}@media(max-width:759px){#cpuslots{grid-template-columns:repeat(5,minmax(0,1fr))}}.cpuhead{align-items:center;column-gap:24px}.nnbox #cpuslots button{min-height:30px!important;padding:0 2px!important;font-size:11px!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.slotname{display:flex;align-items:center;gap:6px;font-weight:800}.slotname input{min-height:30px!important}#panel2 .nnbox{gap:4px}#panel2 p{font-size:11px;min-height:0}
+#cpuknobs{display:grid;grid-template-columns:repeat(auto-fit,minmax(146px,1fr));gap:3px 10px;width:100%;margin-top:2px}#cpuslots{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:3px;width:100%}@media(max-width:759px){#cpuslots{grid-template-columns:repeat(5,minmax(0,1fr))}}.cpuhead{align-items:center;column-gap:24px}.nnbox #cpuslots button{min-height:30px!important;padding:0 2px!important;font-size:11px!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.slotname{display:flex;align-items:center;gap:6px;font-weight:800}.slotname input{min-height:30px!important}.cpuhead button{min-height:30px!important}.cpuhead button:disabled{opacity:.4}#panel2 .nnbox{gap:4px}#panel2 p{font-size:11px;min-height:0}
 .knob{display:block;font-weight:800}.pick{display:flex;gap:4px;justify-content:center;margin:2px 0}.nnbox .pick button{min-height:24px!important;min-width:56px}.nnbox .pick button{flex:1;min-width:0!important;padding:0 2px!important;max-width:64px}.knob input:disabled{opacity:.35}.knob b{float:right}.knob input{display:block;min-height:28px;margin:0}.knob small{display:block;font-size:10.5px;font-weight:500;line-height:1.3}
 .nnbox select{width:auto;min-height:36px;font-size:13px;margin:0}
 .nnbox p{min-height:1.4em}
@@ -159,10 +159,10 @@ body:has(#ov:not([hidden]) #setup:not([hidden])) .pad,body:has(#pov:not([hidden]
 <section class="panel" id="panel2" hidden>
 <div class="nnbox">
   <div id="cpuslots" role="group" aria-label="設定の保存枠"></div>
-  <div class="row cpuhead"><label class="slotname">枠の名前<input id="cpuslotname" maxlength="8"></label><div class="row" role="group" aria-label="設定するCPU"><button id="cpu0" aria-pressed="false"></button><button id="cpu1" aria-pressed="false"></button><button id="cpu2" aria-pressed="false"></button></div></div>
+  <div class="row cpuhead"><label class="slotname">枠の名前<input id="cpuslotname" maxlength="8"></label><div class="row"><button type="button" id="cpusave"></button><button type="button" id="cpuload"></button></div><div class="row" role="group" aria-label="設定するCPU"><button id="cpu0" aria-pressed="false"></button><button id="cpu1" aria-pressed="false"></button><button id="cpu2" aria-pressed="false"></button></div></div>
   <div id="cpuknobs"></div>
   <button id="cpureset" hidden></button>
-  <p>変えた値はすぐに効き、選んでいる枠に残ります（1枠に3つの強さ）。操作遅延「なし」では、上の時間2つは効きません。</p>
+  <p>変えた値はすぐに効きます。残したいときは枠を選んで「保存」、戻すときは「呼出」（1枠に3つの強さ）。操作遅延「なし」では、上の時間2つは効きません。</p>
 </div>
 </section>
 <section class="panel" id="panel3" hidden>

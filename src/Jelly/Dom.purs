@@ -54,6 +54,7 @@ import Web.Event.EventTarget (addEventListener, eventListener)
 import Web.HTML (window)
 import Web.HTML.HTMLDocument (body, toDocument, toNonElementParentNode)
 import Web.HTML.HTMLElement as HE
+import Web.HTML.HTMLButtonElement as HB
 import Web.HTML.HTMLInputElement as HI
 import Web.HTML.HTMLSelectElement as HS
 import Web.HTML.Window (document, innerHeight, innerWidth, localStorage, requestAnimationFrame)
@@ -179,7 +180,9 @@ onClick el f = on "click" el (const f)
 
 -- | Grey an input out, or let it be used again.
 setDisabled :: Element -> Boolean -> Effect Unit
-setDisabled el off = for_ (HI.fromElement el) (HI.setDisabled off)
+setDisabled el off = do
+  for_ (HI.fromElement el) (HI.setDisabled off)
+  for_ (HB.fromElement el) (HB.setDisabled off)
 
 onClickId :: String -> Effect Unit -> Effect Unit
 onClickId id f = byId id >>= \el -> on "click" el (const f)

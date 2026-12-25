@@ -11,7 +11,7 @@ module Jelly.Settings
   , hiChoice, playersChoice, seatsChoice, weightsChoice, minChainChoice
   , randomThemeChoice, pageChoice, gridChoice
   , popChoice, dropChoice, quickChoice, waitChoice, thinkChoice, chainsChoice, alarmChoice
-  , stylesChoice, slotChoice, slotNameChoice, Knob, Kind(..), knobs
+  , stylesChoice, currentStylesChoice, hasStyles, slotChoice, slotNameChoice, Knob, Kind(..), knobs
   , bgmChoice, volumeChoice, sfxVolumeChoice
   ) where
 
@@ -85,7 +85,11 @@ load = do
   chains <- get chainsChoice
   alarm <- get alarmChoice
   styleSlot <- get slotChoice
-  styles <- get (stylesChoice styleSlot)
+  -- the settings in use are kept apart from the sets; before there were any, the set
+  -- then chosen was in use
+  keptNow <- storeGet currentStylesChoice.key ""
+  styles <- get (if keptNow == "" then stylesChoice styleSlot else currentStylesChoice)
+  when (keptNow == "") $ save currentStylesChoice styles
   bgm <- get bgmChoice
   volume <- get volumeChoice
   sfxVolume <- get sfxVolumeChoice
@@ -247,7 +251,7 @@ knobs =
   millis = T.millis <<< round
   percent x = T.percent (round (x * 100.0))
 
--- | The set of settings in use, and the names given to the sets.
+-- | Which of the kept sets is chosen (to be saved to or called up), and their names.
 slotChoice :: Choice Int
 slotChoice = whole "jelly-cpus-slot" 0 (cpuSlots - 1) 0
 
@@ -258,7 +262,15 @@ slotNameChoice slot =
   , write: identity
   }
 
--- | How each of them plays. Only what is not as usual is stored, by name ("delay:300,aim:5"),
+-- | How they play now.
+currentStylesChoice :: Choice (Array Traits)
+currentStylesChoice = (stylesChoice 0) { key = "jelly-cpus-now" }
+
+-- | Whether anything has been saved to a set.
+hasStyles :: Int -> Effect Boolean
+hasStyles slot = (_ /= "") <$> storeGet (stylesChoice slot).key ""
+
+-- | A set of how each of them plays. Only what is not as usual is stored, by name ("delay:300,aim:5"),
 -- | with a semicolon between the strengths; so a name no longer known does no harm.
 stylesChoice :: Int -> Choice (Array Traits)
 stylesChoice slot = { key: if slot == 0 then "jelly-cpus" else "jelly-cpus-" <> show (slot + 1), read, write }

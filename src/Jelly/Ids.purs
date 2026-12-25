@@ -210,6 +210,12 @@ cpuSlots = "cpuslots"
 cpuSlotName :: String
 cpuSlotName = "cpuslotname"
 
+cpuSave :: String
+cpuSave = "cpusave"
+
+cpuLoad :: String
+cpuLoad = "cpuload"
+
 cpuKnobs :: String
 cpuKnobs = "cpuknobs"
 

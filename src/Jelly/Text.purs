@@ -409,3 +409,14 @@ noReplay = "再生なし"
 depths :: Array String
 depths = [ "なし", "1組", "2組", "3組" ]
 
+save :: String
+save = "保存"
+
+saved :: String
+saved = "保存しました"
+
+load :: String
+load = "呼出"
+
+loaded :: String
+loaded = "呼び出しました"
