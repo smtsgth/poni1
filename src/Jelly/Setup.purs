@@ -193,6 +193,7 @@ wireSpeeds app g = do
   segment (map (\k -> Tuple (Id.thinkButton k) k) (thinkLight .. thinkBest)) g.think \k -> do
     choose app S.thinkChoice (\x -> _ { think = x }) k
     renderNotes app
+  segment [ Tuple Id.chainsOn true, Tuple Id.chainsOff false ] g.chains (choose app S.chainsChoice (\x -> _ { chains = x }))
   segment [ Tuple Id.quickOn false, Tuple Id.quickOff true ] g.quick (choose app S.quickChoice (\x -> _ { quick = x }))
   where
   inSeconds ms = T.seconds (Number.round (ms / 10.0) / 100.0)

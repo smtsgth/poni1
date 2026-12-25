@@ -46,9 +46,10 @@ import Jelly.Tactics as Tactics
 -- | `grid` shows the dots on the board. `minChain` is the shortest chain that sends
 -- | garbage (連鎖縛り; 1 = every chain does). `alarm` is how much announced garbage
 -- | makes a CPU that holds chains back pop what it can (`heed`). `styles` is how the
--- | hand-made CPUs play, in the order of their levels. `rivals` are the other boards still
+-- | hand-made CPUs play, in the order of their levels. With `chains` the tactics CPU goes
+-- | for long chains, otherwise only for the win. `rivals` are the other boards still
 -- | playing, which the tactics look at.
-type Env = { pairs :: Array Pair, players :: Int, elapsed :: Number, brain :: Maybe Brain, styles :: Array Traits, quick :: Boolean, grid :: Boolean, pop :: Number, drop :: Number, wait :: Number, ask :: Boolean, minChain :: Int, alarm :: Int, rivals :: Array Board }
+type Env = { pairs :: Array Pair, players :: Int, elapsed :: Number, brain :: Maybe Brain, styles :: Array Traits, quick :: Boolean, grid :: Boolean, pop :: Number, drop :: Number, wait :: Number, ask :: Boolean, minChain :: Int, alarm :: Int, chains :: Boolean, rivals :: Array Board }
 
 -- | A neural CPU's thinking that is done apart from the game (see `Env.ask`): the board
 -- | it is for, its placement counter, the grid, the pair to place, the next pair and the seed.

@@ -58,13 +58,13 @@ tactical styles lv = lv == tacticLevel || (lv <= strongLevel && (traits styles l
 -- | The tactics CPU rates places with the network and looks ahead as far as the neural
 -- | CPU's thinking says; an ordinary one rates them with the plain weights, with its own
 -- | noise, and looks at the next pair if it does at all. Nothing when every place loses.
-tacticPlan :: forall r. { brain :: Maybe Brain, styles :: Array Traits | r } -> Int -> Tactics.Sight -> Tactics.Hand -> Pair -> Pair -> Int -> Maybe { x :: Int, r :: Int }
+tacticPlan :: forall r. { brain :: Maybe Brain, styles :: Array Traits, chains :: Boolean | r } -> Int -> Tactics.Sight -> Tactics.Hand -> Pair -> Pair -> Int -> Maybe { x :: Int, r :: Int }
 tacticPlan env lv sight hand pr nx seed = Tactics.plan how sight hand pr nx seed
   where
   tr = traits env.styles lv
   how
     | lv == tacticLevel =
-        { rate: Tactics.netRate Preset.tactics
+        { rate: Tactics.netRate (if env.chains then Preset.tacticsForChains else Preset.tacticsForWins)
         , deep: fromMaybe 0 (tacticLooks !! maybe thinkLight _.think env.brain)
         , mix: tacticMix
         , noise: 0.0

@@ -90,6 +90,13 @@ quickOn = "qon"
 quickOff :: String
 quickOff = "qoff"
 
+-- | The buttons for what the tactics CPU goes for.
+chainsOn :: String
+chainsOn = "tcon"
+
+chainsOff :: String
+chainsOff = "tcoff"
+
 -- | The buttons for how hard the neural CPU thinks.
 thinkButton :: Int -> String
 thinkButton k = "th" <> show k

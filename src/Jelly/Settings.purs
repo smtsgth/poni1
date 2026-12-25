@@ -10,7 +10,7 @@ module Jelly.Settings
   , Choice, save, saveTheme, randomTile
   , hiChoice, playersChoice, seatsChoice, weightsChoice, minChainChoice
   , randomThemeChoice, pageChoice, gridChoice
-  , popChoice, dropChoice, quickChoice, waitChoice, thinkChoice, alarmChoice
+  , popChoice, dropChoice, quickChoice, waitChoice, thinkChoice, chainsChoice, alarmChoice
   , stylesChoice, Knob, knobs
   , bgmChoice, volumeChoice, sfxVolumeChoice
   ) where
@@ -49,6 +49,7 @@ type Choices r =
   , quick :: Boolean -- CPUs act with no delay
   , wait :: Number -- extra ms a CPU waits before moving
   , think :: Int -- how hard the neural CPU thinks (`thinkLight` .. `thinkBest`)
+  , chains :: Boolean -- the tactics CPU goes for long chains rather than only for the win
   , alarm :: Int -- announced garbage that makes a holding CPU pop what it can
   , styles :: Array Traits -- how the ordinary CPUs play, in the order of their levels
   | r
@@ -79,6 +80,7 @@ load = do
   quick <- get quickChoice
   wait <- get waitChoice
   think <- get thinkChoice
+  chains <- get chainsChoice
   alarm <- get alarmChoice
   styles <- get stylesChoice
   bgm <- get bgmChoice
@@ -86,7 +88,7 @@ load = do
   sfxVolume <- get sfxVolumeChoice
   brain <- loadBrain
   pure
-    { choices: { hi, players, seats, weights, minChain, theme, randomTheme, page, grid, pop, drop, quick, wait, think, alarm, styles }
+    { choices: { hi, players, seats, weights, minChain, theme, randomTheme, page, grid, pop, drop, quick, wait, think, chains, alarm, styles }
     , bgm, volume, sfxVolume, brain
     }
 
@@ -185,6 +187,9 @@ waitChoice = amount "jelly-wait" waitRange 0.0
 
 thinkChoice :: Choice Int
 thinkChoice = whole "jelly-think" thinkLight thinkBest thinkLight
+
+chainsChoice :: Choice Boolean
+chainsChoice = switch "jelly-chains" true
 
 alarmChoice :: Choice Int
 alarmChoice = whole "jelly-alarm" (round alarmRange.lo) (round alarmRange.hi) alarmAt
