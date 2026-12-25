@@ -37,7 +37,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "M PLUS Round
 #boards{display:grid;gap:var(--board-gap);justify-content:center;align-content:start}
 .pl{display:flex;flex-direction:column;gap:4px}
 .ph{display:flex;justify-content:space-between;align-items:baseline;gap:6px;background:var(--panel);border-radius:12px;padding:2px 10px;font-size:13px;font-weight:800;white-space:nowrap;overflow:hidden}
-.ph .sc{font:18px "Mochiy Pop One",sans-serif;font-variant-numeric:tabular-nums}
+.ph .nm{overflow:hidden;text-overflow:ellipsis}.ph .sc{flex-shrink:0;font:18px "Mochiy Pop One",sans-serif;font-variant-numeric:tabular-nums}
 .gar{height:22px;display:flex;gap:3px;align-items:center;justify-content:center}
 .gar i{display:block;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#c3c6d6 55%,#6f7388)}
 .gar .g1{width:11px;height:11px}.gar .g6{width:18px;height:18px}.gar .g30{width:22px;height:22px;background:radial-gradient(circle at 35% 30%,#fff,#ff8fb0 55%,#b8164a)}
@@ -75,16 +75,19 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-o
 .slot span{color:#2a1638}
 #slots{display:flex;flex-direction:column;gap:6px;width:100%}
 .slot{display:grid;grid-template-columns:3em 1fr;align-items:center;gap:8px;font-weight:800}
+.seat{display:flex;flex-wrap:wrap;gap:4px 6px}.seat select{flex:1 1 150px}.seat select+select{font-size:13px}
 #ctl{font-size:13px;opacity:.85}
-.rule{display:flex;flex-direction:column;align-items:center;gap:2px;font-weight:800}.rule label{display:flex;align-items:center;gap:8px}.rule select{width:auto;min-height:34px;padding:0 8px;margin:0}.ovb .rule p{font-size:12px;font-weight:500;line-height:1.4}.rule p:empty{display:none}
-@media(max-width:759px){.ovb{gap:8px}}
-.nncard{width:min(100%,640px);background:var(--panel);border-radius:20px;padding:12px 14px;margin-top:16px;box-shadow:0 4px 0 rgba(0,0,0,.15)}.nncard h2{font:18px "Mochiy Pop One",sans-serif;margin:0 0 8px;text-align:center}.nnbox{display:flex;flex-direction:column;align-items:center;gap:6px;width:100%;background:rgba(255,255,255,.6);border-radius:14px;padding:8px 10px;font-size:13px}
+.rule{display:flex;flex-direction:column;align-items:center;gap:2px;font-weight:800}.rule label{display:flex;align-items:center;gap:8px}.rule select{width:auto;min-height:34px;padding:0 8px;margin:0}.ovb .rule p{font-size:12px;font-weight:500;line-height:1.4}.rule p:empty,#weightsnote:empty{display:none}.ovb #weightsnote{font-size:12px;line-height:1.4}
+@media(max-width:759px){.ovb{gap:8px}.seat select+select{min-height:32px}}
+.nncard{width:min(100%,640px);background:var(--panel);border-radius:20px;padding:12px 14px;margin-top:16px;box-shadow:0 4px 0 rgba(0,0,0,.15)}.nncard h2,.nncard summary{font:18px "Mochiy Pop One",sans-serif;text-align:center}.nncard h2,.nncard[open] summary{margin:0 0 8px}.nncard summary{cursor:pointer}.nnbox{display:flex;flex-direction:column;align-items:center;gap:6px;width:100%;background:rgba(255,255,255,.6);border-radius:14px;padding:8px 10px;font-size:13px}
 .nncard button{font:800 13px "M PLUS Rounded 1c",sans-serif;border-radius:14px;cursor:pointer}
 .nnbox button{min-height:36px!important;font-size:13px!important;padding:0 12px!important;background:#fff!important;color:#2a1638!important;border:2px solid #ffc2d3!important}
 .nnbox button[aria-pressed=true]{background:#ffd23f!important;border-color:#2a1638!important}
 .nnbox button[hidden]{display:none}
 .nncount{display:block;width:100%;font-size:13px;font-weight:800;margin-top:6px;text-align:center}.nncount input{display:block;width:90%;margin:4px auto 0}
-.nnbox input{width:8em;min-height:36px;font:500 14px "M PLUS Rounded 1c",sans-serif;border-radius:10px;border:2px solid var(--well);padding:0 8px}
+.nnbox input:not([type=range]){width:8em;min-height:36px;font:500 14px "M PLUS Rounded 1c",sans-serif;border-radius:10px;border:2px solid var(--well);padding:0 8px}
+#cpuknobs{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px 20px;width:100%;margin-top:4px}
+.knob{display:block;font-weight:800}.knob b{float:right}.knob input{display:block;min-height:28px;margin:0}.knob small{display:block;font-size:12px;font-weight:500;line-height:1.4}
 .nnbox select{width:auto;min-height:36px;font-size:13px;margin:0}
 .nnbox p{min-height:1.4em}
 .row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
@@ -109,6 +112,7 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-o
         <p>同じ色を4つつなげると消えるよ。消えたあとに落ちたゼリーがまたそろうと連鎖！<br>対戦では連鎖で相手におじゃまゼリーを送れます。</p>
         <div id="np"><button id="np1" data-n="1">1</button><button id="np2" data-n="2">2</button><button id="np3" data-n="3">3</button><button id="np4" data-n="4">4</button></div>
         <div id="slots"></div>
+        <p id="weightsnote"></p>
         <div class="rule"><label>連鎖縛り<select id="minchain"></select></label><p id="minchainnote"></p></div>
         <p id="ctl"></p>
         <button class="big" id="go">スタート</button>
@@ -126,22 +130,30 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-o
     <div class="box solo"><b>ハイスコア</b><span id="hs">0</span></div>
     <div class="box" id="nnlive" hidden><b>自己対戦学習</b><div id="nnlivetxt"></div><button id="nnstop2">とめる</button></div>
     <div class="box"><b>盤面の点</b><div class="seg"><button id="gon" aria-pressed="true">あり</button><button id="goff" aria-pressed="false">なし</button></div></div>
-    <div class="box"><label>消えるまでの時間 <b id="popv"></b><input type="range" id="popms" step="20"></label><label>落ちる時間（1マス） <b id="dropv"></b><input type="range" id="dropms" step="10"></label><label>CPUの操作の遅れ <b id="waitv"></b><input type="range" id="cpuwait" step="1"></label><label>CPUが消し始める予告 <b id="alarmv"></b><input type="range" id="alarm" step="1"></label></div>
+    <div class="box"><label>消えるまでの時間 <b id="popv"></b><input type="range" id="popms"></label><label>落ちる時間（1マス） <b id="dropv"></b><input type="range" id="dropms"></label><label>CPUの操作の遅れ <b id="waitv"></b><input type="range" id="cpuwait"></label><label>CPUが消し始める予告 <b id="alarmv"></b><input type="range" id="alarm"></label></div>
     <div class="box"><b>ニューラルCPUの思考</b><div class="seg"><button id="th0" aria-pressed="true">軽い（先読みなし）</button><button id="th1" aria-pressed="false">ふつう</button><button id="th2" aria-pressed="false">強い</button><button id="th3" aria-pressed="false">最強（手本）</button></div></div>
     <div class="box"><b>CPUの操作遅延</b><div class="seg"><button id="qon" aria-pressed="true">あり</button><button id="qoff" aria-pressed="false">なし</button></div></div>
-    <div class="box"><label>BGM<select id="bgm"></select></label><div id="now">スタートで再生</div><label>BGMの音量<input type="range" id="vol" min="0" max="1" step="0.05"></label><label>効果音の音量<input type="range" id="sfxvol" min="0" max="1" step="0.05"></label></div>
+    <div class="box"><label>BGM<select id="bgm"></select></label><div id="now">スタートで再生</div><label>BGMの音量<input type="range" id="vol"></label><label>効果音の音量<input type="range" id="sfxvol"></label></div>
     <div class="box"><label>全体の背景<select id="pagebg"></select></label><label>盤面の背景<select id="bgsel"></select></label></div>
     <button id="pz">一時停止</button>
     <button id="menu">設定にもどる</button>
   </div>
 </div>
+<details class="nncard"><summary>通常CPUの設定</summary>
+<div class="nnbox">
+  <div class="row" role="group" aria-label="設定するCPU"><button id="cpu0" aria-pressed="false"></button><button id="cpu1" aria-pressed="false"></button><button id="cpu2" aria-pressed="false"></button></div>
+  <div id="cpuknobs"></div>
+  <button id="cpureset" hidden></button>
+  <p>変えた値はすぐに効き、このブラウザに残ります。「CPUの操作遅延」が「なし」のあいだは、動き出すまでの時間とキーを押す間隔は効きません。</p>
+</div>
+</details>
 <section class="nncard"><h2>ニューラルCPUの学習</h2>
 <div class="nnbox">
   <b id="nnstat"></b>
   <div class="row"><select id="nnslot" aria-label="使う重み"></select><input id="nnname" aria-label="重みの名前"></div>
   <div class="row"><button id="nnnew">新規</button><button id="nncopy">複製</button><button id="nndel">削除</button></div>
   <div class="row" id="nnfiles"><span role="group" aria-label="ファイルの形式"><button id="nnjson" aria-pressed="true">JSON</button><button id="nnsafe" aria-pressed="false">safetensors</button></span><button id="nnsave">ファイルに保存</button><button id="nnsaveall">全部の枠を保存</button><button id="nnload">ファイルから読込</button></div>
-  <label class="nncount" id="nncount">学習する試合数：<b id="nnnum"></b><input type="range" id="nnrange" step="1"></label>
+  <label class="nncount" id="nncount">学習する試合数：<b id="nnnum"></b><input type="range" id="nnrange"></label>
   <div class="row"><button id="nnlearn" aria-pressed="true"></button><span id="nnplayers" role="group" aria-label="学習に参加する数"><button id="nnp2" data-n="2" aria-pressed="true">2人対戦</button><button id="nnp3" data-n="3" aria-pressed="false">3人対戦</button><button id="nnp4" data-n="4" aria-pressed="false">4人対戦</button></span><button id="nntrain">自己対戦で学習</button><button id="nnimit">手本をまねて学習</button><button id="nnstop" hidden>とめる</button><button id="nnreset">学習をリセット</button></div>
   <p id="nnprog"></p>
 </div>

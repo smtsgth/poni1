@@ -10,6 +10,11 @@ module Jelly.Config where
 
 import Prelude
 
+import Data.Int (toNumber)
+
+-- | What a slider offers: the least, the most and the step between.
+type Range = { lo :: Number, hi :: Number, step :: Number }
+
 -- ---- popping and scoring ----
 
 -- | How many jellies of one colour must touch to pop.
@@ -74,21 +79,21 @@ maxPlayers = 4
 
 -- ---- falling and locking (times in ms) ----
 
--- | How long cleared jellies take to vanish unless the player changes it, and the most
--- | the slider allows.
+-- | How long cleared jellies take to vanish unless the player changes it, and what the
+-- | slider offers.
 popMs :: Number
 popMs = 520.0
 
-popMsMax :: Number
-popMsMax = 1000.0
+popRange :: Range
+popRange = { lo: 0.0, hi: 1000.0, step: 20.0 }
 
--- | How long settling jellies take to fall one row unless the player changes it, and the
--- | most the slider allows.
+-- | How long settling jellies take to fall one row unless the player changes it, and what the
+-- | slider offers.
 fallMs :: Number
 fallMs = 150.0
 
-fallMsMax :: Number
-fallMsMax = 300.0
+fallRange :: Range
+fallRange = { lo: 0.0, hi: 300.0, step: 10.0 }
 
 -- | How fast settling jellies speed up (rows per ms, per ms, at the usual `fallMs`).
 fallAccel :: Number
@@ -173,26 +178,70 @@ quickPauseMs = 150.0
 quickStepMs :: Number
 quickStepMs = 55.0
 
--- | How each CPU strength plays: randomness added to its judgement (`noise`), the pause
--- | before it starts moving and the time between its key presses (ms), and whether it
--- | drops the pair at once.
-type Traits = { noise :: Number, delay :: Number, stepMs :: Number, hardDrop :: Boolean }
+-- | How a CPU plays. For the hand-made ones the player can change all of it, each strength on
+-- | its own (`Jelly.Settings`); the neural CPU and the teacher only have the pauses and the drop.
+type Traits =
+  { delay :: Number -- the pause before it starts moving a pair (ms)
+  , stepMs :: Number -- the time between its key presses (ms)
+  , drop :: Int -- how the pair comes down once it is in place (`letFall` .. `dropAtOnce`)
+  , noise :: Number -- randomness in its judgement
+  , next :: Number -- how much the best that the next pair could do counts (0: it does not look)
+  , aim :: Int -- the shortest chain it goes for (1: it pops whatever it can)
+  , links :: Number -- how much neighbours of one colour count (1: as below)
+  , low :: Number -- how much a tall or uneven stack counts against a board (1: as below)
+  , danger :: Int -- from this height of the middle column it pops whatever it can
+  }
 
--- | Weak: sloppy and slow.
+-- | A pair that is in place falls by itself, falls with the down key held, or drops at once.
+letFall :: Int
+letFall = 0
+
+pressDown :: Int
+pressDown = 1
+
+dropAtOnce :: Int
+dropAtOnce = 2
+
+-- | A CPU goes for chains of at least this many unless set otherwise: it takes what comes. One
+-- | that goes for longer chains holds back until it has them.
+usualAim :: Int
+usualAim = 2
+
+-- | The hand-made CPUs, in the order of their levels.
+ordinaryTraits :: Array Traits
+ordinaryTraits = [ weakTraits, usualTraits, strongTraits ]
+
+-- | Weak: slow and sloppy, sees only the pair in hand and pops whatever it can.
 weakTraits :: Traits
-weakTraits = { noise: 140.0, delay: 500.0, stepMs: 260.0, hardDrop: false }
+weakTraits = usualTraits { delay = 500.0, stepMs = 260.0, noise = 140.0, next = 0.0, aim = 1 }
 
 -- | Usual: careful but slow.
 usualTraits :: Traits
-usualTraits = { noise: 40.0, delay: 280.0, stepMs: 130.0, hardDrop: false }
+usualTraits =
+  { delay: 280.0, stepMs: 130.0, drop: pressDown, noise: 40.0, next: 0.5
+  , aim: usualAim, links: 1.0, low: 1.0, danger: 8
+  }
 
--- | Strong, and also the teacher: quick, and drops at once.
+-- | Strong: quick, drops at once and heeds the next pair more.
 strongTraits :: Traits
-strongTraits = { noise: 6.0, delay: quickPauseMs, stepMs: quickStepMs, hardDrop: true }
+strongTraits = usualTraits { delay = quickPauseMs, stepMs = quickStepMs, drop = dropAtOnce, noise = 6.0, next = 0.75 }
 
--- | Neural: as quick as strong, with no randomness.
-neuralTraits :: Traits
-neuralTraits = { noise: 0.0, delay: quickPauseMs, stepMs: quickStepMs, hardDrop: true }
+-- | What the sliders offer for them.
+traitRanges ::
+  { delay :: Range, stepMs :: Range, drop :: Range, noise :: Range, next :: Range
+  , aim :: Range, links :: Range, low :: Range, danger :: Range
+  }
+traitRanges =
+  { delay: { lo: 0.0, hi: 2000.0, step: 10.0 }
+  , stepMs: { lo: 0.0, hi: 600.0, step: 5.0 }
+  , drop: { lo: toNumber letFall, hi: toNumber dropAtOnce, step: 1.0 }
+  , noise: { lo: 0.0, hi: 600.0, step: 2.0 }
+  , next: { lo: 0.0, hi: 1.5, step: 0.05 }
+  , aim: { lo: 1.0, hi: toNumber maxMinChain, step: 1.0 }
+  , links: { lo: 0.0, hi: 3.0, step: 0.1 }
+  , low: { lo: 0.0, hi: 3.0, step: 0.1 }
+  , danger: { lo: 3.0, hi: 12.0, step: 1.0 }
+  }
 
 -- | A CPU whose keys are blocked this many times gives up and just drops its pair.
 maxTries :: Int
@@ -206,20 +255,17 @@ lookAheadWaitMs = 1200.0
 answeredPauseMs :: Number
 answeredPauseMs = 60.0
 
--- | The longest extra pause the CPU-delay slider adds.
-waitMaxMs :: Number
-waitMaxMs = 1000.0
+-- | The extra pause that the CPU-delay slider adds for every CPU (ms).
+waitRange :: Range
+waitRange = { lo: 0.0, hi: 1000.0, step: 1.0 }
 
 -- | Announced garbage that makes a CPU holding chains back pop what it can unless chosen
--- | otherwise, and the most the slider offers.
+-- | otherwise, and what the slider offers.
 alarmAt :: Int
 alarmAt = 1
 
-alarmMin :: Int
-alarmMin = 1
-
-alarmMax :: Int
-alarmMax = 30
+alarmRange :: Range
+alarmRange = { lo: 1.0, hi: 30.0, step: 1.0 }
 
 -- ---- what a board is worth (the hand-made CPUs, and the neural CPU's `prior`) ----
 
@@ -264,12 +310,15 @@ ordinaryClearPoints = 320.0
 noRating :: Number
 noRating = -1.0e9
 
--- | The music and effects volumes (0 to 1) unless the player changes them.
+-- | The music and effects volumes unless the player changes them, and what the sliders offer.
 defaultVolume :: Number
 defaultVolume = 0.6
 
 defaultSfxVolume :: Number
 defaultSfxVolume = 1.0
+
+volumeRange :: Range
+volumeRange = { lo: 0.0, hi: 1.0, step: 0.05 }
 
 -- | Seeds for a game's random numbers are picked from 1 to this.
 seedMax :: Int

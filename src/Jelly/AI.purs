@@ -22,30 +22,28 @@ import Data.Foldable (maximum, minimum, sum)
 import Data.Int (floor, toNumber)
 import Data.Maybe (Maybe(..), fromMaybe, maybe)
 import Data.Tuple (Tuple(..))
-import Jelly.Config (Traits, lostWorth, maxTries, neuralLevel, neuralTraits, nextTallFrom, nextTallPenalty, noRating, ordinaryClearPoints, quickPauseMs, sideLinkWorth, spawnTallFrom, spawnTallPenalty, stackLinkWorth, strongLevel, strongTraits, tallFrom, tallPenalty, teacherLevel, thinkBest, thinkLight, thinkStrong, usualLevel, usualTraits, weakLevel, weakTraits)
+import Jelly.Config (Traits, lostWorth, maxTries, neuralLevel, nextTallFrom, nextTallPenalty, noRating, ordinaryClearPoints, quickPauseMs, sideLinkWorth, spawnTallFrom, spawnTallPenalty, stackLinkWorth, strongLevel, strongTraits, tallFrom, tallPenalty, teacherLevel, thinkBest, thinkLight, thinkStrong)
 import Jelly.Core (AiPlan, Experience, Grid, Pair, Piece, cols, dxOf, firstRow, garb, nextRand, rows, spawnX, spawnY)
 import Jelly.Net (Net)
 import Jelly.Net as Net
 import Jelly.Sim (IGrid, Move, Result, at, features, heights, moves, nFeatures, place, prior, seedChainAt, seedWaysAt, spawnFullAt, tallestAt, toI)
 
--- | Pick a placement for the current pair. `minChain` is the shortest chain that sends
--- | garbage (1 = no 連鎖縛り). The teacher needs no telling: it waits for longer chains
--- | than the rule can ask for.
-plan :: Int -> Maybe Brain -> Int -> Grid -> Piece -> Pair -> Int -> AiPlan
-plan minChain brain lv grid cur nx seed = case brain of
-  Just b | lv == neuralLevel -> neuralPlan minChain b g cur nx seed
+-- | Pick a placement for the pair `cur` (`nx` follows it) of a CPU of level `lv`. It goes by
+-- | the shortest chain that sends garbage (1 = no 連鎖縛り), the neural CPU's brain and how
+-- | the hand-made CPUs play. The teacher needs no telling of 連鎖縛り: it waits for longer
+-- | chains than the rule can ask for.
+plan :: forall r. { minChain :: Int, brain :: Maybe Brain, styles :: Array Traits | r } -> Int -> Grid -> Piece -> Pair -> Int -> AiPlan
+plan env lv grid cur nx seed = case env.brain of
+  Just b | lv == neuralLevel -> neuralPlan env.minChain b g cur nx seed
   _ | lv == teacherLevel -> teacherPlan g cur nx
-  _ -> classicPlan minChain (min strongLevel lv) g cur nx seed
+  _ -> classicPlan env.minChain (traits env.styles (min strongLevel lv)) g cur nx seed
   where
   g = toI grid
 
--- | How a level plays (the numbers are in `Jelly.Config`).
-traits :: Int -> Traits
-traits lv
-  | lv == weakLevel = weakTraits
-  | lv == usualLevel = usualTraits
-  | lv == neuralLevel = neuralTraits
-  | otherwise = strongTraits
+-- | How a CPU of a level plays: a hand-made one as `styles` says (in the order of the
+-- | levels), any other one as quick as the strong one is at first.
+traits :: Array Traits -> Int -> Traits
+traits styles lv = fromMaybe strongTraits (styles !! lv)
 
 -- | A cleared point counts above any number of jellies left (`counter`).
 counterPointWeight :: Int
@@ -76,7 +74,7 @@ counter grid cur p =
     Just res | clears res && reach m && maybe true (\b -> value res > value b.res) best -> Just { m, res }
     _ -> best
 
--- ---- the hand-made CPUs (besides the board measures in `Jelly.Config`) ----
+-- ---- the hand-made CPUs (besides `Traits` and the board measures in `Jelly.Config`) ----
 
 -- | A placement judged: the grid left, its value and the chain it made.
 type Judged = { g :: IGrid, v :: Number, chain :: Int }
@@ -89,7 +87,8 @@ chainWorth = 160
 clearedWorth :: Int
 clearedWorth = 4
 
--- | A shorter pop is worth this in danger (or for a weak CPU), and costs otherwise.
+-- | A shorter pop is worth this in danger (or to a CPU that pops whatever it can), and costs
+-- | otherwise.
 popInDangerWorth :: Number
 popInDangerWorth = 150.0
 
@@ -104,30 +103,21 @@ dangerChainWorth = 300
 spreadPenalty :: Int
 spreadPenalty = 4
 
--- | From this height of the spawn column, the CPUs think themselves in danger.
-dangerHeight :: Int
-dangerHeight = 8
-
--- | How much the board a placement leaves counts, and how much the best the next pair
--- | could do from it counts for the usual and the strong CPU.
+-- | How much the board a placement leaves counts beside the best the next pair could do
+-- | from it (`Traits.next`).
 classicBoardShare :: Number
 classicBoardShare = 0.5
 
-usualNextShare :: Number
-usualNextShare = 0.5
-
-strongNextShare :: Number
-strongNextShare = 0.75
-
 -- | Place a pair and score the board it leaves. The value rewards chains of 2 or more
--- | (squared; under 連鎖縛り, only chains long enough to send), pops a shorter one only in
--- | danger (or when weak), rewards same-colour neighbours and punishes tall stacks, a high
--- | middle and uneven columns. A placement that blocks the spawn point is worth `lostWorth`.
-simPlace :: Int -> IGrid -> Move -> Int -> Int -> Int -> Boolean -> Maybe Judged
-simPlace minChain g0 m a b lv danger = map score (place g0 m a b)
+-- | (squared; only those long enough to be aimed at, or to send under 連鎖縛り), pops a
+-- | shorter one only in danger (or when it goes for anything), rewards same-colour neighbours
+-- | and punishes tall stacks, a high middle and uneven columns. A placement that blocks the
+-- | spawn point is worth `lostWorth`.
+judge :: Traits -> Int -> Boolean -> IGrid -> Move -> Int -> Int -> Maybe Judged
+judge tr minChain danger g0 m a b = map score (place g0 m a b)
   where
   -- the shortest chain worth going for: 2, or more under 連鎖縛り
-  wanted = max 2 minChain
+  wanted = max 2 (max tr.aim minChain)
   score r =
     let
       g = r.g
@@ -135,7 +125,7 @@ simPlace minChain g0 m a b lv danger = map score (place g0 m a b)
       h x = fromMaybe 0 (hs !! x)
       chainV
         | r.chain >= wanted = toNumber (r.chain * r.chain * chainWorth + r.cleared * clearedWorth)
-        | r.chain >= 1 = if danger || lv == weakLevel then popInDangerWorth else shortPopCost
+        | r.chain >= 1 = if danger || tr.aim <= 1 then popInDangerWorth else shortPopCost
         | otherwise = 0.0
       dangerV = if danger then toNumber (r.chain * dangerChainWorth) else 0.0
       link x y =
@@ -148,34 +138,25 @@ simPlace minChain g0 m a b lv danger = map score (place g0 m a b)
       tall = sum (map (\x -> max 0 (h x - tallFrom) * tallPenalty) (0 .. (cols - 1)))
       centre = max 0 (h spawnX - spawnTallFrom) * spawnTallPenalty + max 0 (h (spawnX + 1) - nextTallFrom) * nextTallPenalty
       spread = (fromMaybe 0 (maximum hs) - fromMaybe 0 (minimum hs)) * spreadPenalty
-      v = chainV + dangerV + toNumber (links - tall - centre - spread)
+      v = chainV + dangerV + toNumber links * tr.links - toNumber (tall + centre + spread) * tr.low
     in
-      if at g spawnX spawnY >= 0 then { g, v: lostWorth, chain: r.chain } else { g, v, chain: r.chain }
+      { g, v: if at g spawnX spawnY >= 0 then lostWorth else v, chain: r.chain }
 
--- | The hand-made CPUs: rate each placement by rules of thumb. The usual and strong ones also
--- | look at the best the next pair could do afterwards (the strong one counts it more);
--- | `noise` is added so weaker CPUs err.
-classicPlan :: Int -> Int -> IGrid -> Piece -> Pair -> Int -> AiPlan
-classicPlan minChain lv g0 cur nx seed =
+-- | The hand-made CPUs: rate each placement by rules of thumb and, unless something pops,
+-- | the best the next pair could do afterwards; `noise` is added so that weaker CPUs err.
+classicPlan :: Int -> Traits -> IGrid -> Piece -> Pair -> Int -> AiPlan
+classicPlan minChain tr g0 cur nx seed =
   let
-    danger = (fromMaybe 0 (heights g0 !! spawnX)) >= dangerHeight
-    tr = traits lv
+    danger = (fromMaybe 0 (heights g0 !! spawnX)) >= tr.danger
+    best g = foldl (\b m -> maybe b (\o -> max b o.v) (judge tr minChain danger g m nx.a nx.b)) noRating moves
     step acc m =
-      case simPlace minChain g0 m cur.a cur.b lv danger of
+      case judge tr minChain danger g0 m cur.a cur.b of
         Nothing -> acc
-        Just r1 ->
+        Just o ->
           let
             Tuple s' n = nextRand acc.s
-            v2 =
-              if lv >= usualLevel && r1.chain == 0 then
-                let
-                  b2 = foldl (\best m2 -> case simPlace minChain r1.g m2 nx.a nx.b lv danger of
-                    Just r2 | r2.v > best -> r2.v
-                    _ -> best) noRating moves
-                in
-                  if b2 > noRating then r1.v * classicBoardShare + b2 * (if lv == strongLevel then strongNextShare else usualNextShare) else r1.v
-              else r1.v
-            v = v2 + (n - 0.5) * tr.noise
+            after = if tr.next > 0.0 && o.chain == 0 then best o.g else noRating
+            v = (if after > noRating then o.v * classicBoardShare + after * tr.next else o.v) + (n - 0.5) * tr.noise
           in
             if v > acc.best then { s: s', best: v, m: Just m } else acc { s = s' }
     res = foldl step { s: seed, best: noRating, m: Nothing } moves

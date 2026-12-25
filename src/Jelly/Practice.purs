@@ -1,7 +1,8 @@
 -- | The neural CPU's weights in use, and how they are taught.
 -- |
--- | `app.brain` holds the weights in use. The first part of this module changes them, saves
--- | them (`Jelly.Brains`) and shows them on their card. They learn in three ways:
+-- | `app.brain` holds the weights on the card, which a neural CPU plays with unless its seat has
+-- | chosen others. The first part of this module changes them, saves them (`Jelly.Brains`) and
+-- | shows them. They learn in three ways (those chosen by a seat do not learn):
 -- |
 -- |   * from play, while that setting is on (`learnFrom`, `rememberGame`);
 -- |   * by practice against themselves (`practice`): CPUs that share the network play each
@@ -19,19 +20,20 @@
 -- | slices (`onPage`), and imitation stops with a message.
 module Jelly.Practice
   -- the weights in use
-  ( renderBrain, keep, useBrain, useNew, freshId, learnFrom, rememberGame
+  ( renderBrain, offerWeights, keep, useBrain, useNew, freshId, learnFrom, rememberGame
   -- practice
   , progress, practice, imitate, endPractice, pausePracticeForPlay
   ) where
 
 import Prelude
 
-import Data.Array (any, length, mapMaybe, null, takeEnd, (!!), (..))
+import Data.Array (any, cons, elem, filter, length, mapMaybe, mapWithIndex, null, takeEnd, zip, (!!), (..))
 import Data.Foldable (for_, maximum, traverse_)
 import Data.Int (ceil, fromString, toNumber)
 import Data.Maybe (Maybe(..), fromMaybe, maybe)
 import Data.Number as Number
 import Data.Traversable (for, sequence)
+import Data.Tuple (Tuple(..))
 import Effect (Effect)
 import Effect.Random (randomInt)
 import Effect.Ref (Ref)
@@ -39,7 +41,7 @@ import Effect.Ref as Ref
 import FFI.Browser as B
 import FFI.Worker as W
 import Jelly.AI (Memory, learn, learnRate)
-import Jelly.App (App)
+import Jelly.App (App, playsCard, seatsInPlay)
 import Jelly.Brains (builtinId, learnSetting, newBrain, openBrain, saveSlot, setCurrent, slots)
 import Jelly.Config (neuralLevel, seedMax)
 import Jelly.Core (Experience)
@@ -47,6 +49,7 @@ import Jelly.Dom as D
 import Jelly.Ids as Id
 import Jelly.Net (Net)
 import Jelly.Net as Net
+import Jelly.Players (Seat(..))
 import Jelly.Protocol (Request(..), readLessons, readPlayed, readTried, workerScript, writeRequest)
 import Jelly.Text as T
 import Jelly.Train (SelfPlay, finished, fitValues, newSelfPlay, scores, tick, valueError)
@@ -76,6 +79,21 @@ renderBrain app = do
   for_ [ Id.nnName, Id.nnDelete, Id.nnReset ] \id -> D.setHiddenId id (g.training || fixed)
   for_ [ Id.nnLive, Id.nnStop ] \id -> D.setHiddenId id (not g.training)
 
+-- | Offer the saved weights in the menu of each seat that a neural CPU has (`Jelly.Setup` makes
+-- | the menus). The first choice there is to go by the card, whatever weights it holds.
+offerWeights :: App -> Effect Unit
+offerWeights app = do
+  m <- Ref.read app.brain
+  g <- Ref.read app.g
+  stored <- slots
+  let
+    known w = any (\s -> Just s.id == w) stored
+    options = cons { value: "", label: T.weightsOnCard m.name } (map (\s -> { value: show s.id, label: s.name }) stored)
+  for_ (zip (seatsInPlay g) (mapWithIndex Tuple g.weights)) \(Tuple seat (Tuple i w)) -> when (seat == Cpu neuralLevel) do
+    sel <- D.byId (Id.seatWeights i)
+    D.setOptions sel options
+    D.setValue sel (if known w then maybe "" show w else "")
+
 -- | Change the weights in use, save them and show them.
 keep :: App -> (Memory -> Memory) -> Effect Unit
 keep app f = do
@@ -91,6 +109,7 @@ useBrain app id = do
     setCurrent id
     Ref.write m app.brain
     renderBrain app
+    offerWeights app
 
 -- | Save a new brain and switch to it.
 useNew :: App -> Memory -> Effect Unit
@@ -99,6 +118,7 @@ useNew app m = do
   setCurrent m.id
   Ref.write m app.brain
   renderBrain app
+  offerWeights app
 
 -- | The next unused slot number.
 freshId :: Effect Int
@@ -106,17 +126,21 @@ freshId = do
   all' <- slots
   pure (1 + fromMaybe 0 (maximum (map _.id all')))
 
--- | The neural CPU learns from its play while the setting is on: one step of
--- | temporal-difference learning (`AI.learn`) from each placement's experience. (The brain is
--- | saved when the game ends, not after every step, to spare the storage.)
-learnFrom :: App -> Experience -> Effect Unit
-learnFrom app e = Ref.modify_ (\m -> if m.learn then m { net = learn learnRate e m.net } else m) app.brain
+-- | The weights on the card learn from the play of board `i`, if it plays with them and the
+-- | setting is on: one step of temporal-difference learning (`AI.learn`) from each placement's
+-- | experience. (They are saved when the game ends, not after every step, to spare the storage.)
+learnFrom :: App -> Int -> Experience -> Effect Unit
+learnFrom app i e = do
+  mine <- playsCard app i
+  when mine $ Ref.modify_ (\m -> if m.learn then m { net = learn learnRate e m.net } else m) app.brain
 
--- | A finished game that a neural CPU played counts for the brain; what it learned is kept.
+-- | A finished game that a neural CPU played with the weights on the card counts for them; what
+-- | they learned is kept.
 rememberGame :: App -> Effect Unit
 rememberGame app = do
   bs <- Ref.read app.boards
-  when (any (\b -> b.cpu == Just neuralLevel) bs) do
+  mine <- for (filter (\b -> b.cpu == Just neuralLevel) bs) (playsCard app <<< _.idx)
+  when (elem true mine) do
     m <- Ref.modify (\x -> if x.learn then x { games = x.games + 1 } else x) app.brain
     saveSlot m
 
@@ -390,6 +414,7 @@ watchBest { app, count, onGame } = W.spawn workerScript >>= traverse_ \w -> do
       tried <- Ref.read trying
       saveSlot { id, name: T.longestChainOf now.name, net: tried.net, games: tried.games, learn: false }
       renderBrain app
+      offerWeights app
   W.onMessage w \msg -> do
     Ref.write false busy
     for_ (readTried msg) \t -> Ref.read best >>= \b -> when (t.chain > b) (better t.chain)

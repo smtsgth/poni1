@@ -2,7 +2,7 @@
 module Jelly.App
   ( App, G, newApp
   , PadSt, padIdle
-  , seatsInPlay, ruleOf, envOf, ensurePairs
+  , seatsInPlay, ruleOf, weightsOf, playsCard, envOf, ensurePairs
   , modifyBoard, stopSoftDrop, firstHuman
   , withView, draw, relayout, applyTile
   ) where
@@ -60,7 +60,8 @@ type App =
   , pairs :: Ref (Array Pair) -- the shared queue of falling pairs
   , pads :: Ref (Array PadSt)
   , music :: Ref Music.MState
-  , brain :: Ref Memory -- the neural CPU's weights in use
+  , brain :: Ref Memory -- the neural CPU's weights on the card: those that learn
+  , chosen :: Ref (Array (Maybe Memory)) -- of each board, the weights its seat has chosen instead
   , workers :: Ref (Array Worker) -- the practice workers, while they run
   , thinker :: Ref (Maybe (Maybe Worker)) -- the worker that does a neural CPU's looking ahead: not asked for yet, unavailable, or running
   , notify :: String -> Effect Unit -- shows what the music is doing
@@ -81,9 +82,10 @@ newApp set = do
   pads <- Ref.new []
   music <- Music.newMusic set.bgm
   brain <- Ref.new set.brain
+  chosen <- Ref.new []
   workers <- Ref.new []
   thinker <- Ref.new Nothing
-  pure { g, boards, views, sizes, pairs, pads, music, brain, workers, thinker, notify: setTextId Id.nowPlaying }
+  pure { g, boards, views, sizes, pairs, pads, music, brain, chosen, workers, thinker, notify: setTextId Id.nowPlaying }
 
 padIdle :: PadSt
 padIdle =
@@ -110,15 +112,32 @@ firstHuman app = map _.idx <<< find (\b -> isNothing b.cpu) <$> Ref.read app.boa
 ruleOf :: G -> Int
 ruleOf g = if g.players > 1 then g.minChain else noMinChain
 
--- | The settings and shared state a board needs for one update (`Logic.Env`), taken
--- | from the current game settings. `ask` is on whenever the neural CPU thinks ahead,
--- | so that its look-ahead is run in a worker (`Game.think`).
-envOf :: App -> Effect Env
-envOf app = do
+-- | The weights a neural CPU at board `i` plays with: those its seat has chosen, else those on
+-- | the card. (If they are the same ones, the card has them as they are now, still learning.)
+weightsOf :: App -> Int -> Effect Memory
+weightsOf app i = do
+  card <- Ref.read app.brain
+  chosen <- Ref.read app.chosen
+  pure case join (chosen !! i) of
+    Just own | own.id /= card.id -> own
+    _ -> card
+
+-- | Whether board `i` plays with the weights on the card, which are the ones that learn.
+playsCard :: App -> Int -> Effect Boolean
+playsCard app i = do
+  card <- Ref.read app.brain
+  own <- weightsOf app i
+  pure (own.id == card.id)
+
+-- | What board `i` needs to know for one update (`Logic.Env`): the current choices and what
+-- | all boards share. `ask` is on whenever the neural CPU thinks ahead, so that its look-ahead
+-- | is run in a worker (`Game.think`).
+envOf :: App -> Int -> Effect Env
+envOf app i = do
   g <- Ref.read app.g
   ps <- Ref.read app.pairs
-  m <- Ref.read app.brain
-  pure { pairs: ps, players: g.players, elapsed: g.elapsed, brain: Just (brainOf g.think m), quick: g.quick, grid: g.grid, pop: g.pop, drop: g.drop, wait: g.wait, ask: g.think > thinkLight, minChain: ruleOf g, alarm: g.alarm }
+  m <- weightsOf app i
+  pure { pairs: ps, players: g.players, elapsed: g.elapsed, brain: Just (brainOf g.think m), styles: g.styles, quick: g.quick, grid: g.grid, pop: g.pop, drop: g.drop, wait: g.wait, ask: g.think > thinkLight, minChain: ruleOf g, alarm: g.alarm }
 
 -- | Every board draws from the same queue of pairs (colours picked at random when first
 -- | needed); keep it at least `pairsAhead` beyond the furthest board.
@@ -150,8 +169,9 @@ draw app now = do
   bs <- Ref.read app.boards
   vs <- Ref.read app.views
   z <- Ref.read app.sizes
-  env <- envOf app
-  for_ (Array.zip vs bs) \(Tuple v b) -> drawView v z now env b
+  for_ (Array.zip vs bs) \(Tuple v b) -> do
+    env <- envOf app b.idx
+    drawView v z now env b
 
 -- | Fit the boards to the window again.
 relayout :: App -> Effect Unit

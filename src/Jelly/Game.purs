@@ -29,15 +29,16 @@ import Effect.Random (randomInt)
 import Effect.Ref as Ref
 import FFI.Worker as W
 import Jelly.AI (brainOf, neuralPlan)
-import Jelly.App (App, applyTile, ensurePairs, envOf, firstHuman, modifyBoard, padIdle, relayout, ruleOf, seatsInPlay, withView)
+import Jelly.App (App, applyTile, ensurePairs, envOf, firstHuman, modifyBoard, padIdle, relayout, ruleOf, seatsInPlay, weightsOf, withView)
 import Jelly.Backgrounds (tiles)
-import Jelly.Config (answeredPauseMs, seedMax)
+import Jelly.Brains (openBrain)
+import Jelly.Config (answeredPauseMs, neuralLevel, seedMax)
 import Jelly.Core (Board, Phase(..))
 import Jelly.Dom as D
 import Jelly.Ids as Id
 import Jelly.Logic (Action(..), Ev(..), Step, Thought, input, newBoard, resetBoard, update)
 import Jelly.Music as Music
-import Jelly.Players (assignKeys, boardLabel, cpuLevel, cpuName, playerName)
+import Jelly.Players (Seat(..), assignKeys, boardLabel, cpuLevel, cpuName, playerName)
 import Jelly.Practice (learnFrom, pausePracticeForPlay, rememberGame)
 import Jelly.Protocol (Placed, Request(..), readPlaced, workerScript, writeRequest)
 import Jelly.Settings as S
@@ -76,7 +77,7 @@ applyStep app i st = do
     when (isNothing st.b.cpu || g.players == 1) (sfx ev)
     case ev of
       EvAttack n -> attack app i n
-      EvLearn e -> learnFrom app e
+      EvLearn e -> learnFrom app i e
       EvThink t -> think app t
       EvLose -> do
         when (g.players > 1) $ withView app i (_ `banner` T.lost)
@@ -89,7 +90,7 @@ applyStep app i st = do
 think :: App -> Thought -> Effect Unit
 think app t = do
   g <- Ref.read app.g
-  m <- Ref.read app.brain
+  m <- weightsOf app t.idx
   mw <- thinker app
   let brain = brainOf g.think m
   case mw of
@@ -156,9 +157,14 @@ build app = do
     seats = seatsInPlay g
     keys = assignKeys seats
     idxs = 0 .. (g.players - 1)
+  chosen <- for (zip seats g.weights) \(Tuple seat w) -> case w of
+    Just id | seat == Cpu neuralLevel -> map (_ { learn = false }) <$> openBrain id
+    _ -> pure Nothing
+  Ref.write chosen app.chosen
   clearBoards
-  vs <- for (zip idxs (zip seats keys)) \(Tuple i (Tuple seat k)) ->
-    makeBoard (boardLabel g.players i seat k)
+  vs <- for (zip idxs (zip seats keys)) \(Tuple i (Tuple seat k)) -> do
+    name <- cpuNameAt app i (cpuLevel seat)
+    makeBoard (boardLabel g.players i name k)
   bs <- for (zip idxs seats) \(Tuple i seat) ->
     newBoard i (cpuLevel seat) <$> randomInt 1 seedMax
   Ref.write bs app.boards
@@ -173,6 +179,13 @@ build app = do
   D.bodyClass "multi" (g.players > 1)
   applyTile app
   relayout app
+
+-- | What the CPU of level `lv` at board `i` is called: by its strength, or by the name of the
+-- | weights if its seat has chosen some (Nothing: a person).
+cpuNameAt :: App -> Int -> Maybe Int -> Effect (Maybe String)
+cpuNameAt app i lv = do
+  chosen <- Ref.read app.chosen
+  pure (map (\l -> maybe (cpuName l) _.name (join (chosen !! i))) lv)
 
 -- ---- flow ----
 
@@ -189,9 +202,8 @@ start app = do
   pausePracticeForPlay app
   Ref.write [] app.pairs
   ensurePairs app
-  env <- envOf app
   bs <- Ref.read app.boards
-  for_ bs \b -> applyStep app b.idx (resetBoard env b)
+  for_ bs \b -> envOf app b.idx >>= \env -> applyStep app b.idx (resetBoard env b)
   showPanel NoPanel
   D.setTextId Id.pause T.pause
   Music.start app.music app.notify
@@ -204,14 +216,14 @@ advance app dt = do
   when (g.running && not g.paused) do
     Ref.modify_ (\x -> x { elapsed = x.elapsed + dt }) app.g
     ensurePairs app
-    env <- envOf app
     n <- length <$> Ref.read app.boards
     for_ (0 .. (n - 1)) \i -> do
+      env <- envOf app i
       cur <- Ref.read app.boards
       for_ (cur !! i) \b -> when b.alive (applyStep app i (update env dt b))
   -- finished boards keep their particles moving
   when (not g.running && not g.paused) do
-    env <- envOf app
+    env <- envOf app 0
     Ref.modify_ (map (\b -> if b.alive then b else (update env dt b { phase = Dead }).b)) app.boards
 
 -- | How a game stands: still going, a lone player's game over, a winner, or a draw.
@@ -252,8 +264,9 @@ checkEnd app = do
       finish app g.hi
       withView app w.idx (_ `banner` T.won)
       modifyBoard app w.idx (_ { phase = Idle, cur = Nothing })
+      name <- cpuNameAt app w.idx w.cpu
       D.after resultDelayMs $ showPanel $ ResultPanel (T.winner (playerName w.idx))
-        (maybe T.congratulations (T.cpuWon <<< cpuName) w.cpu
+        (maybe T.congratulations T.cpuWon name
           <> T.longestChains (map (\x -> { player: playerName x.idx, chain: x.maxChain }) bs))
     Draw -> do
       finish app g.hi

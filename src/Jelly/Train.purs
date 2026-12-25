@@ -22,7 +22,7 @@ import Data.Int (floor, round, toNumber)
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Number (abs)
 import Jelly.AI (Brain, learn, teacherWorth)
-import Jelly.Config (alarmAt, fallMs, neuralLevel, noMinChain, popMs, teacherLevel, thinkLight, thinkStrong)
+import Jelly.Config (alarmAt, fallMs, neuralLevel, noMinChain, ordinaryTraits, popMs, teacherLevel, thinkLight, thinkStrong)
 import Jelly.Core (Board, Experience, Pair, pairFrom, randoms, spawnX, spawnY)
 import Jelly.Logic (Env, Ev(..), newBoard, pairAt, resetBoard, update)
 import Jelly.Net (Net)
@@ -80,10 +80,10 @@ type SelfPlay =
 newSelfPlay :: Net -> Number -> Number -> Int -> Int -> SelfPlay
 newSelfPlay net explore rate players = newBattle net explore rate false (replicate players neuralLevel)
 
--- | The surroundings of a game nobody watches: the original timings, nothing drawn, no
+-- | The surroundings of a game nobody watches: the original timings and CPUs, nothing drawn, no
 -- | 連鎖縛り and the usual alarm (what is learned here is the same whatever is chosen for play).
 headless :: Array Pair -> Int -> Number -> Brain -> Env
-headless pairs players elapsed brain = { pairs, players, elapsed, brain: Just brain, quick: false, grid: false, pop: popMs, drop: fallMs, wait: 0.0, ask: false, minChain: noMinChain, alarm: alarmAt }
+headless pairs players elapsed brain = { pairs, players, elapsed, brain: Just brain, styles: ordinaryTraits, quick: false, grid: false, pop: popMs, drop: fallMs, wait: 0.0, ask: false, minChain: noMinChain, alarm: alarmAt }
 
 -- | A battle between CPUs of the given levels (the neural ones share the network).
 -- | `deep` lets the neural ones look a pair ahead, as they do when playing for real.

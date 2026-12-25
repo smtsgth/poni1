@@ -146,6 +146,17 @@ randomBackground = "ゲームごとにランダム"
 
 -- ---- the setup screen ----
 
+-- | The menu of a neural CPU's weights at a seat, and its first choice: the ones on the card.
+weightsFor :: String -> String
+weightsFor p = p <> "のニューラルCPUの重み"
+
+weightsOnCard :: String -> String
+weightsOnCard name = "学習カードの重み（" <> name <> "）"
+
+-- | Under the seats, while the neural CPUs are set to play the teacher's way.
+weightsUnused :: String
+weightsUnused = "「ニューラルCPUの思考」が「最強（手本）」のあいだ、重みは使われません"
+
 noRule :: String
 noRule = "なし"
 
@@ -158,12 +169,56 @@ ruleAlone = "対戦で使うルールです"
 ruleNote :: Int -> String
 ruleNote n = show n <> "連鎖未満では、おじゃまを送れません（相殺は可）"
 
--- | A time, and a number of garbage jellies, beside their sliders.
+-- | Values beside their sliders: times, a share and a number of garbage jellies.
 seconds :: Number -> String
 seconds s = show s <> "秒"
 
+millis :: Int -> String
+millis n = show n <> "ms"
+
+percent :: Int -> String
+percent n = show n <> "%"
+
 alarmFrom :: Int -> String
 alarmFrom n = show n <> "個以上"
+
+-- ---- the ordinary CPUs' card ----
+
+-- | What can be set about them: the name of each slider, and what it does.
+type Words = { name :: String, hint :: String }
+
+traits ::
+  { delay :: Words, stepMs :: Words, drop :: Words, noise :: Words, next :: Words
+  , aim :: Words, links :: Words, low :: Words, danger :: Words
+  }
+traits =
+  { delay: { name: "動き出すまで", hint: "新しい組が出てから、動かし始めるまでの時間" }
+  , stepMs: { name: "キーを押す間隔", hint: "移動や回転を1回するごとにかかる時間" }
+  , drop: { name: "落とし方", hint: "置く場所の上に着いたあとの落とし方" }
+  , noise: { name: "判断のぶれ", hint: "大きいほど、置き場所をまちがえやすくなります" }
+  , next: { name: "次の組を考える強さ", hint: "0% では、いまの組だけを見て決めます" }
+  , aim: { name: "狙う連鎖", hint: "短い連鎖は、あぶなくなるまでなるべく待ちます" }
+  , links: { name: "同じ色をくっつける強さ", hint: "大きいほど、同じ色のとなりに置きたがります" }
+  , low: { name: "低く平らに積む強さ", hint: "大きいほど、高い列やでこぼこを避けます" }
+  , danger: { name: "あぶないと感じる高さ", hint: "×の列がこの高さになると、短い連鎖でも消します" }
+  }
+
+-- | How a CPU lets its pair down: by itself, with the down key held, or at once.
+dropStyle :: Int -> String
+dropStyle = case _ of
+  0 -> "自然に"
+  1 -> "はやく"
+  _ -> "一気に"
+
+aimAt :: Int -> String
+aimAt n = if n <= 1 then "消せるときに消す" else show n <> "連鎖以上"
+
+rowsHigh :: Int -> String
+rowsHigh n = show n <> "段"
+
+-- | The button that undoes what was set for a strength.
+resetCpu :: String -> String
+resetCpu name = "「" <> name <> "」を初期値に戻す"
 
 -- ---- the neural CPU's card ----
 

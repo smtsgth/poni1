@@ -35,7 +35,7 @@ import Data.Maybe (Maybe(..), fromMaybe, isJust, isNothing, maybe)
 import Data.Tuple (Tuple(..), fst, snd)
 import Jelly.AI (Brain, deathReward, rewardOf)
 import Jelly.AI as AI
-import Jelly.Config (fallAccel, fallMs, garbageDropMax, garbageJitter, hardDropPoints, levelEveryMs, levelEveryPoints, lockMs, lockResets, lookAheadWaitMs, maxSpeedLevel, maxTries, neuralLevel, noMinChain, pairLevelStepMs, pairMinMs, pairStartMs, softDropMs, softDropPoints, softLockMs, squashMs, thinkLight)
+import Jelly.Config (Traits, dropAtOnce, fallAccel, fallMs, garbageDropMax, garbageJitter, hardDropPoints, levelEveryMs, levelEveryPoints, lockMs, lockResets, lookAheadWaitMs, maxSpeedLevel, maxTries, neuralLevel, noMinChain, pairLevelStepMs, pairMinMs, pairStartMs, pressDown, softDropMs, softDropPoints, softLockMs, squashMs, thinkLight, usualAim)
 import Jelly.Core (AiPlan, Board, Cell, Experience, Grid, Pair, Phase(..), Piece, allCells, byColumns, cellAt, cellIx, clearScore, clearedBy, colOf, colorAt, cols, dxOf, dyOf, emptyGrid, findGroups, garb, garbageFor, ix, newCell, nextRand, randoms, rowOf, rows, spawnX, spawnY, turns)
 import Jelly.Effects (ageParticles, ageTexts, chainText, sparks)
 import Jelly.Sim (toI)
@@ -44,8 +44,9 @@ import Jelly.Sim (toI)
 -- | CPU's network, if there is one; `quick` means CPUs act without any delay and
 -- | `grid` shows the dots on the board. `minChain` is the shortest chain that sends
 -- | garbage (連鎖縛り; 1 = every chain does). `alarm` is how much announced garbage
--- | makes a CPU that holds chains back pop what it can (`heed`).
-type Env = { pairs :: Array Pair, players :: Int, elapsed :: Number, brain :: Maybe Brain, quick :: Boolean, grid :: Boolean, pop :: Number, drop :: Number, wait :: Number, ask :: Boolean, minChain :: Int, alarm :: Int }
+-- | makes a CPU that holds chains back pop what it can (`heed`). `styles` is how the
+-- | hand-made CPUs play, in the order of their levels.
+type Env = { pairs :: Array Pair, players :: Int, elapsed :: Number, brain :: Maybe Brain, styles :: Array Traits, quick :: Boolean, grid :: Boolean, pop :: Number, drop :: Number, wait :: Number, ask :: Boolean, minChain :: Int, alarm :: Int }
 
 -- | A neural CPU's thinking that is done apart from the game (see `Env.ask`): the board
 -- | it is for, its placement counter, the grid, the pair to place, the next pair and the seed.
@@ -113,7 +114,7 @@ spawn env b =
         -- looking ahead is left to whoever handles `EvThink`
         lookingAhead = env.ask && b1.cpu == Just neuralLevel && maybe false (\br -> br.deep && br.think > thinkLight) env.brain
         brain = if lookingAhead then map (_ { deep = false }) env.brain else env.brain
-        ai = map (\lv -> hold lookingAhead (noWait env (heed env b1 lv (AI.plan env.minChain brain lv b1.grid piece (pairAt env b1.qi) b1.seed)))) b1.cpu
+        ai = map (\lv -> hold lookingAhead (noWait env (heed env b1 lv (AI.plan (env { brain = brain }) lv b1.grid piece (pairAt env b1.qi) b1.seed)))) b1.cpu
         asks = if lookingAhead then [ EvThink { idx: b.idx, qi: b1.qi, grid: toI b1.grid, cur: piece, nx: pairAt env b1.qi, seed: b1.seed } ] else []
         feat = maybe [] _.feat ai
         learned = lesson b 0.0 (if null feat then Nothing else Just feat)
@@ -122,13 +123,16 @@ spawn env b =
         , evs: learned <> asks
         }
 
--- | With `env.alarm` garbage or more announced, a CPU that holds chains back (the neural
--- | one, and any CPU under 連鎖縛り) pops with this pair if it can, however short the chain
--- | (`AI.counter`). Less than that it lets fall, rather than break up what it is building.
+-- | With `env.alarm` garbage or more announced, a CPU that holds chains back pops with this
+-- | pair if it can, however short the chain (`AI.counter`). Less than that it lets fall,
+-- | rather than break up what it is building. The neural CPU holds chains back, and so does
+-- | any CPU under 連鎖縛り or one that is set to go for chains longer than usual.
 heed :: Env -> Board -> Int -> AiPlan -> AiPlan
 heed env b lv p = case b.cur of
-  Just c | b.pending >= env.alarm && (lv == neuralLevel || env.minChain > noMinChain) -> AI.counter b.grid c p
+  Just c | b.pending >= env.alarm && holdsBack -> AI.counter b.grid c p
   _ -> p
+  where
+  holdsBack = lv == neuralLevel || env.minChain > noMinChain || (AI.traits env.styles lv).aim > usualAim
 
 -- | While its look-ahead is out, a CPU waits (up to `lookAheadWaitMs`) for the answer.
 hold :: Boolean -> AiPlan -> AiPlan
@@ -385,9 +389,9 @@ think env dt b = case b.ai, b.cur, b.cpu of
   Just a, Just c, Just lv ->
     let
       t = a.t + dt
-      tr = if env.quick then (AI.traits lv) { stepMs = 0.0 } else AI.traits lv
+      tr = AI.traits env.styles lv
     in
-      if t < tr.stepMs then quiet (b { ai = Just a { t = t } })
+      if t < (if env.quick then 0.0 else tr.stepMs) then quiet (b { ai = Just a { t = t } })
       else
         let
           -- garbage may have been announced since the pair appeared
@@ -406,8 +410,8 @@ think env dt b = case b.ai, b.cur, b.cpu of
             case move (if p.x > c.x then 1 else -1) b0 of
               Just b' -> quiet (b' { ai = Just a0 })
               Nothing -> quiet (b0 { ai = Just a0 { tries = maxTries } })
-          else if tr.hardDrop then hardDrop (b0 { ai = Nothing })
-          else quiet (b0 { ai = Nothing, soft = true })
+          else if tr.drop == dropAtOnce then hardDrop (b0 { ai = Nothing })
+          else quiet (b0 { ai = Nothing, soft = tr.drop == pressDown })
   _, _, _ -> quiet b
 
 -- ---- the falling pair ----

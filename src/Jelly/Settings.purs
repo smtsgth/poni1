@@ -4,37 +4,41 @@
 -- | written to it. Reading always gives something allowed: what is missing, no longer on offer
 -- | or outside its limits (`Jelly.Config`) becomes the usual value or the nearest limit.
 -- | `load` reads them all when the page opens, and `save` writes one when it changes. The
--- | neural CPU's weights are kept separately (`Jelly.Brains`).
+-- | neural CPU's weights themselves are kept separately (`Jelly.Brains`).
 module Jelly.Settings
   ( Choices, Settings, load
   , Choice, save, saveTheme, randomTile
-  , hiChoice, playersChoice, seatsChoice, minChainChoice
+  , hiChoice, playersChoice, seatsChoice, weightsChoice, minChainChoice
   , randomThemeChoice, pageChoice, gridChoice
   , popChoice, dropChoice, quickChoice, waitChoice, thinkChoice, alarmChoice
+  , stylesChoice, Knob, knobs
   , bgmChoice, volumeChoice, sfxVolumeChoice
   ) where
 
 import Prelude
 
-import Data.Array (length, mapMaybe, (..))
-import Data.Int (fromString)
-import Data.Maybe (fromMaybe)
+import Data.Array (find, foldl, length, mapMaybe, mapWithIndex, zipWith, (!!), (..))
+import Data.Int (fromString, round, toNumber)
+import Data.Maybe (Maybe(..), fromMaybe, maybe)
 import Data.Number as Number
+import Data.Number.Format (toString)
 import Data.String (Pattern(..), joinWith, split)
 import Effect (Effect)
 import Jelly.AI (Memory)
 import Jelly.Backgrounds (names, tiles)
 import Jelly.Brains (loadBrain)
-import Jelly.Config (alarmAt, alarmMax, alarmMin, defaultSfxVolume, defaultVolume, fallMs, fallMsMax, maxMinChain, maxPlayers, noMinChain, popMs, popMsMax, thinkBest, thinkLight, waitMaxMs)
+import Jelly.Config (Range, Traits, alarmAt, alarmRange, defaultSfxVolume, defaultVolume, fallMs, fallRange, maxMinChain, maxPlayers, noMinChain, ordinaryTraits, popMs, popRange, thinkBest, thinkLight, traitRanges, volumeRange, waitRange)
 import Jelly.Dom (flagText, isFlagOn, storeGet, storeSet)
 import Jelly.Music (Bgm, bgmCode, parseBgm)
 import Jelly.Players (Seat, defaultSeat, parseSeat, seatCode)
+import Jelly.Text as T
 
 -- | What the running game goes by (`Jelly.App` adds its own state to these).
 type Choices r =
   ( hi :: Int -- the high score
   , players :: Int
   , seats :: Array Seat -- all four, even when fewer play
+  , weights :: Array (Maybe Int) -- the saved weights chosen for each seat's neural CPU (Nothing: those on the card)
   , minChain :: Int -- the shortest chain that sends garbage (連鎖縛り; 1 = no rule)
   , theme :: Int -- the board background, an index into the tiles
   , randomTheme :: Boolean -- another one with every game
@@ -46,6 +50,7 @@ type Choices r =
   , wait :: Number -- extra ms a CPU waits before moving
   , think :: Int -- how hard the neural CPU thinks (`thinkLight` .. `thinkBest`)
   , alarm :: Int -- announced garbage that makes a holding CPU pop what it can
+  , styles :: Array Traits -- how the ordinary CPUs play, in the order of their levels
   | r
   )
 
@@ -63,6 +68,7 @@ load = do
   hi <- get hiChoice
   players <- get playersChoice
   seats <- get seatsChoice
+  weights <- get weightsChoice
   minChain <- get minChainChoice
   theme <- get themeChoice
   randomTheme <- get randomThemeChoice
@@ -74,12 +80,13 @@ load = do
   wait <- get waitChoice
   think <- get thinkChoice
   alarm <- get alarmChoice
+  styles <- get stylesChoice
   bgm <- get bgmChoice
   volume <- get volumeChoice
   sfxVolume <- get sfxVolumeChoice
   brain <- loadBrain
   pure
-    { choices: { hi, players, seats, minChain, theme, randomTheme, page, grid, pop, drop, quick, wait, think, alarm }
+    { choices: { hi, players, seats, weights, minChain, theme, randomTheme, page, grid, pop, drop, quick, wait, think, alarm, styles }
     , bgm, volume, sfxVolume, brain
     }
 
@@ -98,8 +105,11 @@ save c = storeSet c.key <<< c.write
 whole :: String -> Int -> Int -> Int -> Choice Int
 whole key lo hi start = { key, read: max lo <<< min hi <<< fromMaybe start <<< fromString, write: show }
 
-amount :: String -> Number -> Number -> Number -> Choice Number
-amount key lo hi start = { key, read: max lo <<< min hi <<< fromMaybe start <<< Number.fromString, write: show }
+amount :: String -> Range -> Number -> Choice Number
+amount key range start = { key, read: within range <<< fromMaybe start <<< Number.fromString, write: show }
+
+within :: Range -> Number -> Number
+within range = max range.lo <<< min range.hi
 
 -- | On or off, and which it is at first.
 switch :: String -> Boolean -> Choice Boolean
@@ -128,6 +138,13 @@ seatsChoice = { key: "jelly-slots2", read, write: joinWith "," <<< map seatCode 
     in
       if length codes == maxPlayers && length seats == maxPlayers then seats else map defaultSeat (0 .. (maxPlayers - 1))
 
+-- | The numbers of the weights (`Jelly.Brains`), comma-separated, with nothing where none are
+-- | chosen.
+weightsChoice :: Choice (Array (Maybe Int))
+weightsChoice = { key: "jelly-seatnn", read, write: joinWith "," <<< map (maybe "" show) }
+  where
+  read s = let ids = split (Pattern ",") s in map (\i -> ids !! i >>= fromString) (0 .. (maxPlayers - 1))
+
 minChainChoice :: Choice Int
 minChainChoice = whole "jelly-minchain" noMinChain maxMinChain noMinChain
 
@@ -155,28 +172,77 @@ gridChoice :: Choice Boolean
 gridChoice = switch "jelly-grid" true
 
 popChoice :: Choice Number
-popChoice = amount "jelly-pop" 0.0 popMsMax popMs
+popChoice = amount "jelly-pop" popRange popMs
 
 dropChoice :: Choice Number
-dropChoice = amount "jelly-drop" 0.0 fallMsMax fallMs
+dropChoice = amount "jelly-drop" fallRange fallMs
 
 quickChoice :: Choice Boolean
 quickChoice = switch "jelly-quick" false
 
 waitChoice :: Choice Number
-waitChoice = amount "jelly-wait" 0.0 waitMaxMs 0.0
+waitChoice = amount "jelly-wait" waitRange 0.0
 
 thinkChoice :: Choice Int
 thinkChoice = whole "jelly-think" thinkLight thinkBest thinkLight
 
 alarmChoice :: Choice Int
-alarmChoice = whole "jelly-alarm" alarmMin alarmMax alarmAt
+alarmChoice = whole "jelly-alarm" (round alarmRange.lo) (round alarmRange.hi) alarmAt
 
 bgmChoice :: Choice Bgm
 bgmChoice = { key: "jelly-bgm", read: parseBgm, write: bgmCode }
 
 volumeChoice :: Choice Number
-volumeChoice = amount "jelly-vol" 0.0 1.0 defaultVolume
+volumeChoice = amount "jelly-vol" volumeRange defaultVolume
 
 sfxVolumeChoice :: Choice Number
-sfxVolumeChoice = amount "jelly-sfxvol" 0.0 1.0 defaultSfxVolume
+sfxVolumeChoice = amount "jelly-sfxvol" volumeRange defaultSfxVolume
+
+-- ---- how the ordinary CPUs play ----
+
+-- | One of the things that can be set about them, a slider each: the name it is stored under,
+-- | its words (`Jelly.Text`), what the slider offers (`Jelly.Config`), where it is kept in
+-- | `Traits`, and how its value is shown.
+type Knob =
+  { code :: String
+  , words :: T.Words
+  , range :: Range
+  , get :: Traits -> Number
+  , set :: Number -> Traits -> Traits
+  , say :: Number -> String
+  }
+
+knobs :: Array Knob
+knobs =
+  [ { code: "delay", words: T.traits.delay, range: traitRanges.delay, get: _.delay, set: \x -> _ { delay = x }, say: millis }
+  , { code: "step", words: T.traits.stepMs, range: traitRanges.stepMs, get: _.stepMs, set: \x -> _ { stepMs = x }, say: millis }
+  , { code: "drop", words: T.traits.drop, range: traitRanges.drop, get: toNumber <<< _.drop, set: \x -> _ { drop = round x }, say: T.dropStyle <<< round }
+  , { code: "aim", words: T.traits.aim, range: traitRanges.aim, get: toNumber <<< _.aim, set: \x -> _ { aim = round x }, say: T.aimAt <<< round }
+  , { code: "next", words: T.traits.next, range: traitRanges.next, get: _.next, set: \x -> _ { next = x }, say: percent }
+  , { code: "noise", words: T.traits.noise, range: traitRanges.noise, get: _.noise, set: \x -> _ { noise = x }, say: show <<< round }
+  , { code: "links", words: T.traits.links, range: traitRanges.links, get: _.links, set: \x -> _ { links = x }, say: percent }
+  , { code: "low", words: T.traits.low, range: traitRanges.low, get: _.low, set: \x -> _ { low = x }, say: percent }
+  , { code: "danger", words: T.traits.danger, range: traitRanges.danger, get: toNumber <<< _.danger, set: \x -> _ { danger = round x }, say: T.rowsHigh <<< round }
+  ]
+  where
+  millis = T.millis <<< round
+  percent x = T.percent (round (x * 100.0))
+
+-- | How each of them plays. Only what is not as usual is stored, by name ("delay:300,aim:5"),
+-- | with a semicolon between the strengths; so a name no longer known does no harm.
+stylesChoice :: Choice (Array Traits)
+stylesChoice = { key: "jelly-cpus", read, write }
+  where
+  read s =
+    let parts = split (Pattern ";") s
+    in mapWithIndex (\i usual -> foldl change usual (split (Pattern ",") (fromMaybe "" (parts !! i)))) ordinaryTraits
+  change tr item = fromMaybe tr case split (Pattern ":") item of
+    [ code, value ] -> do
+      knob <- find (\k -> k.code == code) knobs
+      x <- Number.fromString value
+      pure (knob.set (within knob.range x) tr)
+    _ -> Nothing
+  write = joinWith ";" <<< zipWith (\usual tr -> joinWith "," (mapMaybe (changed usual tr) knobs)) ordinaryTraits
+  changed usual tr knob
+    | knob.get tr == knob.get usual = Nothing
+    | otherwise = Just (knob.code <> ":" <> toString (knob.get tr))

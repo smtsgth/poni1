@@ -115,12 +115,13 @@ keyAction keys code = case keys of
   RightKeys -> actionIn arrowKeys code
   _ -> Nothing
 
--- | Name shown above a board.
-boardLabel :: Int -> Int -> Seat -> Keys -> String
-boardLabel players i seat keys = case players, seat, keys of
-  1, Human, _ -> T.score
-  1, Cpu lv, _ -> T.cpu (cpuName lv)
-  _, Cpu lv, _ -> T.boardCpu p (cpuName lv)
+-- | What is written above board `i` of `players`: who plays there (the CPU's name, or Nothing for
+-- | a person) and with which keys.
+boardLabel :: Int -> Int -> Maybe String -> Keys -> String
+boardLabel players i cpu keys = case players, cpu, keys of
+  1, Nothing, _ -> T.score
+  1, Just name, _ -> T.cpu name
+  _, Just name, _ -> T.boardCpu p name
   _, _, LeftKeys -> T.boardWasd p
   _, _, RightKeys -> T.boardArrows p
   _, _, PadKeys k -> T.boardPad p (k + 1)

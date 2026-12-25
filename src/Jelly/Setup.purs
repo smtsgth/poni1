@@ -1,4 +1,4 @@
--- | The controls of the page: the setup screen, the side panel and the neural CPU's card.
+-- | The controls of the page: the setup screen, the side panel and the cards of the CPUs.
 -- | (The keys that play the game are in `Jelly.Input`.) The buttons, sliders and menus are in
 -- | `index.html`; this module finds each by its id (`Jelly.Ids`) and connects it. A choice is
 -- | put into the game's state (`app.g`), saved (`Jelly.Settings`) and shown.
@@ -6,12 +6,13 @@ module Jelly.Setup (wireControls, renderSetup) where
 
 import Prelude
 
-import Data.Array (filter, head, length, mapWithIndex, updateAt, zip, (..))
+import Data.Array (elem, filter, head, length, mapWithIndex, modifyAt, updateAt, zip, (!!), (..))
 import Data.Foldable (for_)
 import Data.Int (floor, fromString, round, toNumber)
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Number (log, log10e, pow)
 import Data.Number as Number
+import Data.Number.Format (toString)
 import Data.Tuple (Tuple(..))
 import Effect (Effect)
 import Effect.Random (randomInt)
@@ -21,13 +22,13 @@ import FFI.Files as F
 import Jelly.App (App, G, applyTile, draw, seatsInPlay)
 import Jelly.Backgrounds (names, setPage, tiles)
 import Jelly.Brains (brainsList, builtinId, defaultName, deleteSlot, fromFile, learnSetting, nameMax, newBrain, saveLearn, slots)
-import Jelly.Config (alarmMax, alarmMin, fallMsMax, maxMinChain, maxPlayers, noMinChain, popMsMax, thinkBest, thinkLight, waitMaxMs)
+import Jelly.Config (Range, Traits, alarmRange, fallRange, maxMinChain, maxPlayers, neuralLevel, noMinChain, ordinaryTraits, popRange, thinkBest, thinkLight, usualLevel, volumeRange, waitRange)
 import Jelly.Dom as D
 import Jelly.Game (build, start, togglePause)
 import Jelly.Ids as Id
 import Jelly.Music as Music
-import Jelly.Players (Seat, controlsHelp, parseSeat, playerName, seatChoices, seatCode)
-import Jelly.Practice (endPractice, freshId, imitate, keep, practice, progress, renderBrain, useBrain, useNew)
+import Jelly.Players (Seat(..), controlsHelp, cpuName, parseSeat, playerName, seatChoices, seatCode)
+import Jelly.Practice (endPractice, freshId, imitate, keep, offerWeights, practice, progress, renderBrain, useBrain, useNew)
 import Jelly.Settings (Settings)
 import Jelly.Settings as S
 import Jelly.Sound as A
@@ -43,6 +44,7 @@ wireControls app set = do
   wireSpeeds app g
   wireBackgrounds app g
   wireSound app set
+  wireCpus app
   wireTrainer app
   wireSlots app
   wireFiles app
@@ -62,22 +64,29 @@ segment buttons first act = do
   where
   press v = for_ buttons \(Tuple id x) -> D.setPressedId id (x == v)
 
--- | A slider: its id and that of the label that says (`say`) where it stands, its limits,
--- | where it stands at first, and what a move does.
-type Slider =
-  { id :: String, label :: String, lo :: Int, hi :: Int, start :: Number
-  , say :: Number -> String, move :: Number -> Effect Unit
-  }
+-- | What a slider offers, where it stands at first, how the label beside it says that, and
+-- | what a move does.
+type Slider = { range :: Range, start :: Number, say :: Number -> String, move :: Number -> Effect Unit }
 
-slider :: Slider -> Effect Unit
-slider s = do
-  el <- D.byId s.id
-  -- the value is set after the limits, or the browser would clamp it
-  D.setAttr el "min" (show s.lo)
-  D.setAttr el "max" (show s.hi)
-  D.setValue el (show s.start)
-  D.setTextId s.label (s.say s.start)
-  D.onInput el \v -> for_ (Number.fromString v) \x -> s.move x *> D.setTextId s.label (s.say x)
+-- | Connect a slider and its label, two elements of the page.
+slider :: D.Element -> D.Element -> Slider -> Effect Unit
+slider el label s = do
+  setRange el s.range s.start
+  D.setText label (s.say s.start)
+  D.onInput el \v -> for_ (Number.fromString v) \x -> s.move x *> D.setText label (s.say x)
+
+-- | The same, by their ids.
+sliderId :: String -> String -> Slider -> Effect Unit
+sliderId id labelId s = do
+  el <- D.byId id
+  label <- D.byId labelId
+  slider el label s
+
+-- | Give a slider its limits and its value (in this order, or the browser would clamp it).
+setRange :: D.Element -> Range -> Number -> Effect Unit
+setRange el range start = do
+  for_ [ Tuple "min" range.lo, Tuple "max" range.hi, Tuple "step" range.step ] \(Tuple name x) -> D.setAttr el name (toString x)
+  D.setValue el (toString start)
 
 -- | A menu: its choices, the one in force, and what a change does.
 menu :: String -> Array { value :: String, label :: String } -> String -> (String -> Effect Unit) -> Effect Unit
@@ -99,7 +108,7 @@ wireSetup app g = do
   menu Id.minChain (map (\n -> { value: show n, label: if n == noMinChain then T.noRule else T.ruleChoice n }) (noMinChain .. maxMinChain)) (show g.minChain) \v ->
     for_ (fromString v) \n -> do
       choose app S.minChainChoice (\x -> _ { minChain = x }) n
-      renderRule app
+      renderNotes app
   for_ [ Id.start, Id.again ] \id -> D.onClickId id (start app)
   for_ [ Id.back, Id.menu ] \id -> D.onClickId id (showSetup app)
   for_ [ Id.pause, Id.resume ] \id -> D.onClickId id (togglePause app)
@@ -111,17 +120,24 @@ renderSetup app = do
   host <- D.byId Id.seats
   D.clear host
   for_ (zip (0 .. (length seats - 1)) seats) \(Tuple i seat) -> do
-    lab <- D.create "label" [ Tuple "class" "slot" ] ""
-    D.create "span" [] (playerName i) >>= D.appendTo lab
-    sel <- D.create "select" [ Tuple "data-i" (show i) ] ""
-    D.setOptions sel (map (\c -> { value: seatCode c.seat, label: c.label }) seatChoices)
-    D.setValue sel (seatCode seat)
-    D.onChange sel \v -> for_ (parseSeat v) (setSeat app i)
-    D.appendTo lab sel
-    D.appendTo host lab
+    row <- D.create "div" [ Tuple "class" "slot" ] ""
+    D.create "span" [] (playerName i) >>= D.appendTo row
+    menus <- D.create "div" [ Tuple "class" "seat" ] ""
+    D.appendTo row menus
+    who <- D.create "select" [ Tuple "data-i" (show i), Tuple "aria-label" (playerName i) ] ""
+    D.setOptions who (map (\c -> { value: seatCode c.seat, label: c.label }) seatChoices)
+    D.setValue who (seatCode seat)
+    D.onChange who \v -> for_ (parseSeat v) (setSeat app i)
+    D.appendTo menus who
+    when (seat == Cpu neuralLevel) do
+      weights <- D.create "select" [ Tuple "id" (Id.seatWeights i), Tuple "aria-label" (T.weightsFor (playerName i)) ] ""
+      D.onChange weights \v -> chooseWeights app (mapWithIndex \k w -> if k == i then fromString v else w) *> build app
+      D.appendTo menus weights
+    D.appendTo host row
   D.setTextId Id.controlsLine (controlsHelp seats)
-  renderRule app
+  renderNotes app
   renderBrain app
+  offerWeights app
 
 -- | Change who sits at board `i`.
 setSeat :: App -> Int -> Seat -> Effect Unit
@@ -131,10 +147,18 @@ setSeat app i seat = do
   renderSetup app
   build app
 
--- | Say what the chosen 連鎖縛り does (nothing when there is none).
-renderRule :: App -> Effect Unit
-renderRule app = do
+-- | Change which weights the seats have chosen (from the next game on).
+chooseWeights :: App -> (Array (Maybe Int) -> Array (Maybe Int)) -> Effect Unit
+chooseWeights app change = do
   g <- Ref.read app.g
+  choose app S.weightsChoice (\x -> _ { weights = x }) (change g.weights)
+
+-- | Say what the chosen 連鎖縛り does (nothing when there is none), and when the neural CPUs do
+-- | not use their weights.
+renderNotes :: App -> Effect Unit
+renderNotes app = do
+  g <- Ref.read app.g
+  D.setTextId Id.weightsNote (if g.think == thinkBest && elem (Cpu neuralLevel) (seatsInPlay g) then T.weightsUnused else "")
   D.setTextId Id.minChainNote
     if g.minChain <= noMinChain then ""
     else if g.players == 1 then T.ruleAlone
@@ -158,23 +182,17 @@ wireSpeeds app g = do
     choose app S.gridChoice (\x -> _ { grid = x }) on
     -- a paused game is not drawn each frame, so show the change now
     D.nowMs >>= draw app
-  slider
-    { id: Id.popSlider, label: Id.popLabel, lo: 0, hi: round popMsMax, start: g.pop, say: inSeconds
-    , move: choose app S.popChoice (\x -> _ { pop = x })
-    }
-  slider
-    { id: Id.fallSlider, label: Id.fallLabel, lo: 0, hi: round fallMsMax, start: g.drop, say: inSeconds
-    , move: choose app S.dropChoice (\x -> _ { drop = x })
-    }
-  slider
-    { id: Id.waitSlider, label: Id.waitLabel, lo: 0, hi: round waitMaxMs, start: g.wait, say: \x -> show (round x) <> "ms"
-    , move: choose app S.waitChoice (\x -> _ { wait = x })
-    }
-  slider
-    { id: Id.alarmSlider, label: Id.alarmLabel, lo: alarmMin, hi: alarmMax, start: toNumber g.alarm, say: T.alarmFrom <<< round
-    , move: choose app S.alarmChoice (\x -> _ { alarm = x }) <<< round
-    }
-  segment (map (\k -> Tuple (Id.thinkButton k) k) (thinkLight .. thinkBest)) g.think (choose app S.thinkChoice (\x -> _ { think = x }))
+  sliderId Id.popSlider Id.popLabel
+    { range: popRange, start: g.pop, say: inSeconds, move: choose app S.popChoice (\x -> _ { pop = x }) }
+  sliderId Id.fallSlider Id.fallLabel
+    { range: fallRange, start: g.drop, say: inSeconds, move: choose app S.dropChoice (\x -> _ { drop = x }) }
+  sliderId Id.waitSlider Id.waitLabel
+    { range: waitRange, start: g.wait, say: T.millis <<< round, move: choose app S.waitChoice (\x -> _ { wait = x }) }
+  sliderId Id.alarmSlider Id.alarmLabel
+    { range: alarmRange, start: toNumber g.alarm, say: T.alarmFrom <<< round, move: choose app S.alarmChoice (\x -> _ { alarm = x }) <<< round }
+  segment (map (\k -> Tuple (Id.thinkButton k) k) (thinkLight .. thinkBest)) g.think \k -> do
+    choose app S.thinkChoice (\x -> _ { think = x }) k
+    renderNotes app
   segment [ Tuple Id.quickOn false, Tuple Id.quickOff true ] g.quick (choose app S.quickChoice (\x -> _ { quick = x }))
   where
   inSeconds ms = T.seconds (Number.round (ms / 10.0) / 100.0)
@@ -222,7 +240,7 @@ wireSound app set = do
   where
   volume id choice first apply = do
     el <- D.byId id
-    D.setValue el (show first)
+    setRange el volumeRange first
     apply first
     D.onInput el \v -> for_ (Number.fromString v) \x -> apply x *> S.save choice x
   -- as 5:07, rounded to whole seconds
@@ -230,15 +248,63 @@ wireSound app set = do
     let t = round sec
     in show (t / 60) <> ":" <> (if t `mod` 60 < 10 then "0" else "") <> show (t `mod` 60)
 
+-- ---- the ordinary CPUs' card ----
+
+-- | A button for each strength, and the sliders and the way back for the one that is pressed.
+wireCpus :: App -> Effect Unit
+wireCpus app = do
+  shown <- Ref.new usualLevel
+  for_ levels \lv -> D.setTextId (Id.cpuButton lv) (cpuName lv)
+  segment (map (\lv -> Tuple (Id.cpuButton lv) lv) levels) usualLevel \lv -> do
+    Ref.write lv shown
+    renderKnobs app lv
+  renderKnobs app usualLevel
+  D.onClickId Id.cpuReset do
+    lv <- Ref.read shown
+    for_ (ordinaryTraits !! lv) \usual -> setStyle app lv (const usual)
+    renderKnobs app lv
+  where
+  levels = 0 .. (length ordinaryTraits - 1)
+
+-- | The sliders of one strength, one for each of `Settings.knobs`.
+renderKnobs :: App -> Int -> Effect Unit
+renderKnobs app lv = do
+  host <- D.byId Id.cpuKnobs
+  D.clear host
+  g <- Ref.read app.g
+  for_ (g.styles !! lv) \tr -> for_ S.knobs \knob -> do
+    row <- D.create "label" [ Tuple "class" "knob" ] (knob.words.name <> " ")
+    value <- D.create "b" [] ""
+    el <- D.create "input" [ Tuple "type" "range" ] ""
+    hint <- D.create "small" [] knob.words.hint
+    slider el value { range: knob.range, start: knob.get tr, say: knob.say, move: \x -> setStyle app lv (knob.set x) }
+    for_ [ value, el, hint ] \part -> D.appendTo row part
+    D.appendTo host row
+  D.setTextId Id.cpuReset (T.resetCpu (cpuName lv))
+  showReset app lv
+
+-- | Change how one strength plays; games in progress follow at once.
+setStyle :: App -> Int -> (Traits -> Traits) -> Effect Unit
+setStyle app lv change = do
+  g <- Ref.read app.g
+  choose app S.stylesChoice (\x -> _ { styles = x }) (fromMaybe g.styles (modifyAt lv change g.styles))
+  showReset app lv
+
+-- | The way back shows only when there is something to undo.
+showReset :: App -> Int -> Effect Unit
+showReset app lv = do
+  g <- Ref.read app.g
+  D.setHiddenId Id.cpuReset (g.styles !! lv == ordinaryTraits !! lv)
+
 -- ---- the neural CPU's card ----
 
--- | The count slider has this many steps to each power of ten, and runs to `countSliderMax`
--- | (a million practice games).
+-- | The count slider has this many steps to each power of ten, and runs to a million practice
+-- | games.
 stepsPerDecade :: Number
 stepsPerDecade = 100.0
 
-countSliderMax :: Int
-countSliderMax = 600
+countRange :: Range
+countRange = { lo: 0.0, hi: 600.0, step: 1.0 }
 
 -- | The number of practice games at slider position `pos`: from 1 up, kept to two
 -- | significant figures.
@@ -271,10 +337,8 @@ wireTrainer app = do
     saveLearn (not m.learn)
     keep app (_ { learn = not m.learn })
   games <- Ref.new (countAt defaultPos)
-  slider
-    { id: Id.nnCountSlider, label: Id.nnCountLabel, lo: 0, hi: countSliderMax, start: toNumber defaultPos, say: T.gameCount <<< countAt <<< round
-    , move: \x -> Ref.write (countAt (round x)) games
-    }
+  sliderId Id.nnCountSlider Id.nnCountLabel
+    { range: countRange, start: toNumber defaultPos, say: T.gameCount <<< countAt <<< round, move: \x -> Ref.write (countAt (round x)) games }
   size <- Ref.new practiceSizeMin
   segment (map (\k -> Tuple (Id.nnPracticeSize k) k) (practiceSizeMin .. maxPlayers)) practiceSizeMin (_ `Ref.write` size)
   D.onClickId Id.nnTrain do
@@ -301,7 +365,7 @@ wireSlots app = do
   D.byId Id.nnSlot >>= \el -> D.onChange el \v -> for_ (fromString v) (useBrain app)
   D.byId Id.nnName >>= \el -> do
     D.setAttr el "maxlength" (show nameMax)
-    D.onChange el \v -> keep app (_ { name = if v == "" then T.newWeights else v })
+    D.onChange el \v -> keep app (_ { name = if v == "" then T.newWeights else v }) *> offerWeights app
   D.onClickId Id.nnNew do
     id <- freshId
     learn <- learnSetting
@@ -310,6 +374,8 @@ wireSlots app = do
   D.onClickId Id.nnDelete $ unlessBuiltin app do
     m <- Ref.read app.brain
     deleteSlot m.id
+    -- (a later brain may get the same number)
+    chooseWeights app (map \w -> if w == Just m.id then Nothing else w)
     rest <- slots
     -- the first stored brain, or the built-in one when none is left
     for_ (head (filter (\s -> s.id /= builtinId) rest <> rest)) \s -> useBrain app s.id
