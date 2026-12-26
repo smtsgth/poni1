@@ -99,6 +99,17 @@ for (const m of modules) {
   }
 }
 
+// ---- the patterns of data/text.json: their places must be the ones Text.purs fills in ----
+
+const { patterns } = JSON.parse(read("data/text.json"));
+const places = text => [...new Set(text.match(/\{\w*\}?/g) ?? [])].sort().join(" ");
+const filled = {};
+for (const [, name, values] of read("src/Jelly/Text.purs").matchAll(/fill patterns\.(\w+)\s+\[([^\]]*)\]/g))
+  filled[name] = places([...values.matchAll(/v "(\w+)"/g)].map(m => `{${m[1]}}`).join(""));
+for (const [name, text] of Object.entries(patterns))
+  if (typeof text === "string" && places(text) !== filled[name])
+    problems.push(`data/text.json patterns.${name}: should have the places ${filled[name]}, but has ${places(text) || "none"}`);
+
 if (problems.length) {
   console.error("data files:\n  " + problems.join("\n  "));
   process.exit(1);

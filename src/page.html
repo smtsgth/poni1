@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<!-- index.html is made from src/page.html and data/page.json by npm run build: change those. -->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{title}}</title>
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<meta name="claude:search" content="{{description}}">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Mochiy+Pop+One&family=M+PLUS+Rounded+1c:wght@500;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body data-page="on">
+<div class="stage">
+  <div class="main">
+    <div id="boards"></div>
+    <div class="ov" id="ov">
+      <div class="ovb" id="setup">
+        <h2>{{title}}</h2>
+        <div class="slot-settings" id="setupslot">
+<div id="settings">
+<div class="tabs" role="group" aria-label="{{settingsTabs}}"><button id="tab0" aria-pressed="true">{{tabMatch}}</button><button id="tab1" aria-pressed="false">{{tabGame}}</button><button id="tab2" aria-pressed="false">{{tabCpu}}</button><button id="tab3" aria-pressed="false">{{tabNeural}}</button><button id="tab4" aria-pressed="false">{{tabShow}}</button><button id="tab5" aria-pressed="false">{{tabRecords}}</button></div>
+<div class="panels">
+<section class="panel" id="panel0">
+        <p>{{howToPlay}}</p>
+        <div id="np"><button id="np1" data-n="1">1</button><button id="np2" data-n="2">2</button><button id="np3" data-n="3">3</button><button id="np4" data-n="4">4</button></div>
+        <div id="slots"></div>
+        <p id="weightsnote"></p>
+        <div class="rule"><label>{{minChain}}<select id="minchain"></select></label><p id="minchainnote"></p></div>
+        <p id="ctl"></p>
+</section>
+<section class="panel" id="panel1" hidden>
+<div class="cards">
+    <div class="box"><label>{{popTime}} <b id="popv"></b><input type="range" id="popms"></label><label>{{fallTime}} <b id="dropv"></b><input type="range" id="dropms"></label><label>{{cpuWait}} <b id="waitv"></b><input type="range" id="cpuwait"></label><label>{{alarm}} <b id="alarmv"></b><input type="range" id="alarm"></label></div>
+<div class="stack">
+    <div class="box"><b>{{dots}}</b><div class="seg"><button id="gon" aria-pressed="true">{{dotsOn}}</button><button id="goff" aria-pressed="false">{{dotsOff}}</button></div></div>
+    <div class="box"><b>{{think}}</b><div class="seg"><button id="th0" aria-pressed="true">{{thinkLight}}</button><button id="th1" aria-pressed="false">{{thinkUsual}}</button><button id="th2" aria-pressed="false">{{thinkStrong}}</button><button id="th3" aria-pressed="false">{{thinkBest}}</button></div></div>
+    <div class="box"><b>{{tacticStyle}}</b><div class="seg"><button id="tcon" aria-pressed="true">{{tacticChains}}</button><button id="tcoff" aria-pressed="false">{{tacticWins}}</button></div></div>
+    <div class="box"><b>{{cpuDelay}}</b><div class="seg"><button id="qon" aria-pressed="true">{{delayOn}}</button><button id="qoff" aria-pressed="false">{{delayOff}}</button></div></div>
+</div>
+</div>
+</section>
+<section class="panel" id="panel2" hidden>
+<div class="nnbox">
+  <div id="cpuslots" role="group" aria-label="{{cpuSlots}}"></div>
+  <div class="row cpuhead"><label class="slotname">{{cpuSlotName}}<input id="cpuslotname" maxlength="8"></label><div class="row"><button type="button" id="cpusave"></button><button type="button" id="cpuload"></button></div><div class="row" role="group" aria-label="{{cpuLevels}}"><button id="cpu0" aria-pressed="false"></button><button id="cpu1" aria-pressed="false"></button><button id="cpu2" aria-pressed="false"></button></div></div>
+  <div id="cpuknobs"></div>
+  <button id="cpureset" hidden></button>
+  <p>{{cpuNote}}</p>
+</div>
+</section>
+<section class="panel" id="panel3" hidden>
+<div class="nnbox">
+  <b id="nnstat"></b>
+  <div class="row"><select id="nnslot" aria-label="{{weightsInUse}}"></select><input id="nnname" aria-label="{{weightsName}}"></div>
+  <div class="row"><button id="nnnew">{{weightsNew}}</button><button id="nncopy">{{weightsCopy}}</button><button id="nndel">{{weightsDelete}}</button></div>
+  <div class="row" id="nnfiles"><span role="group" aria-label="{{fileFormat}}"><button id="nnjson" aria-pressed="true">JSON</button><button id="nnsafe" aria-pressed="false">safetensors</button></span><button id="nnsave">{{fileSave}}</button><button id="nnsaveall">{{fileSaveAll}}</button><button id="nnload">{{fileLoad}}</button></div>
+  <label class="nncount" id="nncount">{{practiceGames}}<b id="nnnum"></b><input type="range" id="nnrange"></label>
+  <div class="row"><button id="nnlearn" aria-pressed="true"></button><span id="nnplayers" role="group" aria-label="{{practicePlayers}}"><button id="nnp2" data-n="2" aria-pressed="true">{{practiceTwo}}</button><button id="nnp3" data-n="3" aria-pressed="false">{{practiceThree}}</button><button id="nnp4" data-n="4" aria-pressed="false">{{practiceFour}}</button></span><button id="nntrain">{{practiceSelf}}</button><button id="nnimit">{{practiceImitate}}</button><button id="nnstop" hidden>{{practiceStop}}</button><button id="nnreset">{{practiceReset}}</button></div>
+  <p id="nnprog"></p>
+</div>
+</section>
+<section class="panel" id="panel4" hidden>
+<div class="cards">
+    <div class="box"><label>{{music}}<select id="bgm"></select></label><div id="now">{{musicHint}}</div><label>{{musicVolume}}<input type="range" id="vol"></label><label>{{effectsVolume}}<input type="range" id="sfxvol"></label></div>
+    <div class="box"><label>{{pageBackground}}<select id="pagebg"></select></label><label>{{boardBackground}}<select id="bgsel"></select></label></div>
+</div>
+<p class="credit">{{creditBefore}}<a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>{{creditBetween}}<a href="https://github.com/gleitz/midi-js-soundfonts">gleitz/midi-js-soundfonts</a>{{creditAfter}}</p>
+</section>
+<section class="panel" id="panel5" hidden>
+<div class="row" id="reccats" role="group" aria-label="{{recordKinds}}"></div>
+<ol id="reclist"></ol>
+<p id="rectotals"></p>
+</section>
+</div>
+</div>
+        </div>
+        <button class="big" id="go">{{start}}</button>
+      </div>
+      <div class="ovb" id="result" hidden>
+        <h2 id="rt"></h2>
+        <p id="rp"></p>
+        <div class="row"><button class="big" id="again">{{again}}</button><button id="back">{{backToSettings}}</button></div>
+      </div>
+    </div>
+    <div class="ov" id="pov" hidden><div class="ovb" id="paused"><h2>{{paused}}</h2><div class="slot-settings" id="pauseslot"></div><div class="row"><button class="big" id="resume">{{resume}}</button><button id="quit">{{backToSettings}}</button></div></div></div>
+  </div>
+  <div class="side">
+    <div class="box solo"><b>{{longestChain}}</b><span id="mc">0</span></div>
+    <div class="box solo"><b>{{highScore}}</b><span id="hs">0</span></div>
+    <div class="box" id="nnlive" hidden><b>{{selfPlay}}</b><div id="nnlivetxt"></div><button id="nnstop2">{{practiceStop}}</button></div>
+    <div class="box" id="speed" hidden><b>{{replaySpeed}}</b><div class="row" id="speeds"></div></div>
+    <button id="pz">{{pause}}</button>
+    <button id="menu">{{backToSettings}}</button>
+  </div>
+</div>
+<div class="pad">
+  <button id="bl" aria-label="{{padLeft}}">◀</button>
+  <button id="bd" aria-label="{{padDown}}">▼</button>
+  <button id="br" aria-label="{{padRight}}">▶</button>
+  <button id="bz" aria-label="{{padTurnLeft}}">↺</button>
+  <button id="bx" aria-label="{{padTurnRight}}">↻</button>
+</div>
+<script src="js/app.js"></script>
+</body>
+</html>

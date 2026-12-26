@@ -1,4 +1,4 @@
--- | The ids of the elements in `index.html` that the code looks up. Import qualified
+-- | The ids of the elements in `src/page.html` that the code looks up. Import qualified
 -- | (`import Jelly.Ids as Id`): an id changed in the page is changed here and nowhere else.
 module Jelly.Ids where
 

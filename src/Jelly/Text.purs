@@ -1,419 +1,446 @@
--- | The words the game shows: change the wording here. Not here are the fixed words of the
--- | page (in `index.html`) and the names of the songs (`data/songs.json`), of the board
--- | patterns (`data/look.json`) and of the page's pictures (`data/paintings.json`).
+-- | The words the game shows. The words themselves are in `data/text.json`: change the
+-- | wording there. Those with places to fill in, such as "{n}連鎖以上", are its `patterns`; the
+-- | functions here fill them in, and a pattern may use its places in any order. Not there are
+-- | the fixed words of the page (`data/page.json`) and the names of the songs
+-- | (`data/songs.json`), of the board patterns (`data/look.json`) and of the page's pictures
+-- | (`data/paintings.json`).
 module Jelly.Text where
 
 import Prelude
 
-import Data.String (joinWith)
+import Data.Array (drop, head, (!!))
+import Data.Foldable (lookup)
+import Data.Maybe (Maybe(..), fromMaybe)
+import Data.String (Pattern(..), joinWith, split)
+import Data.String as Str
+import Data.Tuple (Tuple(..))
+
+-- ---- words with places to fill in ----
+
+-- | Put the values in the places of a pattern that carry their names.
+fill :: String -> Array (Tuple String String) -> String
+fill pattern values = fromMaybe "" (head parts) <> joinWith "" (map place (drop 1 parts))
+  where
+  parts = split (Pattern "{") pattern
+  place part = case Str.indexOf (Pattern "}") part of
+    Just end | Just x <- lookup (Str.take end part) values -> x <> Str.drop (end + 1) part
+    _ -> "{" <> part
+
+v :: String -> String -> Tuple String String
+v = Tuple
+
+foreign import patterns ::
+  { cpu :: String
+  , player :: String
+  , boardCpu :: String
+  , boardWasd :: String
+  , boardArrows :: String
+  , boardPad :: String
+  , helpPad :: String
+  , helpLine :: String
+  , chain :: String
+  , soloResult :: String
+  , winner :: String
+  , cpuWon :: String
+  , songLoading :: String
+  , songPlaying :: String
+  , songChoice :: String
+  , weightsFor :: String
+  , weightsOnCard :: String
+  , ruleChoice :: String
+  , ruleNote :: String
+  , seconds :: String
+  , millis :: String
+  , percent :: String
+  , alarmFrom :: String
+  , cpuSlotName :: String
+  , rowsHigh :: String
+  , resetCpu :: String
+  , learnedGames :: String
+  , slotChoice :: String
+  , gameCount :: String
+  , copyOf :: String
+  , longestChainOf :: String
+  , savedFile :: String
+  , loadedWeights :: String
+  , practiceDone :: String
+  , imitationStart :: String
+  , imitationDone :: String
+  , imitating :: String
+  , pointsScored :: String
+  , chains :: String
+  , pieces :: String
+  , groupsAtOnce :: String
+  , times :: String
+  , orLonger :: String
+  , replaySpeed :: String
+  , totals :: String
+  , longestChains :: String
+  , longestChain :: String
+  , practicing :: String
+  , matchWon :: String
+  , matchLost :: String
+  , matchDrawn :: String
+  , chainTotals :: String
+  , chainTotal :: String
+  }
 
 -- ---- players and their boards ----
 
-human :: String
-human = "にんげん"
+foreign import human :: String
 
 -- | The CPU strengths.
-weakName :: String
-weakName = "よわい"
+foreign import weakName :: String
 
-usualName :: String
-usualName = "ふつう"
+foreign import usualName :: String
 
-strongName :: String
-strongName = "つよい"
+foreign import strongName :: String
 
-neuralName :: String
-neuralName = "ニューラル"
+foreign import neuralName :: String
 
-tacticName :: String
-tacticName = "戦術"
+foreign import tacticName :: String
 
 -- | A CPU of some strength.
 cpu :: String -> String
-cpu name = "CPU " <> name
+cpu name = fill patterns.cpu [ v "name" name ]
 
 -- | The short name of the `n`th player (from 1).
 player :: Int -> String
-player n = "P" <> show n
+player n = fill patterns.player [ v "n" (show n) ]
 
 -- | Above the board of a person alone.
-score :: String
-score = "スコア"
+foreign import score :: String
 
 -- | Above a board when there are more players: who plays it, and with which keys.
 boardCpu :: String -> String -> String
-boardCpu p name = p <> " " <> cpu name
+boardCpu p name = fill patterns.boardCpu [ v "p" p, v "name" name ]
 
 boardWasd :: String -> String
-boardWasd p = p <> "（WASD）"
+boardWasd p = fill patterns.boardWasd [ v "p" p ]
 
 boardArrows :: String -> String
-boardArrows p = p <> "（矢印）"
+boardArrows p = fill patterns.boardArrows [ v "p" p ]
 
 boardPad :: String -> Int -> String
-boardPad p n = p <> "（パッド" <> show n <> "）"
+boardPad p n = fill patterns.boardPad [ v "p" p, v "n" (show n) ]
 
 -- ---- the controls, on the setup screen ----
 
--- | The keys named here are set in `Jelly.Keys`: change them together.
-helpWatch :: String
-helpWatch = "全員CPU：対戦を見て楽しめます"
+-- | The keys named here are set in `data/keys.json`: change them together.
+foreign import helpWatch :: String
 
-helpAlone :: String
-helpAlone = "操作：←→ 移動 ／ ↓ はやく ／ ↑・X 右回転 ／ Z 左回転 ／ スペース 一気に落とす"
+foreign import helpAlone :: String
 
-helpWasd :: String
-helpWasd = "A D 移動・S はやく・W Q 回転・スペース 一気"
+foreign import helpWasd :: String
 
-helpArrows :: String
-helpArrows = "←→ 移動・↓ はやく・↑ . 回転・Enter 一気"
+foreign import helpArrows :: String
 
 helpPad :: Int -> String
-helpPad n = "ゲームパッド" <> show n
+helpPad n = fill patterns.helpPad [ v "n" (show n) ]
 
 -- | One player's controls, and several players' on one line.
 helpLine :: String -> String -> String
-helpLine p keys = p <> "：" <> keys
+helpLine p keys = fill patterns.helpLine [ v "p" p, v "keys" keys ]
 
 helpLines :: Array String -> String
-helpLines = joinWith "　"
+helpLines = joinWith helpBreak
+
+foreign import helpBreak :: String
 
 -- ---- during and after a game ----
 
-pause :: String
-pause = "一時停止"
+foreign import pause :: String
 
-resume :: String
-resume = "つづける"
+foreign import resume :: String
 
 -- | Over the board when a chain of `n` pops.
 chain :: Int -> String
-chain n = show n <> "れんさ！"
+chain n = fill patterns.chain [ v "n" (show n) ]
 
-lost :: String
-lost = "まけ…"
+foreign import lost :: String
 
-won :: String
-won = "かち！"
+foreign import won :: String
 
-gameOver :: String
-gameOver = "ゲームオーバー"
+foreign import gameOver :: String
 
 -- | The result of playing alone: points and longest chain.
 soloResult :: Int -> Int -> String
-soloResult points best = "スコア " <> show points <> "　最大 " <> show best <> " 連鎖"
+soloResult points best = fill patterns.soloResult [ v "points" (show points), v "best" (show best) ]
 
 winner :: String -> String
-winner name = name <> " のかち！"
+winner name = fill patterns.winner [ v "name" name ]
 
-congratulations :: String
-congratulations = "おめでとう！"
+foreign import congratulations :: String
 
 cpuWon :: String -> String
-cpuWon name = cpu name <> " のかち"
+cpuWon name = fill patterns.cpuWon [ v "name" name ]
 
 -- | Each player's longest chain, after the winner.
 longestChains :: Array { player :: String, chain :: Int } -> String
-longestChains xs = "　最大連鎖 " <> joinWith "・" (map (\x -> x.player <> " " <> show x.chain) xs)
+longestChains xs = fill patterns.longestChains [ v "chains" (joinWith longestChainsBreak (map one xs)) ]
+  where
+  one x = fill patterns.longestChain [ v "player" x.player, v "chain" (show x.chain) ]
 
-draw :: String
-draw = "ひきわけ"
+foreign import longestChainsBreak :: String
+
+foreign import draw :: String
 
 -- ---- music and backgrounds ----
 
 songLoading :: String -> String
-songLoading name = name <> "（よみこみ中）"
+songLoading name = fill patterns.songLoading [ v "name" name ]
 
 songPlaying :: String -> String
-songPlaying name = "♪ " <> name
+songPlaying name = fill patterns.songPlaying [ v "name" name ]
 
-bgmFailed :: String
-bgmFailed = "BGMを読み込めませんでした"
+foreign import bgmFailed :: String
 
-bgmOff :: String
-bgmOff = "BGM なし"
+foreign import bgmOff :: String
 
 -- | Choices in the menus of the side panel.
-allSongs :: String
-allSongs = "全曲じゅんばん"
+foreign import allSongs :: String
 
 -- | The `n`th song in the list, with its length.
 songChoice :: Int -> String -> String -> String
-songChoice n name time = show n <> ". " <> name <> "（" <> time <> "）"
+songChoice n name time = fill patterns.songChoice [ v "n" (show n), v "name" name, v "time" time ]
 
-noMusic :: String
-noMusic = "なし"
+foreign import noMusic :: String
 
-randomBackground :: String
-randomBackground = "ゲームごとにランダム"
+foreign import randomBackground :: String
 
 -- ---- the setup screen ----
 
 -- | The menu of a neural CPU's weights at a seat, and its first choice: the ones on the card.
 weightsFor :: String -> String
-weightsFor p = p <> "のニューラルCPUの重み"
+weightsFor p = fill patterns.weightsFor [ v "p" p ]
 
 weightsOnCard :: String -> Int -> String
-weightsOnCard name games = "学習カードの重み（" <> name <> "・" <> show games <> "試合）"
+weightsOnCard name games = fill patterns.weightsOnCard [ v "name" name, v "games" (show games) ]
 
 -- | Under the seats, while the neural CPUs are set to play the teacher's way.
-weightsUnused :: String
-weightsUnused = "「ニューラル・戦術CPUの思考」が「最強（手本）」のあいだ、重みは使われません"
+foreign import weightsUnused :: String
 
-noRule :: String
-noRule = "なし"
+foreign import noRule :: String
 
 ruleChoice :: Int -> String
-ruleChoice n = show n <> "連鎖以上"
+ruleChoice n = fill patterns.ruleChoice [ v "n" (show n) ]
 
-ruleAlone :: String
-ruleAlone = "対戦で使うルールです"
+foreign import ruleAlone :: String
 
 ruleNote :: Int -> String
-ruleNote n = show n <> "連鎖未満では、おじゃまを送れません（相殺は可）"
+ruleNote n = fill patterns.ruleNote [ v "n" (show n) ]
 
 -- | Values beside their sliders: times, a share and a number of garbage jellies.
 seconds :: Number -> String
-seconds s = show s <> "秒"
+seconds n = fill patterns.seconds [ v "n" (show n) ]
 
 millis :: Int -> String
-millis n = show n <> "ms"
+millis n = fill patterns.millis [ v "n" (show n) ]
 
 percent :: Int -> String
-percent n = show n <> "%"
+percent n = fill patterns.percent [ v "n" (show n) ]
 
 alarmFrom :: Int -> String
-alarmFrom n = show n <> "個以上"
+alarmFrom n = fill patterns.alarmFrom [ v "n" (show n) ]
 
 -- ---- the ordinary CPUs' card ----
 
 -- | What can be set about them: the name of each slider, and what it does.
 type Words = { name :: String, hint :: String }
 
-traits ::
+foreign import traits ::
   { delay :: Words, stepMs :: Words, drop :: Words, noise :: Words, depth :: Words
   , nextChain :: Words, nextLinks :: Words, nextLow :: Words
   , aim :: Words, links :: Words, low :: Words, danger :: Words, tactics :: Words
   }
-traits =
-  { delay: { name: "動き出すまで", hint: "新しい組が出てから、動かし始めるまでの時間" }
-  , stepMs: { name: "キーを押す間隔", hint: "移動や回転を1回するごとにかかる時間" }
-  , drop: { name: "落とし方", hint: "置く場所の上に着いたあとの落とし方" }
-  , noise: { name: "判断のぶれ", hint: "大きいほど、置き場所をまちがえやすくなります" }
-  , depth: { name: "先読みの深さ", hint: "2組・3組は長い連鎖を狙います。3組は画面に出ていない組も読みます" }
-  , nextChain: { name: "先読み：連鎖・得点", hint: "読んだ先の組でできる連鎖を重くみる強さ" }
-  , nextLinks: { name: "先読み：くっつける", hint: "「同じ色をくっつける強さ」に掛けて使います" }
-  , nextLow: { name: "先読み：低く平ら", hint: "「低く平らに積む強さ」に掛けて使います" }
-  , aim: { name: "狙う連鎖", hint: "短い連鎖は、あぶなくなるまでなるべく待ちます" }
-  , links: { name: "同じ色をくっつける強さ", hint: "大きいほど、同じ色の隣に置きたがります" }
-  , low: { name: "低く平らに積む強さ", hint: "大きいほど、高い列やでこぼこを避けます" }
-  , danger: { name: "あぶないと感じる高さ", hint: "×の列がこの高さになると、短い連鎖でも消します" }
-  , tactics: { name: "戦術の目", hint: "両方の盤面を読んで決めます。「あり」では、狙う連鎖と各強さは使いません" }
-  }
 
 -- | What a set of the ordinary CPUs' settings is called until it is given a name.
 cpuSlotName :: Int -> String
-cpuSlotName n = "枠" <> show n
+cpuSlotName n = fill patterns.cpuSlotName [ v "n" (show n) ]
 
 -- | The buttons that switch a setting on or off altogether.
-onName :: String
-onName = "有効"
+foreign import onName :: String
 
-offName :: String
-offName = "無効"
+foreign import offName :: String
 
 -- | Whether a CPU decides with the tactics' eyes.
 tacticsStyle :: Int -> String
 tacticsStyle n = if n > 0 then tacticsOn else tacticsOff
 
-tacticsOn :: String
-tacticsOn = "あり"
+foreign import tacticsOn :: String
 
-tacticsOff :: String
-tacticsOff = "なし"
+foreign import tacticsOff :: String
 
 -- | How a CPU lets its pair down: by itself, with the down key held, or at once.
 dropStyle :: Int -> String
-dropStyle = case _ of
-  0 -> "自然に"
-  1 -> "はやく"
-  _ -> "一気に"
+dropStyle n = fromMaybe "" (dropStyles !! n)
+
+foreign import dropStyles :: Array String
 
 aimAt :: Int -> String
-aimAt n = if n <= 1 then "消せるときに消す" else show n <> "連鎖以上"
+aimAt n = if n <= 1 then aimAny else ruleChoice n
+
+foreign import aimAny :: String
 
 rowsHigh :: Int -> String
-rowsHigh n = show n <> "段"
+rowsHigh n = fill patterns.rowsHigh [ v "n" (show n) ]
 
 -- | The button that undoes what was set for a strength.
 resetCpu :: String -> String
-resetCpu name = "「" <> name <> "」を初期値に戻す"
+resetCpu name = fill patterns.resetCpu [ v "name" name ]
 
 -- ---- the neural CPU's card ----
 
 learnedGames :: Int -> String
-learnedGames n = "ニューラルCPU：学習ずみ " <> show n <> " 試合"
+learnedGames n = fill patterns.learnedGames [ v "n" (show n) ]
 
 -- | The button that turns learning while playing on and off (`fixed`: the built-in weights).
 learnButton :: { fixed :: Boolean, learn :: Boolean } -> String
-learnButton b = "対戦しながら学習：" <> (if b.fixed then "しない（組み込みは固定）" else if b.learn then "する" else "しない")
+learnButton b = if b.fixed then learnFixed else if b.learn then learnOn else learnOff
+
+foreign import learnFixed :: String
+
+foreign import learnOn :: String
+
+foreign import learnOff :: String
 
 -- | A set of weights in the list, with its games.
 slotChoice :: String -> Int -> String
-slotChoice name games = name <> "（" <> show games <> "試合）"
+slotChoice name games = fill patterns.slotChoice [ v "name" name, v "games" (show games) ]
 
 gameCount :: Int -> String
-gameCount n = show n <> " 試合"
+gameCount n = fill patterns.gameCount [ v "n" (show n) ]
 
 -- | Names of weights; they are saved with the weights.
-builtinWeights :: String
-builtinWeights = "組み込み"
+foreign import builtinWeights :: String
 
-newWeights :: String
-newWeights = "ニューラル"
+foreign import newWeights :: String
 
-imitationWeights :: String
-imitationWeights = "手本まね"
+foreign import imitationWeights :: String
 
 copyOf :: String -> String
-copyOf name = name <> "のコピー"
+copyOf name = fill patterns.copyOf [ v "name" name ]
 
 longestChainOf :: String -> String
-longestChainOf name = name <> "・最長連鎖"
+longestChainOf name = fill patterns.longestChainOf [ v "name" name ]
 
 -- | Messages under the card.
-practiceStopped :: String
-practiceStopped = "自己対戦学習をとめました"
+foreign import practiceStopped :: String
 
-learningReset :: String
-learningReset = "学習をリセットしました"
+foreign import learningReset :: String
 
-deleted :: String
-deleted = "削除しました"
+foreign import deleted :: String
 
 savedFile :: String -> String
-savedFile name = "「" <> name <> "」をファイルに保存しました"
+savedFile name = fill patterns.savedFile [ v "name" name ]
 
-savedAll :: String
-savedAll = "保存されている重みをすべてファイルに保存しました"
+foreign import savedAll :: String
 
-noWeightsInFile :: String
-noWeightsInFile = "読み込めるニューラルネットワークがファイルにありません"
+foreign import noWeightsInFile :: String
 
 loadedWeights :: Int -> String
-loadedWeights n = show n <> " 個の重みをファイルから読み込みました"
+loadedWeights n = fill patterns.loadedWeights [ v "n" (show n) ]
 
 -- ---- practice and imitation ----
 
 practicing :: Int -> Int -> Array Int -> String
-practicing k total points = "自己対戦学習中… " <> show k <> "/" <> show total <> " 試合（直前の対戦 " <> joinWith " 対 " (map show points) <> "）"
+practicing k total points = fill patterns.practicing
+  [ v "done" (show k), v "total" (show total), v "points" (joinWith practicePointsBreak (map show points)) ]
 
-practiceInterrupted :: String
-practiceInterrupted = "ゲーム開始のため自己対戦学習を中断しました"
+foreign import practicePointsBreak :: String
+
+foreign import practiceInterrupted :: String
 
 practiceDone :: Int -> String
-practiceDone total = "自己対戦学習おわり：" <> show total <> " 試合ぶん学習しました"
+practiceDone total = fill patterns.practiceDone [ v "total" (show total) ]
 
 imitationStart :: Int -> String
-imitationStart total = "手本をまねて学習中… 0/" <> show total <> " 局（手本が遊んでいます。最初の1局がおわるまで約20秒かかります）"
+imitationStart total = fill patterns.imitationStart [ v "total" (show total) ]
 
 -- | Progress after a game of the teacher: boards collected in it, how far the network was
 -- | from the teacher's values, boards kept, and seconds left.
 imitating :: { done :: Int, total :: Int, boards :: Int, gap :: Number, kept :: Int, left :: Int } -> String
-imitating p =
-  "手本をまねて学習中… " <> show p.done <> "/" <> show p.total <> " 局（直前の局：集めた盤面 " <> show p.boards
-    <> "、手本の点数とのずれ " <> show p.gap <> "／ためた盤面 " <> show p.kept <> "／残り約 " <> show p.left <> " 秒）"
+imitating p = fill patterns.imitating [ v "done" (show p.done), v "total" (show p.total), v "boards" (show p.boards), v "gap" (show p.gap), v "kept" (show p.kept), v "left" (show p.left) ]
 
 imitationDone :: Int -> String
-imitationDone total = "手本まねおわり：" <> show total <> " 局ぶん学習しました"
+imitationDone total = fill patterns.imitationDone [ v "total" (show total) ]
 
-needsWorker :: String
-needsWorker = "手本をまねるには Worker が必要です（サーバー経由で開いてください）"
+foreign import needsWorker :: String
 
-workerStopped :: String
-workerStopped = "Worker が止まったので手本まねを終えました"
+foreign import workerStopped :: String
 
 -- ---- records ----
 
-recordScore :: String
-recordScore = "ハイスコア"
+foreign import recordScore :: String
 
-recordChain :: String
-recordChain = "最大連鎖"
+foreign import recordChain :: String
 
-recordSent :: String
-recordSent = "送ったおじゃま"
+foreign import recordSent :: String
 
-recordBig :: String
-recordBig = "一撃のおじゃま"
+foreign import recordBig :: String
 
-recordGroups :: String
-recordGroups = "同時消し"
+foreign import recordGroups :: String
 
-recordPopped :: String
-recordPopped = "消した数"
+foreign import recordPopped :: String
 
-recordClears :: String
-recordClears = "全消し"
+foreign import recordClears :: String
 
 pointsScored :: Int -> String
-pointsScored n = show n <> "点"
+pointsScored n = fill patterns.pointsScored [ v "n" (show n) ]
 
 chains :: Int -> String
-chains n = show n <> "連鎖"
+chains n = fill patterns.chains [ v "n" (show n) ]
 
 pieces :: Int -> String
-pieces n = show n <> "個"
+pieces n = fill patterns.pieces [ v "n" (show n) ]
 
 groupsAtOnce :: Int -> String
-groupsAtOnce n = show n <> "組"
+groupsAtOnce n = fill patterns.groupsAtOnce [ v "n" (show n) ]
 
 times :: Int -> String
-times n = show n <> "回"
+times n = fill patterns.times [ v "n" (show n) ]
 
-noRecords :: String
-noRecords = "まだ記録がありません。にんげんが遊ぶと、ここに並びます。"
+foreign import noRecords :: String
 
-watch :: String
-watch = "▶ 見る"
+foreign import watch :: String
 
 -- | How a game went for the person: alone, won, lost or drawn.
 match :: forall r. { players :: Int, result :: Int | r } -> String
 match m
-  | m.players <= 1 = "ひとり"
-  | otherwise = show m.players <> "人 " <> (if m.result > 0 then "かち" else if m.result < 0 then "まけ" else "ひきわけ")
+  | m.players <= 1 = matchAlone
+  | m.result > 0 = fill patterns.matchWon [ v "players" (show m.players) ]
+  | m.result < 0 = fill patterns.matchLost [ v "players" (show m.players) ]
+  | otherwise = fill patterns.matchDrawn [ v "players" (show m.players) ]
+
+foreign import matchAlone :: String
 
 totals :: forall r. { games :: Int, wins :: Int, losses :: Int, popped :: Int, sent :: Int, clears :: Int, secs :: Int | r } -> String
-totals t = "通算：" <> show t.games <> "試合（" <> show t.wins <> "勝" <> show t.losses <> "敗）　消した数 " <> show t.popped
-  <> "　送ったおじゃま " <> show t.sent <> "　全消し " <> show t.clears <> "回　遊んだ時間 " <> show (t.secs / 60) <> "分"
+totals t = fill patterns.totals [ v "games" (show t.games), v "wins" (show t.wins), v "losses" (show t.losses), v "popped" (show t.popped), v "sent" (show t.sent), v "clears" (show t.clears), v "minutes" (show (t.secs / 60)) ]
 
 chainTotals :: Array { length :: String, count :: Int } -> String
-chainTotals cs = "連鎖の回数：" <> joinWith "　" (map (\c -> c.length <> "連鎖 " <> show c.count) cs)
+chainTotals cs = fill patterns.chainTotals [ v "counts" (joinWith chainTotalsBreak (map one cs)) ]
+  where
+  one c = fill patterns.chainTotal [ v "length" c.length, v "count" (show c.count) ]
+
+foreign import chainTotalsBreak :: String
 
 orLonger :: Int -> String
-orLonger n = show n <> "以上の"
+orLonger n = fill patterns.orLonger [ v "n" (show n) ]
 
 replaySpeed :: Int -> String
-replaySpeed n = "×" <> show n
+replaySpeed n = fill patterns.replaySpeed [ v "n" (show n) ]
 
-replayEnd :: String
-replayEnd = "おわり"
+foreign import replayEnd :: String
 
-noReplay :: String
-noReplay = "再生なし"
+foreign import noReplay :: String
 
 -- | The choices for how far ahead to read, from none.
-depths :: Array String
-depths = [ "なし", "1組", "2組", "3組" ]
+foreign import depths :: Array String
 
-save :: String
-save = "保存"
+foreign import save :: String
 
-saved :: String
-saved = "保存しました"
+foreign import saved :: String
 
-load :: String
-load = "呼出"
+foreign import load :: String
 
-loaded :: String
-loaded = "呼び出しました"
+foreign import loaded :: String

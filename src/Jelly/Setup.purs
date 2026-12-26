@@ -1,6 +1,6 @@
 -- | The controls of the page: the setup screen, the side panel and the cards of the CPUs.
 -- | (The keys that play the game are in `Jelly.Input`.) The buttons, sliders and menus are in
--- | `index.html`; this module finds each by its id (`Jelly.Ids`) and connects it. A choice is
+-- | `src/page.html`; this module finds each by its id (`Jelly.Ids`) and connects it. A choice is
 -- | put into the game's state (`app.g`), saved (`Jelly.Settings`) and shown.
 module Jelly.Setup (wireControls, renderSetup) where
 
