@@ -113,4 +113,7 @@ wireTouch app = for_ buttons \(Tuple id act) -> D.byId id >>= \el -> D.onHold el
       when (act == ADown) $ forFirstHuman app (stopSoftDrop app)
   )
   where
-  buttons = [ Tuple Id.touchLeft ALeft, Tuple Id.touchRight ARight, Tuple Id.touchDown ADown, Tuple Id.touchTurnLeft ARotL, Tuple Id.touchTurnRight ARotR ]
+  buttons =
+    [ Tuple Id.touchLeft ALeft, Tuple Id.touchRight ARight, Tuple Id.touchDown ADown
+    , Tuple Id.touchTurnLeft ARotL, Tuple Id.touchTurnRight ARotR
+    ]

@@ -89,7 +89,8 @@ offerWeights app = do
   let
     -- the card's own weights may have played more games than were last stored
     games s = if s.id == m.id then m.games else s.games
-    options = cons { value: "", label: T.weightsOnCard m.name m.games } (map (\s -> { value: show s.id, label: T.slotChoice s.name (games s) }) stored)
+    options = cons { value: "", label: T.weightsOnCard m.name m.games }
+      (map (\s -> { value: show s.id, label: T.slotChoice s.name (games s) }) stored)
   for_ (mapWithIndex Tuple (seatsInPlay g)) \(Tuple i seat) -> when (seat == Cpu neuralLevel) do
     menu <- D.byId (Id.seatWeights i)
     D.setOptions menu options

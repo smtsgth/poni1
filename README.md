@@ -214,15 +214,14 @@ P で一時停止。スマホでは画面下のボタン（盤面タップで回
 | **できあがり** | |
 | `scripts/check-data.mjs` | ビルドの前に `data/` の項目と型を調べる |
 | `scripts/build-page.mjs` `src/page.html` | `index.html` を作るしくみと、そのひな形 |
-| `scripts/check-paintings.mjs` | ビルドの前に背景の絵を全部試しに描いて調べる |
+| `scripts/check-paintings.mjs` | `js/` を作る前に背景の絵を全部試しに描いて調べる |
 | `js/app.js` `js/worker.js` | ビルド結果（`index.html` が `app.js` を、練習時に `worker.js` を読み込む） |
-| `sounds/*.js` | BGM 用の楽器サンプル |
 
 ### ビルド
 
 ```sh
 npm install
-npm run build   # spago bundle → js/app.js
+npm run build   # → js/app.js、js/worker.js、index.html
 ```
 
 ## クレジット

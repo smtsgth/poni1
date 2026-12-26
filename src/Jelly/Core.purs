@@ -110,7 +110,11 @@ derive instance eqPhase :: Eq Phase
 -- | A light that flies off a popped jelly. `k` is its shape (0 orb with a trail,
 -- | 1 star, 2 expanding ring), `w` how much its path curves, `d` the ms left
 -- | before it sets off and `life` how long it lasts in ms.
-type Particle = { x :: Number, y :: Number, vx :: Number, vy :: Number, l :: Number, r :: Number, c :: Int, k :: Int, w :: Number, d :: Number, life :: Number }
+type Particle =
+  { x :: Number, y :: Number, vx :: Number, vy :: Number
+  , l :: Number, r :: Number, c :: Int, k :: Int
+  , w :: Number, d :: Number, life :: Number
+  }
 
 -- | A chain word (such as "2れんさ") floating up from a spot, `t` ms old, with text `s`.
 type FText = { x :: Number, y :: Number, t :: Number, s :: String }
@@ -350,8 +354,8 @@ clearScore chain groups = n * pointsPerJelly * max 1 bonus
     + sum (map (\gp -> if gp.size > groupSize then min groupBonusMax (gp.size - (groupSize - 1)) else 0) groups)
     + fromMaybe colourBonusMax (colourBonus !! length (nub (map _.color groups)))
 
--- | Garbage sent for `points`: one jelly per `pointsPerGarbage` points; the remainder carries over (including last time's leftover), and the new leftover.
--- | Nothing is sent when playing alone.
+-- | Garbage sent for `points` (last time's leftover included), one jelly per `pointsPerGarbage`
+-- | of them, and the points left over, which carry over to the next time. Nothing is sent when playing alone.
 garbageFor :: Boolean -> Int -> { send :: Int, carry :: Int }
 garbageFor versus points
   | versus = { send: points / pointsPerGarbage, carry: points `mod` pointsPerGarbage }

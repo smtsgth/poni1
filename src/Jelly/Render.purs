@@ -175,7 +175,9 @@ drawTexts g s w b = do
   for_ b.texts \t -> do
     let
       k = t.t / textMs
-      sc = if k < chainWord.grow then k / chainWord.grow * chainWord.peak else chainWord.peak - chainWord.settleBy * min 1.0 ((k - chainWord.grow) / chainWord.settle)
+      sc
+        | k < chainWord.grow = k / chainWord.grow * chainWord.peak
+        | otherwise = chainWord.peak - chainWord.settleBy * min 1.0 ((k - chainWord.grow) / chainWord.settle)
       edge = s * chainWord.margin
     save g
     globalAlpha g (1.0 - max 0.0 ((k - chainWord.fadeFrom) / chainWord.fade))
@@ -445,5 +447,9 @@ drawBodies g s grid groups =
     fillStyle g k.d
     for_ members \i -> shape g s grid (colOf i) (rowOf i) (s * rimShare)
     linearFill g 0.0 top 0.0 bot
-      [ { o: 0.0, c: k.l }, { o: min lightBand (s * lightBand / span), c: k.b }, { o: max darkFrom (1.0 - s * darkBand / span), c: k.b }, { o: 1.0, c: k.d } ]
+      [ { o: 0.0, c: k.l }
+      , { o: min lightBand (s * lightBand / span), c: k.b }
+      , { o: max darkFrom (1.0 - s * darkBand / span), c: k.b }
+      , { o: 1.0, c: k.d }
+      ]
     for_ members \i -> shape g s grid (colOf i) (rowOf i) 0.0

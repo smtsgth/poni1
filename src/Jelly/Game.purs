@@ -102,7 +102,9 @@ think app t = do
     let brain = brainOf g.think m
     case mw of
       Just w -> W.post w $ writeRequest $ Place
-        { idx: t.idx, qi: t.qi, think: brain.think, minChain: ruleOf g, explore: brain.explore, seed: t.seed, cur: t.cur, nx: t.nx, grid: t.grid, net: brain.net }
+        { idx: t.idx, qi: t.qi, think: brain.think, minChain: ruleOf g, explore: brain.explore, seed: t.seed
+        , cur: t.cur, nx: t.nx, grid: t.grid, net: brain.net
+        }
       Nothing -> answer (neuralPlan (ruleOf g) brain t.grid t.cur t.nx t.seed)
   else do
     styles <- stylesOf app t.idx
@@ -337,7 +339,9 @@ keepRecords app winner = do
   people <- playedBy (isNothing <<< _.cpu)
   cpus <- playedBy (isJust <<< _.cpu)
   Records.add { people, cpus }
-    { id: 0, length: floor g.elapsed, minChain: ruleOf g, pop: floor g.pop, drop: floor g.drop, pairs: writeQueues pairs, boards: zipWith finalLog bs tapes }
+    { id: 0, length: floor g.elapsed, minChain: ruleOf g, pop: floor g.pop, drop: floor g.drop
+    , pairs: writeQueues pairs, boards: zipWith finalLog bs tapes
+    }
 
 -- | How a game stands: still going, a lone player's game over, a winner, or a draw.
 data Outcome = Going | SoloOver Board | Winner Board | Draw

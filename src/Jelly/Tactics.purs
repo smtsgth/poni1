@@ -144,11 +144,11 @@ entryBlocked b = not (empty (andP (occupied b) (cellP spawnX (rows - 1 - spawnY)
 
 -- | How high each column stands.
 heightsOf :: Bits -> Array Int
-heightsOf b =
-  let
-    o = occupied b
-  in
-    [ bitsIn (o.a .&. 0xFFFF), bitsIn (o.a `zshr` 16), bitsIn (o.b .&. 0xFFFF), bitsIn (o.b `zshr` 16), bitsIn (o.c .&. 0xFFFF), bitsIn (o.c `zshr` 16) ]
+heightsOf b = [ low o.a, high o.a, low o.b, high o.b, low o.c, high o.c ]
+  where
+  o = occupied b
+  low word = bitsIn (word .&. 0xFFFF)
+  high word = bitsIn (word `zshr` 16)
 
 at6 :: Array Int -> Int -> Int
 at6 h x = fromMaybe 0 (h !! x)
@@ -298,7 +298,9 @@ runChain b0 only0 done = go { board: b0, chain: done, points: 0, extra: 0, frame
   where
   go acc only = case popLink acc.board only acc.chain of
     Nothing -> acc
-    Just l -> go { board: l.board, chain: acc.chain + 1, points: acc.points + l.points, extra: acc.extra + l.extra, frames: acc.frames + l.frames } (-1)
+    Just l -> go
+      { board: l.board, chain: acc.chain + 1, points: acc.points + l.points, extra: acc.extra + l.extra, frames: acc.frames + l.frames }
+      (-1)
 
 -- ---- what a board offers ----
 
@@ -311,8 +313,9 @@ garbageOf points = toNumber points / toNumber pointsPerGarbage
 
 -- | Every column and colour where one to `most` jellies set something off (the fewest that do).
 triggers :: Bits -> Array Int -> Int -> Int -> Array Trigger
-triggers b h most minChain = concatMap (\x -> if at6 h x > rows - 2 then [] else concatMap (one x (at6 h x)) (range 0 (nColors - 1))) (range 0 (cols - 1))
+triggers b h most minChain = concatMap onColumn (range 0 (cols - 1))
   where
+  onColumn x = let top = at6 h x in if top > rows - 2 then [] else concatMap (one x top) (range 0 (nColors - 1))
   one x top c =
     let
       m = andP (colour b c) visibleBits

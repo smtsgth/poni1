@@ -20,7 +20,14 @@
         <h2><img src="images/title-pony.svg" alt="">{{title}}<img src="images/title-jellies.svg" alt=""></h2>
         <div class="slot-settings" id="setupslot">
 <div id="settings">
-<div class="tabs" role="group" aria-label="{{settingsTabs}}"><button id="tab0" aria-pressed="true">{{tabMatch}}</button><button id="tab1" aria-pressed="false">{{tabGame}}</button><button id="tab2" aria-pressed="false">{{tabCpu}}</button><button id="tab3" aria-pressed="false">{{tabNeural}}</button><button id="tab4" aria-pressed="false">{{tabShow}}</button><button id="tab5" aria-pressed="false">{{tabRecords}}</button></div>
+<div class="tabs" role="group" aria-label="{{settingsTabs}}">
+  <button id="tab0" aria-pressed="true">{{tabMatch}}</button>
+  <button id="tab1" aria-pressed="false">{{tabGame}}</button>
+  <button id="tab2" aria-pressed="false">{{tabCpu}}</button>
+  <button id="tab3" aria-pressed="false">{{tabNeural}}</button>
+  <button id="tab4" aria-pressed="false">{{tabShow}}</button>
+  <button id="tab5" aria-pressed="false">{{tabRecords}}</button>
+</div>
 <div class="panels">
 <section class="panel" id="panel0">
         <p>{{howToPlay}}</p>
@@ -32,10 +39,20 @@
 </section>
 <section class="panel" id="panel1" hidden>
 <div class="cards">
-    <div class="box"><label>{{popTime}} <b id="popv"></b><input type="range" id="popms"></label><label>{{fallTime}} <b id="dropv"></b><input type="range" id="dropms"></label><label>{{cpuWait}} <b id="waitv"></b><input type="range" id="cpuwait"></label><label>{{alarm}} <b id="alarmv"></b><input type="range" id="alarm"></label></div>
+    <div class="box">
+      <label>{{popTime}} <b id="popv"></b><input type="range" id="popms"></label>
+      <label>{{fallTime}} <b id="dropv"></b><input type="range" id="dropms"></label>
+      <label>{{cpuWait}} <b id="waitv"></b><input type="range" id="cpuwait"></label>
+      <label>{{alarm}} <b id="alarmv"></b><input type="range" id="alarm"></label>
+    </div>
 <div class="stack">
     <div class="box"><b>{{dots}}</b><div class="seg"><button id="gon" aria-pressed="true">{{dotsOn}}</button><button id="goff" aria-pressed="false">{{dotsOff}}</button></div></div>
-    <div class="box"><b>{{think}}</b><div class="seg"><button id="th0" aria-pressed="true">{{thinkLight}}</button><button id="th1" aria-pressed="false">{{thinkUsual}}</button><button id="th2" aria-pressed="false">{{thinkStrong}}</button><button id="th3" aria-pressed="false">{{thinkBest}}</button></div></div>
+    <div class="box"><b>{{think}}</b><div class="seg">
+      <button id="th0" aria-pressed="true">{{thinkLight}}</button>
+      <button id="th1" aria-pressed="false">{{thinkUsual}}</button>
+      <button id="th2" aria-pressed="false">{{thinkStrong}}</button>
+      <button id="th3" aria-pressed="false">{{thinkBest}}</button>
+    </div></div>
     <div class="box"><b>{{tacticStyle}}</b><div class="seg"><button id="tcon" aria-pressed="true">{{tacticChains}}</button><button id="tcoff" aria-pressed="false">{{tacticWins}}</button></div></div>
     <div class="box"><b>{{cpuDelay}}</b><div class="seg"><button id="qon" aria-pressed="true">{{delayOn}}</button><button id="qoff" aria-pressed="false">{{delayOff}}</button></div></div>
 </div>
@@ -44,7 +61,11 @@
 <section class="panel" id="panel2" hidden>
 <div class="nnbox">
   <div id="cpuslots" role="group" aria-label="{{cpuSlots}}"></div>
-  <div class="row cpuhead"><label class="slotname">{{cpuSlotName}}<input id="cpuslotname" maxlength="8"></label><div class="row"><button type="button" id="cpusave"></button><button type="button" id="cpuload"></button></div><div class="row" role="group" aria-label="{{cpuLevels}}"><button id="cpu0" aria-pressed="false"></button><button id="cpu1" aria-pressed="false"></button><button id="cpu2" aria-pressed="false"></button></div></div>
+  <div class="row cpuhead">
+    <label class="slotname">{{cpuSlotName}}<input id="cpuslotname" maxlength="8"></label>
+    <div class="row"><button type="button" id="cpusave"></button><button type="button" id="cpuload"></button></div>
+    <div class="row" role="group" aria-label="{{cpuLevels}}"><button id="cpu0" aria-pressed="false"></button><button id="cpu1" aria-pressed="false"></button><button id="cpu2" aria-pressed="false"></button></div>
+  </div>
   <div id="cpuknobs"></div>
   <button id="cpureset" hidden></button>
   <p>{{cpuNote}}</p>
@@ -55,15 +76,30 @@
   <b id="nnstat"></b>
   <div class="row"><select id="nnslot" aria-label="{{weightsInUse}}"></select><input id="nnname" aria-label="{{weightsName}}"></div>
   <div class="row"><button id="nnnew">{{weightsNew}}</button><button id="nncopy">{{weightsCopy}}</button><button id="nndel">{{weightsDelete}}</button></div>
-  <div class="row" id="nnfiles"><span role="group" aria-label="{{fileFormat}}"><button id="nnjson" aria-pressed="true">JSON</button><button id="nnsafe" aria-pressed="false">safetensors</button></span><button id="nnsave">{{fileSave}}</button><button id="nnsaveall">{{fileSaveAll}}</button><button id="nnload">{{fileLoad}}</button></div>
+  <div class="row" id="nnfiles">
+    <span role="group" aria-label="{{fileFormat}}"><button id="nnjson" aria-pressed="true">JSON</button><button id="nnsafe" aria-pressed="false">safetensors</button></span>
+    <button id="nnsave">{{fileSave}}</button><button id="nnsaveall">{{fileSaveAll}}</button><button id="nnload">{{fileLoad}}</button>
+  </div>
   <label class="nncount" id="nncount">{{practiceGames}}<b id="nnnum"></b><input type="range" id="nnrange"></label>
-  <div class="row"><button id="nnlearn" aria-pressed="true"></button><span id="nnplayers" role="group" aria-label="{{practicePlayers}}"><button id="nnp2" data-n="2" aria-pressed="true">{{practiceTwo}}</button><button id="nnp3" data-n="3" aria-pressed="false">{{practiceThree}}</button><button id="nnp4" data-n="4" aria-pressed="false">{{practiceFour}}</button></span><button id="nntrain">{{practiceSelf}}</button><button id="nnimit">{{practiceImitate}}</button><button id="nnstop" hidden>{{practiceStop}}</button><button id="nnreset">{{practiceReset}}</button></div>
+  <div class="row">
+    <button id="nnlearn" aria-pressed="true"></button>
+    <span id="nnplayers" role="group" aria-label="{{practicePlayers}}"><button id="nnp2" data-n="2" aria-pressed="true">{{practiceTwo}}</button><button id="nnp3" data-n="3" aria-pressed="false">{{practiceThree}}</button><button id="nnp4" data-n="4" aria-pressed="false">{{practiceFour}}</button></span>
+    <button id="nntrain">{{practiceSelf}}</button>
+    <button id="nnimit">{{practiceImitate}}</button>
+    <button id="nnstop" hidden>{{practiceStop}}</button>
+    <button id="nnreset">{{practiceReset}}</button>
+  </div>
   <p id="nnprog"></p>
 </div>
 </section>
 <section class="panel" id="panel4" hidden>
 <div class="cards">
-    <div class="box"><label>{{music}}<select id="bgm"></select></label><div id="now">{{musicHint}}</div><label>{{musicVolume}}<input type="range" id="vol"></label><label>{{effectsVolume}}<input type="range" id="sfxvol"></label></div>
+    <div class="box">
+      <label>{{music}}<select id="bgm"></select></label>
+      <div id="now">{{musicHint}}</div>
+      <label>{{musicVolume}}<input type="range" id="vol"></label>
+      <label>{{effectsVolume}}<input type="range" id="sfxvol"></label>
+    </div>
     <div class="box"><label>{{pageBackground}}<select id="pagebg"></select></label><label>{{boardBackground}}<select id="bgsel"></select></label></div>
 </div>
 <p class="credit">{{creditBefore}}<a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>{{creditBetween}}<a href="https://github.com/gleitz/midi-js-soundfonts">gleitz/midi-js-soundfonts</a>{{creditAfter}}</p>
@@ -85,7 +121,13 @@
         <div class="row"><button class="big" id="again">{{again}}</button><button id="back">{{backToSettings}}</button></div>
       </div>
     </div>
-    <div class="ov" id="pov" hidden><div class="ovb" id="paused"><h2>{{paused}}</h2><div class="slot-settings" id="pauseslot"></div><div class="row"><button class="big" id="resume">{{resume}}</button><button id="quit">{{backToSettings}}</button></div></div></div>
+    <div class="ov" id="pov" hidden>
+      <div class="ovb" id="paused">
+        <h2>{{paused}}</h2>
+        <div class="slot-settings" id="pauseslot"></div>
+        <div class="row"><button class="big" id="resume">{{resume}}</button><button id="quit">{{backToSettings}}</button></div>
+      </div>
+    </div>
   </div>
   <div class="side">
     <div class="box solo"><b>{{longestChain}}</b><span id="mc">0</span></div>

@@ -68,7 +68,16 @@ tactical styles lv = lv == tacticLevel || (lv <= strongLevel && (traits styles l
 -- | The tactics CPU rates places with the network and looks ahead as far as the neural
 -- | CPU's thinking says; an ordinary one rates them with the plain weights, with its own
 -- | noise, and looks at the next pair if it does at all. Nothing when every place loses.
-tacticPlan :: forall r. { brain :: Maybe Brain, styles :: Array Traits, chains :: Boolean | r } -> Int -> Tactics.Sight -> Tactics.Hand -> Pair -> Pair -> Int -> Maybe { x :: Int, r :: Int }
+tacticPlan
+  :: forall r
+   . { brain :: Maybe Brain, styles :: Array Traits, chains :: Boolean | r }
+  -> Int
+  -> Tactics.Sight
+  -> Tactics.Hand
+  -> Pair
+  -> Pair
+  -> Int
+  -> Maybe { x :: Int, r :: Int }
 tacticPlan env lv sight hand pr nx seed = Tactics.plan how sight hand pr nx seed
   where
   tr = traits env.styles lv
@@ -149,7 +158,8 @@ judge tr minChain danger g0 m a b = map score (place g0 m a b)
           c = at g x y
         in
           if c < 0 || c == garb then 0
-          else (if x + 1 < cols && at g (x + 1) y == c then sideLinkWorth else 0) + (if y + 1 < rows && at g x (y + 1) == c then stackLinkWorth else 0)
+          else (if x + 1 < cols && at g (x + 1) y == c then sideLinkWorth else 0)
+            + (if y + 1 < rows && at g x (y + 1) == c then stackLinkWorth else 0)
       links = sum (concatMap (\y -> map (\x -> link x y) (0 .. (cols - 1))) (firstRow .. (rows - 1)))
       tall = sum (map (\x -> max 0 (h x - tallFrom) * tallPenalty) (0 .. (cols - 1)))
       centre = max 0 (h spawnX - spawnTallFrom) * spawnTallPenalty + max 0 (h (spawnX + 1) - nextTallFrom) * nextTallPenalty

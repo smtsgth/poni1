@@ -29,6 +29,9 @@ fill pattern values = fromMaybe "" (head parts) <> joinWith "" (map place (drop 
 v :: String -> String -> Tuple String String
 v = Tuple
 
+num :: forall a. Show a => String -> a -> Tuple String String
+num name = v name <<< show
+
 foreign import patterns ::
   { cpu :: String
   , player :: String
@@ -108,7 +111,7 @@ cpu name = fill patterns.cpu [ v "name" name ]
 
 -- | The short name of the `n`th player (from 1).
 player :: Int -> String
-player n = fill patterns.player [ v "n" (show n) ]
+player n = fill patterns.player [ num "n" n ]
 
 -- | Above the board of a person alone.
 foreign import score :: String
@@ -124,7 +127,7 @@ boardArrows :: String -> String
 boardArrows p = fill patterns.boardArrows [ v "p" p ]
 
 boardPad :: String -> Int -> String
-boardPad p n = fill patterns.boardPad [ v "p" p, v "n" (show n) ]
+boardPad p n = fill patterns.boardPad [ v "p" p, num "n" n ]
 
 -- ---- the controls, on the setup screen ----
 
@@ -138,7 +141,7 @@ foreign import helpWasd :: String
 foreign import helpArrows :: String
 
 helpPad :: Int -> String
-helpPad n = fill patterns.helpPad [ v "n" (show n) ]
+helpPad n = fill patterns.helpPad [ num "n" n ]
 
 -- | One player's controls, and several players' on one line.
 helpLine :: String -> String -> String
@@ -157,7 +160,7 @@ foreign import resume :: String
 
 -- | Over the board when a chain of `n` pops.
 chain :: Int -> String
-chain n = fill patterns.chain [ v "n" (show n) ]
+chain n = fill patterns.chain [ num "n" n ]
 
 foreign import lost :: String
 
@@ -167,7 +170,7 @@ foreign import gameOver :: String
 
 -- | The result of playing alone: points and longest chain.
 soloResult :: Int -> Int -> String
-soloResult points best = fill patterns.soloResult [ v "points" (show points), v "best" (show best) ]
+soloResult points best = fill patterns.soloResult [ num "points" points, num "best" best ]
 
 winner :: String -> String
 winner name = fill patterns.winner [ v "name" name ]
@@ -181,7 +184,7 @@ cpuWon name = fill patterns.cpuWon [ v "name" name ]
 longestChains :: Array { player :: String, chain :: Int } -> String
 longestChains xs = fill patterns.longestChains [ v "chains" (joinWith longestChainsBreak (map one xs)) ]
   where
-  one x = fill patterns.longestChain [ v "player" x.player, v "chain" (show x.chain) ]
+  one x = fill patterns.longestChain [ v "player" x.player, num "chain" x.chain ]
 
 foreign import longestChainsBreak :: String
 
@@ -204,7 +207,7 @@ foreign import allSongs :: String
 
 -- | The `n`th song in the list, with its length.
 songChoice :: Int -> String -> String -> String
-songChoice n name time = fill patterns.songChoice [ v "n" (show n), v "name" name, v "time" time ]
+songChoice n name time = fill patterns.songChoice [ num "n" n, v "name" name, v "time" time ]
 
 foreign import noMusic :: String
 
@@ -217,7 +220,7 @@ weightsFor :: String -> String
 weightsFor p = fill patterns.weightsFor [ v "p" p ]
 
 weightsOnCard :: String -> Int -> String
-weightsOnCard name games = fill patterns.weightsOnCard [ v "name" name, v "games" (show games) ]
+weightsOnCard name games = fill patterns.weightsOnCard [ v "name" name, num "games" games ]
 
 -- | In the seat menus, where the kept sets of settings will be; and a CPU's name with one.
 foreign import noSets :: String
@@ -231,25 +234,25 @@ foreign import weightsUnused :: String
 foreign import noRule :: String
 
 ruleChoice :: Int -> String
-ruleChoice n = fill patterns.ruleChoice [ v "n" (show n) ]
+ruleChoice n = fill patterns.ruleChoice [ num "n" n ]
 
 foreign import ruleAlone :: String
 
 ruleNote :: Int -> String
-ruleNote n = fill patterns.ruleNote [ v "n" (show n) ]
+ruleNote n = fill patterns.ruleNote [ num "n" n ]
 
 -- | Values beside their sliders: times, a share and a number of garbage jellies.
 seconds :: Number -> String
-seconds n = fill patterns.seconds [ v "n" (show n) ]
+seconds n = fill patterns.seconds [ num "n" n ]
 
 millis :: Int -> String
-millis n = fill patterns.millis [ v "n" (show n) ]
+millis n = fill patterns.millis [ num "n" n ]
 
 percent :: Int -> String
-percent n = fill patterns.percent [ v "n" (show n) ]
+percent n = fill patterns.percent [ num "n" n ]
 
 alarmFrom :: Int -> String
-alarmFrom n = fill patterns.alarmFrom [ v "n" (show n) ]
+alarmFrom n = fill patterns.alarmFrom [ num "n" n ]
 
 -- ---- the ordinary CPUs' card ----
 
@@ -270,7 +273,7 @@ explain w = fill patterns.explain [ v "name" w.name, v "hint" w.hint ]
 
 -- | What a set of the ordinary CPUs' settings is called until it is given a name.
 cpuSlotName :: Int -> String
-cpuSlotName n = fill patterns.cpuSlotName [ v "n" (show n) ]
+cpuSlotName n = fill patterns.cpuSlotName [ num "n" n ]
 
 -- | The buttons that switch a setting on or off altogether.
 foreign import onName :: String
@@ -297,7 +300,7 @@ aimAt n = if n <= 1 then aimAny else ruleChoice n
 foreign import aimAny :: String
 
 rowsHigh :: Int -> String
-rowsHigh n = fill patterns.rowsHigh [ v "n" (show n) ]
+rowsHigh n = fill patterns.rowsHigh [ num "n" n ]
 
 -- | The button that undoes what was set for a strength.
 resetCpu :: String -> String
@@ -306,7 +309,7 @@ resetCpu name = fill patterns.resetCpu [ v "name" name ]
 -- ---- the neural CPU's card ----
 
 learnedGames :: Int -> String
-learnedGames n = fill patterns.learnedGames [ v "n" (show n) ]
+learnedGames n = fill patterns.learnedGames [ num "n" n ]
 
 -- | The button that turns learning while playing on and off (`fixed`: the built-in weights).
 learnButton :: { fixed :: Boolean, learn :: Boolean } -> String
@@ -320,10 +323,10 @@ foreign import learnOff :: String
 
 -- | A set of weights in the list, with its games.
 slotChoice :: String -> Int -> String
-slotChoice name games = fill patterns.slotChoice [ v "name" name, v "games" (show games) ]
+slotChoice name games = fill patterns.slotChoice [ v "name" name, num "games" games ]
 
 gameCount :: Int -> String
-gameCount n = fill patterns.gameCount [ v "n" (show n) ]
+gameCount n = fill patterns.gameCount [ num "n" n ]
 
 -- | Names of weights; they are saved with the weights.
 foreign import builtinWeights :: String
@@ -353,31 +356,34 @@ foreign import savedAll :: String
 foreign import noWeightsInFile :: String
 
 loadedWeights :: Int -> String
-loadedWeights n = fill patterns.loadedWeights [ v "n" (show n) ]
+loadedWeights n = fill patterns.loadedWeights [ num "n" n ]
 
 -- ---- practice and imitation ----
 
 practicing :: Int -> Int -> Array Int -> String
 practicing k total points = fill patterns.practicing
-  [ v "done" (show k), v "total" (show total), v "points" (joinWith practicePointsBreak (map show points)) ]
+  [ num "done" k, num "total" total, v "points" (joinWith practicePointsBreak (map show points)) ]
 
 foreign import practicePointsBreak :: String
 
 foreign import practiceInterrupted :: String
 
 practiceDone :: Int -> String
-practiceDone total = fill patterns.practiceDone [ v "total" (show total) ]
+practiceDone total = fill patterns.practiceDone [ num "total" total ]
 
 imitationStart :: Int -> String
-imitationStart total = fill patterns.imitationStart [ v "total" (show total) ]
+imitationStart total = fill patterns.imitationStart [ num "total" total ]
 
 -- | Progress after a game of the teacher: boards collected in it, how far the network was
 -- | from the teacher's values, boards kept, and seconds left.
 imitating :: { done :: Int, total :: Int, boards :: Int, gap :: Number, kept :: Int, left :: Int } -> String
-imitating p = fill patterns.imitating [ v "done" (show p.done), v "total" (show p.total), v "boards" (show p.boards), v "gap" (show p.gap), v "kept" (show p.kept), v "left" (show p.left) ]
+imitating p = fill patterns.imitating
+  [ num "done" p.done, num "total" p.total, num "boards" p.boards
+  , num "gap" p.gap, num "kept" p.kept, num "left" p.left
+  ]
 
 imitationDone :: Int -> String
-imitationDone total = fill patterns.imitationDone [ v "total" (show total) ]
+imitationDone total = fill patterns.imitationDone [ num "total" total ]
 
 foreign import needsWorker :: String
 
@@ -400,19 +406,19 @@ foreign import recordPopped :: String
 foreign import recordClears :: String
 
 pointsScored :: Int -> String
-pointsScored n = fill patterns.pointsScored [ v "n" (show n) ]
+pointsScored n = fill patterns.pointsScored [ num "n" n ]
 
 chains :: Int -> String
-chains n = fill patterns.chains [ v "n" (show n) ]
+chains n = fill patterns.chains [ num "n" n ]
 
 pieces :: Int -> String
-pieces n = fill patterns.pieces [ v "n" (show n) ]
+pieces n = fill patterns.pieces [ num "n" n ]
 
 groupsAtOnce :: Int -> String
-groupsAtOnce n = fill patterns.groupsAtOnce [ v "n" (show n) ]
+groupsAtOnce n = fill patterns.groupsAtOnce [ num "n" n ]
 
 times :: Int -> String
-times n = fill patterns.times [ v "n" (show n) ]
+times n = fill patterns.times [ num "n" n ]
 
 foreign import noRecords :: String
 
@@ -430,27 +436,30 @@ foreign import watch :: String
 match :: forall r. { players :: Int, result :: Int | r } -> String
 match m
   | m.players <= 1 = matchAlone
-  | m.result > 0 = fill patterns.matchWon [ v "players" (show m.players) ]
-  | m.result < 0 = fill patterns.matchLost [ v "players" (show m.players) ]
-  | otherwise = fill patterns.matchDrawn [ v "players" (show m.players) ]
+  | m.result > 0 = fill patterns.matchWon [ num "players" m.players ]
+  | m.result < 0 = fill patterns.matchLost [ num "players" m.players ]
+  | otherwise = fill patterns.matchDrawn [ num "players" m.players ]
 
 foreign import matchAlone :: String
 
 totals :: forall r. { games :: Int, wins :: Int, losses :: Int, popped :: Int, sent :: Int, clears :: Int, secs :: Int | r } -> String
-totals t = fill patterns.totals [ v "games" (show t.games), v "wins" (show t.wins), v "losses" (show t.losses), v "popped" (show t.popped), v "sent" (show t.sent), v "clears" (show t.clears), v "minutes" (show (t.secs / 60)) ]
+totals t = fill patterns.totals
+  [ num "games" t.games, num "wins" t.wins, num "losses" t.losses
+  , num "popped" t.popped, num "sent" t.sent, num "clears" t.clears, num "minutes" (t.secs / 60)
+  ]
 
 chainTotals :: Array { length :: String, count :: Int } -> String
 chainTotals cs = fill patterns.chainTotals [ v "counts" (joinWith chainTotalsBreak (map one cs)) ]
   where
-  one c = fill patterns.chainTotal [ v "length" c.length, v "count" (show c.count) ]
+  one c = fill patterns.chainTotal [ v "length" c.length, num "count" c.count ]
 
 foreign import chainTotalsBreak :: String
 
 orLonger :: Int -> String
-orLonger n = fill patterns.orLonger [ v "n" (show n) ]
+orLonger n = fill patterns.orLonger [ num "n" n ]
 
 replaySpeed :: Int -> String
-replaySpeed n = fill patterns.replaySpeed [ v "n" (show n) ]
+replaySpeed n = fill patterns.replaySpeed [ num "n" n ]
 
 foreign import replayEnd :: String
 

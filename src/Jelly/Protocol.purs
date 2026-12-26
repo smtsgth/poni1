@@ -34,9 +34,15 @@ workerScript = "js/worker.js"
 data Request
   -- | Where should a neural CPU put its pair, looking ahead? `idx` and `qi` (the board and its
   -- | pair counter) come back with the answer.
-  = Place { idx :: Int, qi :: Int, think :: Int, minChain :: Int, explore :: Number, seed :: Int, cur :: Piece, nx :: Pair, grid :: Array Int, net :: Net }
+  = Place
+      { idx :: Int, qi :: Int, think :: Int, minChain :: Int, explore :: Number, seed :: Int
+      , cur :: Piece, nx :: Pair, grid :: Array Int, net :: Net
+      }
   -- | Where should a hand-made CPU that reads far put its pair?
-  | Read { idx :: Int, qi :: Int, minChain :: Int, seed :: Int, cur :: Piece, nx :: Pair, coming :: Array Pair, grid :: Array Int, traits :: Traits }
+  | Read
+      { idx :: Int, qi :: Int, minChain :: Int, seed :: Int
+      , cur :: Piece, nx :: Pair, coming :: Array Pair, grid :: Array Int, traits :: Traits
+      }
   -- | Play a practice game and learn from it.
   | Play { players :: Int, explore :: Number, rate :: Number, seed :: Int, net :: Net }
   -- | Collect the teacher's worths of boards in a game of `ms`.

@@ -175,7 +175,9 @@ drawView v z now env b = do
   when (shown.pending /= b.pending) do
     let
       p = b.pending
-      icons = replicate (min hugeIconsMax (p / hugeGarbage)) "g30" <> replicate ((p `mod` hugeGarbage) / largeGarbage) "g6" <> replicate (p `mod` largeGarbage) "g1"
+      icons = replicate (min hugeIconsMax (p / hugeGarbage)) "g30"
+        <> replicate ((p `mod` hugeGarbage) / largeGarbage) "g6"
+        <> replicate (p `mod` largeGarbage) "g1"
     clear v.garbage
     for_ icons \c -> create "i" [ Tuple "class" c ] "" >>= appendTo v.garbage
   Ref.write { score: b.score, pending: b.pending, next } v.shown

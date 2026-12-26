@@ -142,7 +142,8 @@ step env dt now log cur b
               across = min 1.0 (f / replayMoveShare)
               down = max 0.0 ((f - replayMoveShare) / (1.0 - replayMoveShare))
               toward from to share = from + floor (toNumber (to - from) * share + 0.5)
-              carried = b { cur = map (\c -> c { x = toward spawnX m.x across, r = if f > replayMoveShare / 2.0 then m.r else 0, y = toward spawnY m.y down }) b.cur }
+              r = if f > replayMoveShare / 2.0 then m.r else 0
+              carried = b { cur = map (_ { x = toward spawnX m.x across, y = toward spawnY m.y down, r = r }) b.cur }
             in
               { s: idle env dt carried, cursor: cur }
       Nothing

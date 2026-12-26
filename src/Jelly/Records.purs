@@ -133,9 +133,10 @@ add new replay = do
 include :: Int -> Played -> Records -> Records
 include id new old
   | null new.entries = old
-  | otherwise = { totals: foldl tally (t { games = t.games + 1, chains = zipWith (+) t.chains new.chains }) new.entries, entries: filter isBest entries, next: id + 1 }
+  | otherwise = { totals: foldl tally played new.entries, entries: filter isBest entries, next: id + 1 }
   where
   t = old.totals
+  played = t { games = t.games + 1, chains = zipWith (+) t.chains new.chains }
   entries = old.entries <> map (_ { replay = id }) new.entries
   best = concatMap (\c -> ranking c entries) categories
   isBest e = any (\o -> o.replay == e.replay && o.board == e.board) best
@@ -175,8 +176,8 @@ write r = joinWith "\n" ([ head_, commas t.chains ] <> map entry r.entries)
   where
   t = r.totals
   head_ = commas [ r.next, t.games, t.wins, t.losses, t.popped, t.sent, t.clears, t.secs ]
-  entry e = plain e.date <> "|" <> commas [ e.replay, e.board, e.players, e.result, e.score, e.chain, e.sent, e.big, e.groups, e.popped, e.clears, e.secs ]
-    <> (if e.name == "" then "" else "|" <> plain e.name)
+  entry e = joinWith "|" ([ plain e.date, commas (marks e) ] <> (if e.name == "" then [] else [ plain e.name ]))
+  marks e = [ e.replay, e.board, e.players, e.result, e.score, e.chain, e.sent, e.big, e.groups, e.popped, e.clears, e.secs ]
 
 read :: String -> Records
 read s =

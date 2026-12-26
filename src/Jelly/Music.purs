@@ -241,7 +241,8 @@ playStep s x bar step t sd = do
         '8' -> octave
         '3' -> fromMaybe 4 (cs !! 1) - cs0
         _ -> 0
-    A.note s.bass (base + r + off) t2 (if lastBar then ringOut.bass else toNumber (runLen s.bassP) * sd * held.bass) (if brk then mix.quietBass else mix.bass) 0.0
+      dur = if lastBar then ringOut.bass else toNumber (runLen s.bassP) * sd * held.bass
+    A.note s.bass (base + r + off) t2 dur (if brk then mix.quietBass else mix.bass) 0.0
   -- chords
   let
     voices = map (\v -> let n = key + v in if n > key + voiceTop then n - octave else n) (if s.seventh then cs else take 3 cs)
@@ -268,4 +269,5 @@ playStep s x bar step t sd = do
       if brk then A.note s.alt (key + octave * s.altOct + semis) t2 dur mix.solo 0.0
       else do
         A.note s.lead (key + octave * s.leadOct + semis) t2 dur mix.lead mix.leadPan
-        when ((x.t == PartA && x.n `mod` doubleEvery == doubleEvery - 1) || lastBar) $ A.note s.alt (key + octave * s.altOct + semis) t2 dur mix.double mix.doublePan
+        when ((x.t == PartA && x.n `mod` doubleEvery == doubleEvery - 1) || lastBar) $
+          A.note s.alt (key + octave * s.altOct + semis) t2 dur mix.double mix.doublePan

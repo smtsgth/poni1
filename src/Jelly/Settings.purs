@@ -243,21 +243,30 @@ type Knob =
 
 knobs :: Array Knob
 knobs =
-  [ { kind: Slide, code: "delay", words: T.traits.delay, range: traitRanges.delay, get: _.delay, set: \x -> _ { delay = x }, say: millis }
-  , { kind: Slide, code: "step", words: T.traits.stepMs, range: traitRanges.stepMs, get: _.stepMs, set: \x -> _ { stepMs = x }, say: millis }
-  , { kind: Slide, code: "drop", words: T.traits.drop, range: traitRanges.drop, get: toNumber <<< _.drop, set: \x -> _ { drop = round x }, say: T.dropStyle <<< round }
-  , { kind: Pick [ Tuple T.tacticsOn 1.0, Tuple T.tacticsOff 0.0 ], code: "tactics", words: T.traits.tactics, range: traitRanges.tactics, get: toNumber <<< _.tactics, set: \x -> _ { tactics = round x }, say: T.tacticsStyle <<< round }
-  , { kind: Slide, code: "noise", words: T.traits.noise, range: traitRanges.noise, get: _.noise, set: \x -> _ { noise = x }, say: show <<< round }
-  , { kind: Slide, code: "aim", words: T.traits.aim, range: traitRanges.aim, get: toNumber <<< _.aim, set: \x -> _ { aim = round x }, say: T.aimAt <<< round }
-  , { kind: Optional 0.0, code: "links", words: T.traits.links, range: traitRanges.links, get: _.links, set: \x -> _ { links = x }, say: percent }
-  , { kind: Optional 0.0, code: "low", words: T.traits.low, range: traitRanges.low, get: _.low, set: \x -> _ { low = x }, say: percent }
-  , { kind: Optional 0.0, code: "danger", words: T.traits.danger, range: traitRanges.danger, get: toNumber <<< _.danger, set: \x -> _ { danger = round x }, say: T.rowsHigh <<< round }
-  , { kind: Pick (mapWithIndex (\i name -> Tuple name (toNumber i)) T.depths), code: "depth", words: T.traits.depth, range: traitRanges.depth, get: toNumber <<< _.depth, set: \x -> _ { depth = round x }, say: show <<< round }
-  , { kind: Slide, code: "nchain", words: T.traits.nextChain, range: traitRanges.nextChain, get: _.nextChain, set: \x -> _ { nextChain = x }, say: percent }
-  , { kind: Slide, code: "nlinks", words: T.traits.nextLinks, range: traitRanges.nextLinks, get: _.nextLinks, set: \x -> _ { nextLinks = x }, say: percent }
-  , { kind: Slide, code: "nlow", words: T.traits.nextLow, range: traitRanges.nextLow, get: _.nextLow, set: \x -> _ { nextLow = x }, say: percent }
+  [ number Slide "delay" T.traits.delay traitRanges.delay _.delay (_ { delay = _ }) millis
+  , number Slide "step" T.traits.stepMs traitRanges.stepMs _.stepMs (_ { stepMs = _ }) millis
+  , count Slide "drop" T.traits.drop traitRanges.drop _.drop (_ { drop = _ }) T.dropStyle
+  , count onOff "tactics" T.traits.tactics traitRanges.tactics _.tactics (_ { tactics = _ }) T.tacticsStyle
+  , number Slide "noise" T.traits.noise traitRanges.noise _.noise (_ { noise = _ }) (show <<< round)
+  , count Slide "aim" T.traits.aim traitRanges.aim _.aim (_ { aim = _ }) T.aimAt
+  , number off "links" T.traits.links traitRanges.links _.links (_ { links = _ }) percent
+  , number off "low" T.traits.low traitRanges.low _.low (_ { low = _ }) percent
+  , count off "danger" T.traits.danger traitRanges.danger _.danger (_ { danger = _ }) T.rowsHigh
+  , count depths "depth" T.traits.depth traitRanges.depth _.depth (_ { depth = _ }) show
+  , number Slide "nchain" T.traits.nextChain traitRanges.nextChain _.nextChain (_ { nextChain = _ }) percent
+  , number Slide "nlinks" T.traits.nextLinks traitRanges.nextLinks _.nextLinks (_ { nextLinks = _ }) percent
+  , number Slide "nlow" T.traits.nextLow traitRanges.nextLow _.nextLow (_ { nextLow = _ }) percent
   ]
   where
+  number kind code words range from into say = { kind, code, words, range, get: from, set: flip into, say }
+  -- a setting that is a whole number
+  count kind code words range from into say = number kind code words range
+    (toNumber <<< from)
+    (\t x -> into t (round x))
+    (say <<< round)
+  off = Optional 0.0
+  onOff = Pick [ Tuple T.tacticsOn 1.0, Tuple T.tacticsOff 0.0 ]
+  depths = Pick (mapWithIndex (\i name -> Tuple name (toNumber i)) T.depths)
   millis = T.millis <<< round
   percent x = T.percent (round (x * 100.0))
 
