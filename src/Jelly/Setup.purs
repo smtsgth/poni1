@@ -114,17 +114,19 @@ renderNotes app = do
     else if g.players == 1 then T.ruleAlone
     else T.ruleNote g.minChain
 
--- | Leave a game for the setup screen.
+-- | Leave a game for the setup screen, or a replay for the records it was chosen from.
 showSetup :: App -> Effect Unit
 showSetup app = do
   Ref.modify_ (_ { running = false, paused = false }) app.g
+  replayed <- isJust <$> Ref.read app.watching
   -- after a replay the boards are those of the replayed game
-  Ref.read app.watching >>= \w -> when (isJust w) do
+  when replayed do
     D.setHiddenId Id.speedBox true
     build app
   A.resume
   D.setHiddenId Id.pauseOverlay true
   placeSettings false
+  when replayed (showTab recordsTab)
   showPanel SetupPanel
   renderSetup app
 
@@ -180,7 +182,7 @@ renderRanking app who c = do
     kept <- Records.hasReplay e.replay
     button <- plainButton (if kept then T.watch else T.noReplay)
     D.setDisabled button (not kept)
-    D.onClick button (Records.loadReplay e.replay >>= traverse_ (watch app (showSetup app *> showTab recordsTab)))
+    D.onClick button (Records.loadReplay e.replay >>= traverse_ (watch app (showSetup app)))
     D.appendTo row button
     D.appendTo list row
   renderTotals records.totals
