@@ -43,6 +43,7 @@ module Jelly.Gfx
   , circle
   , oval
   , segment
+  , crossLines
   , setSize
   , wholeCircle
   ) where
@@ -217,6 +218,16 @@ radialFill c x0 y0 r0 x1 y1 r1 stops = do
   g <- G.createRadialGradient c { x0, y0, r0, x1, y1, r1 }
   for_ stops \s -> G.addColorStop g (clamp01 s.o) s.c
   G.setGradientFillStyle c g
+
+-- | Stroke the two diagonals of the box from (x0, y0) to (x1, y1), as one path.
+crossLines :: Ctx -> Number -> Number -> Number -> Number -> Effect Unit
+crossLines c x0 y0 x1 y1 = do
+  beginPath c
+  moveTo c x0 y0
+  lineTo c x1 y1
+  moveTo c x1 y0
+  lineTo c x0 y1
+  stroke c
 
 -- | Set the font (CSS text such as "20px sans-serif") for text, centred on the x given to `fillText`.
 font :: Ctx -> String -> Effect Unit

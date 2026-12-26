@@ -23,11 +23,11 @@ import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Number (abs)
 import Jelly.AI (Brain, learn, teacherWorth)
 import Jelly.Config (alarmAt, battleLimitMs, fallMs, memoryMax, neuralLevel, noMinChain, ordinaryTraits, popMs, replayedSteps, straying, teacherLevel, thinkLight, thinkStrong, valueLimit)
-import Jelly.Core (Board, Experience, Pair, pairFrom, randoms, spawnX, spawnY)
+import Jelly.Core (Board, Experience, Pair, pairFrom, randoms)
 import Jelly.Logic (Env, Ev(..), newBoard, pairAt, resetBoard, update)
 import Jelly.Net (Net)
 import Jelly.Net as Net
-import Jelly.Sim (at, features, moves, place, prior, toI)
+import Jelly.Sim (blocked, features, moves, place, prior, toI)
 
 -- ---- self-play ----
 
@@ -174,7 +174,7 @@ collectValues own net seed ms = go start (map (const 0) start.boards) []
         g0 = toI b.grid
         nx = pairAt s b.qi
         judge m = case place g0 m c.a c.b of
-          Just res | at res.g spawnX spawnY < 0 ->
+          Just res | not (blocked res.g) ->
             let f = features res
             in Just { f, v: max (-valueLimit) (min valueLimit (teacherWorth f res nx)) }
           _ -> Nothing

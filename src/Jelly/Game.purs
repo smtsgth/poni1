@@ -32,7 +32,7 @@ import Effect.Ref as Ref
 import FFI.Browser as B
 import FFI.Worker as W
 import Jelly.AI (brainOf, classicPlan, neuralPlan, traits)
-import Jelly.App (App, applyTile, cpuNameAt, ensurePairs, envOf, firstHuman, loadOwn, modifyBoard, padIdle, relayout, ruleOf, seatsInPlay, stylesOf, weightsOf, withView)
+import Jelly.App (App, applyTile, cpuNameAt, ensurePairs, envOf, forFirstHuman, loadOwn, modifyBoard, padIdle, relayout, ruleOf, seatsInPlay, stylesOf, weightsOf, withView)
 import Jelly.Config (answeredPauseMs, lookAheadWaitMs, neuralLevel, seedMax)
 import Jelly.Core (Board, Phase(..))
 import Jelly.Dom as D
@@ -195,12 +195,12 @@ build app = do
   Ref.write (map newTape labels) app.tapes
   Ref.write Nothing app.watching
   Ref.write g { keys = keys } app.g
-  -- tapping the first person's board rotates their piece
-  firstHuman app >>= \mi -> for_ mi \i -> for_ (vs !! i) \v -> D.onPointerDown v.cvEl do
-    gg <- Ref.read app.g
-    when gg.running (doInput app i ARotR false)
-    pure gg.running
   setOut app bs vs
+  -- tapping the first person's board rotates their piece
+  forFirstHuman app \i -> withView app i \v -> D.onPointerDown v.board.el do
+    now <- Ref.read app.g
+    when now.running (doInput app i ARotR false)
+    pure now.running
 
 -- | Put boards and their parts of the page in place, those of a game or of a replay.
 setOut :: App -> Array Board -> Array BoardView -> Effect Unit

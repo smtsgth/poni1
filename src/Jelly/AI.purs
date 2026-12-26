@@ -19,17 +19,17 @@ module Jelly.AI
 
 import Prelude
 
-import Data.Array (all, concatMap, filter, foldl, length, null, snoc, sortBy, take, (!!), (..), mapMaybe, uncons)
+import Data.Array (all, concatMap, filter, foldl, length, mapMaybe, null, snoc, take, uncons, (!!), (..))
 import Data.Foldable (maximum, minimum, sum)
 import Data.Int (floor, toNumber)
 import Data.Maybe (Maybe(..), fromMaybe, maybe)
 import Data.Tuple (Tuple(..))
 import Jelly.Config (Traits, boardShare, buildWorth, chainWorth, classicBoardShare, clearedWorth, counterPointWeight, dangerChainWorth, deathReward, deepAim, discount, hiddenUnits, learningExplore, longChain, lookBeam, lookRoots, lostWorth, maxTries, neuralLevel, nextShare, nextTallFrom, nextTallPenalty, noRating, ordinaryClearPoints, popInDangerWorth, quickPauseMs, rewardMax, seedWeight, shortChainCost, shortPopCost, sideLinkWorth, spawnTallFrom, spawnTallPenalty, spreadPenalty, stackLinkWorth, strongLevel, strongLooks, strongTraits, tacticLevel, tacticLooks, tacticMix, tacticNoiseScale, tacticOrdinaryLooks, tallDanger, tallFrom, tallPenalty, teacherBeam, teacherLevel, teacherMix, teacherNextShare, thinkBest, thinkLight, thinkStrong, usualLooks, waysWeight)
-import Jelly.Core (AiPlan, Experience, Grid, Pair, Piece, cols, dxOf, firstRow, garb, nextRand, rows, spawnX, spawnY)
+import Jelly.Core (AiPlan, Experience, Grid, Pair, Piece, bestBy, bestFirst, cols, dxOf, firstRow, garb, nextRand, rows, spawnX)
 import Jelly.Net (Net)
 import Jelly.Net as Net
 import Jelly.Preset as Preset
-import Jelly.Sim (IGrid, Move, Result, at, features, heights, longestSeed, moves, nFeatures, place, prior, seedChainAt, seedWaysAt, spawnFullAt, tallestAt, toI)
+import Jelly.Sim (IGrid, Move, Result, at, blocked, features, heights, longestSeed, moves, nFeatures, place, prior, seedChainAt, seedWaysAt, spawnFullAt, tallestAt, toI)
 import Jelly.Tactics as Tactics
 
 -- | Pick a placement for the pair `cur` (`nx` follows it) of a CPU of level `lv`. It goes by
@@ -100,7 +100,7 @@ counter grid cur p =
   where
   g = toI grid
   -- something pops, and the spawn point stays free
-  clears r = r.chain > 0 && at r.g spawnX spawnY < 0
+  clears r = r.chain > 0 && not (blocked r.g)
   reach m =
     let
       xs = [ cur.x, cur.x + dxOf cur.r, m.x, m.x + dxOf m.r ]
@@ -110,6 +110,11 @@ counter grid cur p =
   better best m = case place g m cur.a cur.b of
     Just res | clears res && reach m && maybe true (\b -> value res > value b.res) best -> Just { m, res }
     _ -> best
+
+-- | Every place the pair in hand can go, with what that leads to and the features of the board
+-- | it leaves.
+placed :: IGrid -> Piece -> Array { m :: Move, r :: Result, f :: Array Number }
+placed g cur = mapMaybe (\m -> place g m cur.a cur.b <#> \r -> { m, r, f: features r }) moves
 
 -- ---- the hand-made CPUs (besides `Traits` and the board measures in `Jelly.Config`) ----
 
@@ -158,7 +163,7 @@ judge tr minChain danger g0 m a b = map score (place g0 m a b)
       height = toNumber (tall + centre + spread) * tr.low
       v = pops + linked - height
     in
-      { g, v: if at g spawnX spawnY >= 0 then lostWorth else v, chain: r.chain, pops, links: linked, low: height }
+      { g, v: if blocked g then lostWorth else v, chain: r.chain, pops, links: linked, low: height }
 
 -- | The hand-made CPUs: rate each placement by rules of thumb and, unless something pops,
 -- | the best that the pairs ahead (`coming`, the next one first) could do afterwards, as
@@ -181,7 +186,7 @@ classicPlan minChain tr g0 cur nx coming seed =
         | otherwise ->
             let
               judged = mapMaybe (\m -> judge tr minChain danger g m p.a p.b) moves
-              promising = take lookBeam (sortBy (comparing (negate <<< weigh)) judged)
+              promising = take lookBeam (bestFirst weigh judged)
             in
               foldl (\b o -> max b (onward o tail)) noRating promising
     onward o ps =
@@ -207,11 +212,10 @@ classicPlan minChain tr g0 cur nx coming seed =
     -- with more than one pair to read, the best places so far are read further
     finalists =
       if length ahead <= 1 then places
-      else map (\p -> p { v = rated ahead p.n p.o }) (take lookRoots (sortBy (comparing (negate <<< _.v)) places))
-    res = foldl (\b p -> if p.v > b.best then { best: p.v, m: Just p.m } else b) { best: noRating, m: Nothing } finalists
+      else map (\p -> p { v = rated ahead p.n p.o }) (take lookRoots (bestFirst _.v places))
   in
-    case res.m of
-      Just m -> goTo tr.delay m []
+    case bestBy _.v finalists of
+      Just p -> goTo tr.delay p.m []
       Nothing -> giveUp tr.delay cur
 
 -- ---- the teacher: a hand-made CPU that aims for long chains ----
@@ -220,7 +224,7 @@ classicPlan minChain tr g0 cur nx coming seed =
 -- | small pops made too early are held against it.
 teacherRate :: Array Number -> Result -> Number
 teacherRate f r
-  | at r.g spawnX spawnY >= 0 = lostWorth
+  | blocked r.g = lostWorth
   | otherwise =
       let
         -- feature by number (see the layout in `Jelly.Sim`)
@@ -240,7 +244,7 @@ teacherRate f r
 -- | the rating of the board plus, discounted, the best that `nx` could do from there.
 teacherWorth :: Array Number -> Result -> Pair -> Number
 teacherWorth f r nx
-  | at r.g spawnX spawnY >= 0 = teacherRate f r
+  | blocked r.g = teacherRate f r
   | otherwise = teacherRate f r + teacherNextShare * teacherBest r.g nx
 
 -- | The best rating over every placement of a pair on a grid.
@@ -254,23 +258,12 @@ teacherBest g p = foldl (\b m -> case place g m p.a p.b of
 teacherPlan :: IGrid -> Piece -> Pair -> AiPlan
 teacherPlan g0 cur nx =
   let
-    options = foldl (\acc m -> case place g0 m cur.a cur.b of
-      Nothing -> acc
-      Just r ->
-        let
-          f = features r
-        in snoc acc { m, r, f, v0: teacherRate f r }) [] moves
+    options = placed g0 cur # map \o -> { m: o.m, r: o.r, f: o.f, v0: teacherRate o.f o.r }
     -- the rating that the `teacherBeam`-th best placement has: worse ones are left out
-    cut = fromMaybe lostWorth (map _.v0 (sortBy (comparing (negate <<< _.v0)) options !! (teacherBeam - 1)))
-    pick best o
-      | o.v0 < cut = best
-      | otherwise =
-          let v = teacherWorth o.f o.r nx
-          in case best of
-            Just b | b.v >= v -> best
-            _ -> Just { m: o.m, v }
+    cut = fromMaybe lostWorth (map _.v0 (bestFirst _.v0 options !! (teacherBeam - 1)))
+    finalists = filter (\o -> o.v0 >= cut) options # map \o -> { m: o.m, v: teacherWorth o.f o.r nx }
   in
-    case foldl pick Nothing options of
+    case bestBy _.v finalists of
       Just b -> goTo quickPauseMs b.m []
       Nothing -> giveUp quickPauseMs cur
 
@@ -336,7 +329,7 @@ bestAfterBoth minChain net g p = foldl (\best m -> case place g m p.a p.b of
 -- | The value of ending up at `r`: points now plus the discounted worth of the board, or a loss.
 outcome :: Int -> Net -> Result -> Array Number -> Number
 outcome minChain net r f
-  | at r.g spawnX spawnY >= 0 = deathReward
+  | blocked r.g = deathReward
   | otherwise = gain minChain r + discount * worth net f
 
 -- | Choose a placement for the pair `cur` (`nx` follows it). With `deep`, the few
@@ -349,44 +342,34 @@ neuralPlan minChain brain g0 cur nx seed
   | brain.deep && brain.think >= thinkBest =
       let
         p = teacherPlan g0 cur nx
-        feat = case place g0 { x: p.x, r: p.r } cur.a cur.b of
-          Just r -> features r
-          Nothing -> []
-      in p { feat = feat }
+      in p { feat = maybe [] features (place g0 { x: p.x, r: p.r } cur.a cur.b) }
   | otherwise =
   let
-    options = foldl (\acc m -> case place g0 m cur.a cur.b of
-      Nothing -> acc
-      Just r ->
-        let f = features r
-        in snoc acc { m, v: outcome minChain brain.net r f, f, r }) [] moves
+    options = placed g0 cur # map \o -> { m: o.m, r: o.r, f: o.f, v: outcome minChain brain.net o.r o.f }
     -- `ahead` is false for the light setting (and for learning games without `deep`):
     -- every placement is then judged by `outcome` alone.
     ahead = brain.deep && brain.think > thinkLight
-    candidates = if ahead then take (looks brain.think) (sortBy (comparing (negate <<< _.v)) options) else options
+    candidates = if ahead then take (looks brain.think) (bestFirst _.v options) else options
     -- The score of a candidate once the next pair is taken into account: points now,
     -- plus the future as `boardShare` of this board's worth and `nextShare` of the best board
     -- the next pair could make from it; with thinking on, the teacher's view of the same two steps.
     looked o
-      | at o.r.g spawnX spawnY >= 0 = o.v
+      | blocked o.r.g = o.v
       | otherwise =
           let after = bestAfterBoth minChain brain.net o.r.g nx
           in gain minChain o.r + discount * (boardShare * worth brain.net o.f + nextShare * after.net)
             + (if brain.think > thinkLight then teacherMix * (teacherRate o.f o.r + teacherNextShare * after.teacher) else 0.0)
     scored = if ahead then map (\o -> o { v = looked o }) candidates else candidates
-    -- worse than any real placement, so any option beats it
-    none = { m: { x: cur.x, r: cur.r }, v: noRating, f: [], r: { g: [], chain: 0, cleared: 0, points: 0, groups: [] } }
-    best = foldl (\b o -> if o.v > b.v then o else b) none scored
     -- two random numbers from the seed: whether to explore, and which placement to take
     Tuple s1 roll = nextRand seed
     Tuple _ pick = nextRand s1
-    chosen =
-      if roll < brain.explore && length options > 0
-        then fromMaybe best (options !! min (length options - 1) (floor (pick * toNumber (length options))))
-        else best
+    chosen
+      | roll < brain.explore = options !! min (length options - 1) (floor (pick * toNumber (length options)))
+      | otherwise = bestBy _.v scored
   in
-    if length options == 0 then giveUp quickPauseMs cur
-    else goTo quickPauseMs chosen.m chosen.f
+    case chosen of
+      Just o -> goTo quickPauseMs o.m o.f
+      Nothing -> giveUp quickPauseMs cur
 
 -- | Learn from one step of experience.
 learn :: Number -> Experience -> Net -> Net

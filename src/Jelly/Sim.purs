@@ -8,7 +8,7 @@
 -- |     network only has to correct.
 module Jelly.Sim
   ( IGrid, Move, Result
-  , moves, toI, at, heights, place
+  , moves, toI, at, blocked, heights, place
   , nFeatures, features, prior
   , tallestAt, spawnFullAt, seedChainAt, seedWaysAt
   , longestSeed
@@ -62,6 +62,10 @@ at :: IGrid -> Int -> Int -> Int
 at g x y
   | x >= 0 && x < cols && y >= 0 && y < rows = fromMaybe (-1) (g !! ix x y)
   | otherwise = -1
+
+-- | Whether the spot where pairs come in is taken, which loses the game.
+blocked :: IGrid -> Boolean
+blocked g = at g spawnX spawnY >= 0
 
 set :: Int -> Int -> Int -> IGrid -> IGrid
 set x y v g = fromMaybe g (updateAt (ix x y) v g)

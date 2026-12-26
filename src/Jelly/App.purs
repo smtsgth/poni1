@@ -3,7 +3,7 @@ module Jelly.App
   ( App, Watching, G, newApp
   , PadSt, padIdle
   , seatsInPlay, Own, loadOwn, loadSets, cpuNameAt, ruleOf, weightsOf, stylesOf, playsCard, envOf, ensurePairs
-  , modifyBoard, stopSoftDrop, firstHuman
+  , modifyBoard, stopSoftDrop, forFirstHuman
   , withView, draw, relayout, applyTile
   ) where
 
@@ -120,9 +120,9 @@ modifyBoard app i f = Ref.modify_ (map (\b -> if b.idx == i then f b else b)) ap
 stopSoftDrop :: App -> Int -> Effect Unit
 stopSoftDrop app i = modifyBoard app i (_ { soft = false })
 
--- | The board of the first person playing, if any (touch controls drive it).
-firstHuman :: App -> Effect (Maybe Int)
-firstHuman app = map _.idx <<< find (\b -> isNothing b.cpu) <$> Ref.read app.boards
+-- | Do something with the board of the first person playing, if any (touch controls drive it).
+forFirstHuman :: App -> (Int -> Effect Unit) -> Effect Unit
+forFirstHuman app act = Ref.read app.boards >>= \bs -> for_ (find (\b -> isNothing b.cpu) bs) (act <<< _.idx)
 
 -- | The 連鎖縛り in force: the chosen one in a match, none when playing alone (there is
 -- | nobody to send garbage to, so the CPU need not wait for longer chains).
@@ -229,7 +229,7 @@ applyTile :: App -> Effect Unit
 applyTile app = do
   g <- Ref.read app.g
   vs <- Ref.read app.views
-  for_ vs \v -> setAttr v.bgEl "data-tile" (tileAt g.theme)
+  for_ vs \v -> setAttr v.bg.el "data-tile" (tileAt g.theme)
 
 -- | Paint every board for time `now` (called each animation frame).
 draw :: App -> Number -> Effect Unit

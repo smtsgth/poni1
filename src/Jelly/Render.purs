@@ -32,7 +32,7 @@ import Effect.Ref (Ref)
 import Effect.Ref as Ref
 import Jelly.Core (Board, Cell, Grid, Pair, Phase(..), allCells, cellAt, cellIx, colOf, cols, firstRow, garb, ix, regions, rowOf, rows, spawnX, spawnY, visibleRows)
 import Jelly.Effects (fullTurn, sparkOrb, sparkStar)
-import Jelly.Gfx (CanvasEl, Ctx, arc, beginPath, circle, clearRect, closePath, drawCanvas, ellipse, fill, fillStyle, fillText, font, globalAlpha, lineTo, lineWidth, linearFill, moveTo, oval, quadTo, radialFill, restore, roundCaps, roundRect, save, scale, segment, stamp, stroke, strokeStyle, strokeText, translate, wholeCircle)
+import Jelly.Gfx (CanvasEl, Ctx, arc, beginPath, circle, clearRect, closePath, crossLines, drawCanvas, ellipse, fill, fillStyle, fillText, font, globalAlpha, lineTo, lineWidth, linearFill, moveTo, oval, quadTo, radialFill, restore, roundCaps, roundRect, save, scale, segment, stamp, stroke, strokeStyle, strokeText, translate, wholeCircle)
 import Jelly.Logic (Env, childOf, fallOffset, ghostCells, inDanger, pairAt)
 import Jelly.Look (blinkEvery, blinkFor, blinkShift, bodyShape, chainWord, cheekColour, cheekSpread, cross, darkBand, darkFrom, dotColour, dotRadius, eyeSpread, faceColour, ghostAlpha, ghostScale, glossColour, heldRimColour, jelly, lightBand, orbGlow, palette, popLook, previewLook, radiusShare, rimShare, ringLine, sparkCore, squashDepth, squashSwings, starShape, textMs, wobbleDepth, wobbleMs)
 
@@ -203,12 +203,7 @@ boardMarks dots g s = do
     mx = (toNumber spawnX + 0.5) * s
     my = (toNumber (spawnY - firstRow) + 0.5) * s
     q = s * cross.arm
-  beginPath g
-  moveTo g (mx - q) (my - q)
-  lineTo g (mx + q) (my + q)
-  moveTo g (mx + q) (my - q)
-  lineTo g (mx - q) (my + q)
-  stroke g
+  crossLines g (mx - q) (my - q) (mx + q) (my + q)
 
 -- ---- the next pairs ----
 
@@ -332,16 +327,8 @@ paintBlob g s c o blink = do
     lineWidth g (r * jelly.line)
     roundCaps g
     if c == garb then do
-      for_ [ -eyeSpread, eyeSpread ] \ex -> do
-        let
-          x0 = ex * r - r * crossedEye.w
-          x1 = ex * r + r * crossedEye.w
-        beginPath g
-        moveTo g x0 (r * crossedEye.top)
-        lineTo g x1 (r * crossedEye.bottom)
-        moveTo g x1 (r * crossedEye.top)
-        lineTo g x0 (r * crossedEye.bottom)
-        stroke g
+      for_ [ -eyeSpread, eyeSpread ] \ex ->
+        crossLines g (ex * r - r * crossedEye.w) (r * crossedEye.top) (ex * r + r * crossedEye.w) (r * crossedEye.bottom)
       beginPath g
       moveTo g (-r * waver.w) (r * waver.y)
       quadTo g (-r * waver.bend) (r * waver.up) 0.0 (r * waver.y)

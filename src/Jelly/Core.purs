@@ -11,13 +11,13 @@ module Jelly.Core where
 import Prelude
 
 import Control.Monad.ST (run, while)
-import Data.Array (concat, concatMap, filter, length, mapMaybe, nub, replicate, (!!), (..), range)
+import Data.Array (concat, concatMap, filter, foldl, length, mapMaybe, nub, replicate, sortBy, (!!), (..), range)
 import Data.Unfoldable (unfoldr)
 import Data.Array.ST as STA
 import Data.Foldable (for_, sum)
 import Data.Int (floor, toNumber)
 import Data.Int.Bits ((.&.))
-import Data.Maybe (Maybe(..), fromMaybe)
+import Data.Maybe (Maybe(..), fromMaybe, maybe)
 import Data.Tuple (Tuple(..))
 import Jelly.Config (chainBonus, chainBonusMax, colourBonus, colourBonusMax, groupBonusMax, groupSize, pointsPerGarbage, pointsPerJelly)
 
@@ -71,6 +71,18 @@ coloursOf = concatMap (\p -> [ p.a, p.b ])
 
 pairsOf :: Array Int -> Array Pair
 pairsOf cs = mapMaybe (\i -> { a: _, b: _ } <$> cs !! (2 * i) <*> cs !! (2 * i + 1)) (range 0 (length cs / 2 - 1))
+
+-- ---- choosing from a list ----
+
+-- | Highest first by a measure (equals stay in their order).
+bestFirst :: forall a. (a -> Number) -> Array a -> Array a
+bestFirst value = sortBy (comparing (negate <<< value))
+
+-- | The highest by a measure (the first of equals); Nothing from an empty list.
+bestBy :: forall a. (a -> Number) -> Array a -> Maybe a
+bestBy value = foldl (\best x -> if maybe true (\b -> value x > value b) best then Just x else best) Nothing
+
+-- ---- random numbers ----
 
 -- | Draws the second colour of a pair out of the same random number as the first.
 secondColourMix :: Number

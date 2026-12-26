@@ -12,6 +12,7 @@ import Effect (Effect)
 import FFI.Worker as W
 import Jelly.AI (classicPlan, neuralPlan)
 import Jelly.Config (trialGames, trialPlayers)
+import Jelly.Core (AiPlan)
 import Jelly.Net (Net)
 import Jelly.Protocol (Request(..), Tried, readRequest, writeLessons, writePlaced, writePlayed, writeTried)
 import Jelly.Train (collectValues, playGame, scores)
@@ -22,17 +23,18 @@ main = W.onRequest \msg -> W.reply (maybe "" answer (readRequest msg))
 answer :: Request -> String
 answer = case _ of
   Place q ->
-    let p = neuralPlan q.minChain { net: q.net, explore: q.explore, deep: true, think: q.think } q.grid q.cur q.nx q.seed
-    in writePlaced { idx: q.idx, qi: q.qi, x: p.x, r: p.r, feat: p.feat }
+    placed q (neuralPlan q.minChain { net: q.net, explore: q.explore, deep: true, think: q.think } q.grid q.cur q.nx q.seed)
   Read q ->
-    let p = classicPlan q.minChain q.traits q.grid q.cur q.nx q.coming q.seed
-    in writePlaced { idx: q.idx, qi: q.qi, x: p.x, r: p.r, feat: p.feat }
+    placed q (classicPlan q.minChain q.traits q.grid q.cur q.nx q.coming q.seed)
   Play q ->
     let done = playGame q.net q.explore q.rate q.players q.seed
     in writePlayed { scores: scores done, net: done.net }
   -- the teacher's own games on even seeds, the network's games (judged by the teacher) on odd ones
   Collect q -> writeLessons (collectValues (q.seed `mod` 2 == 1) q.net q.seed q.ms)
   Try net -> writeTried (trial net)
+  where
+  placed :: forall r. { idx :: Int, qi :: Int | r } -> AiPlan -> String
+  placed q p = writePlaced { idx: q.idx, qi: q.qi, x: p.x, r: p.r, feat: p.feat }
 
 -- ---- trials ----
 

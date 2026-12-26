@@ -8,6 +8,7 @@
 -- | on screen), because changing page elements is far slower than painting a canvas.
 module Jelly.View
   ( BoardView
+  , Canvas
   , Sizes
   , Panel(..)
   , makeBoard
@@ -40,23 +41,29 @@ import Jelly.Look (headerHeight, hugeGarbage, hugeIconsMax, largeGarbage, manyBo
 import Jelly.Render (Layers, drawBoard, drawNext, nextKey)
 import Unsafe.Coerce (unsafeCoerce)
 
--- | The pieces of one board on the page. `cv`/`nx`/`bgCv` are the canvases (the same
--- | elements as `cvEl`/`nxEl`/`bgEl`, in the type the drawing library wants), `ctx`/`nctx` their
--- | contexts, `layers` the extra drawing layers (`Layers` of `Jelly.Render`).
+-- | A canvas of the page: the element, the same one in the type the drawing library wants, and
+-- | its context.
+type Canvas = { el :: Element, cv :: CanvasEl, ctx :: Ctx }
+
+makeCanvas :: String -> Effect Canvas
+makeCanvas cls = do
+  el <- create "canvas" [ Tuple "class" cls ] ""
+  let cv = unsafeCoerce el
+  ctx <- getContext cv
+  pure { el, cv, ctx }
+
+-- | The pieces of one board on the page: its canvases (the board, the background under it and
+-- | the next pairs), the extra drawing layers (`Layers` of `Jelly.Render`), and the elements
+-- | for the score, the garbage icons and the words over the board.
 type BoardView =
   { root :: Element
-  , cvEl :: Element
-  , nxEl :: Element
-  , cv :: CanvasEl
-  , nx :: CanvasEl
-  , ctx :: Ctx
-  , nctx :: Ctx
-  , bgEl :: Element
-  , bgCv :: CanvasEl
+  , board :: Canvas
+  , bg :: Canvas
+  , next :: Canvas
   , layers :: Layers
-  , sc :: Element
-  , gar :: Element
-  , ov :: Element
+  , score :: Element
+  , garbage :: Element
+  , words :: Element
   , shown :: Ref { score :: Int, pending :: Int, next :: String } -- what is on screen now
   }
 
@@ -96,34 +103,25 @@ makeBoard label = do
   let el tag cls txt = create tag [ Tuple "class" cls ] txt
   root <- el "div" "pl" ""
   ph <- el "div" "ph" ""
-  nm <- el "b" "nm" label
-  sc <- el "span" "sc" "0"
-  gar <- el "div" "gar" ""
+  name <- el "b" "nm" label
+  score <- el "span" "sc" "0"
+  garbage <- el "div" "gar" ""
   pb <- el "div" "pb" ""
   well <- el "div" "well" ""
-  bgEl <- el "canvas" "bgl" ""
-  cvEl <- el "canvas" "cv" ""
-  ov <- create "div" [ Tuple "class" "bov", Tuple "hidden" "" ] ""
-  nxEl <- el "canvas" "nx" ""
-  for_ [ nm, sc ] (appendTo ph)
-  for_ [ bgEl, cvEl, ov ] (appendTo well)
-  for_ [ well, nxEl ] (appendTo pb)
-  for_ [ ph, gar, pb ] (appendTo root)
+  bg <- makeCanvas "bgl"
+  board <- makeCanvas "cv"
+  words <- create "div" [ Tuple "class" "bov", Tuple "hidden" "" ] ""
+  next <- makeCanvas "nx"
+  for_ [ name, score ] (appendTo ph)
+  for_ [ bg.el, board.el, words ] (appendTo well)
+  for_ [ well, next.el ] (appendTo pb)
+  for_ [ ph, garbage, pb ] (appendTo root)
   appendTo host root
   shown <- Ref.new { score: 0, pending: 0, next: "?" }
-  let
-    -- the canvas library has its own type for the same <canvas> element
-    cv = unsafeCoerce cvEl
-    nx = unsafeCoerce nxEl
-    bgCv = unsafeCoerce bgEl
-  ctx <- getContext cv
-  nctx <- getContext nx
-  bg <- getContext bgCv
   pileEl <- newCanvas 1 1
   pile <- getContext pileEl
   keys <- Ref.new { bg: "", pile: "" }
-  let layers = { bg, pile, pileEl, keys }
-  pure { root, cvEl, nxEl, cv, nx, ctx, nctx, bgEl, bgCv, layers, sc, gar, ov, shown }
+  pure { root, board, bg, next, layers: { bg: bg.ctx, pile, pileEl, keys }, score, garbage, words, shown }
 
 -- | Fit the boards to the window and return the sizes to draw at. The boards go in a row
 -- | (two by two on a narrow screen with three or more); each board's height is the largest
@@ -155,12 +153,11 @@ layout vs = do
   host <- boardsHost
   setStyle host ("grid-template-columns:repeat(" <> show across <> ",auto)")
   for_ vs \v -> do
-    setStyle v.cvEl (px "width" boardW <> px "height" h)
-    setStyle v.bgEl (px "width" boardW <> px "height" h)
-    setStyle v.nxEl (px "width" (toNumber (round (h * previewShare.width))) <> px "height" (toNumber (round (h * previewShare.height))))
-    for_ [ v.cv, v.bgCv, v.layers.pileEl ] \c -> setSize c (round (toNumber cols * s)) (round (toNumber visibleRows * s))
+    for_ [ v.board, v.bg ] \c -> setStyle c.el (px "width" boardW <> px "height" h)
+    setStyle v.next.el (px "width" (toNumber (round (h * previewShare.width))) <> px "height" (toNumber (round (h * previewShare.height))))
+    for_ [ v.board.cv, v.bg.cv, v.layers.pileEl ] \c -> setSize c (round (toNumber cols * s)) (round (toNumber visibleRows * s))
     Ref.write { bg: "", pile: "" } v.layers.keys -- resized canvases are blank
-    setSize v.nx (round nxw) (round nxh)
+    setSize v.next.cv (round nxw) (round nxh)
     Ref.modify_ (_ { next = "?" }) v.shown -- a resized canvas is blank
     setStyle v.root (px "width" (boardW + h * previewShare.width + css.wellPadding))
   pure { s, h, nxw, nxh }
@@ -170,24 +167,24 @@ layout vs = do
 -- | Draw one board and its preview; touch the score and garbage icons only when they change.
 drawView :: BoardView -> Sizes -> Number -> Env -> Board -> Effect Unit
 drawView v z now env b = do
-  drawBoard v.layers v.ctx z.s now env b
+  drawBoard v.layers v.board.ctx z.s now env b
   shown <- Ref.read v.shown
   let next = nextKey now env b
-  when (shown.next /= next) $ drawNext v.nctx z.nxw z.nxh now env b
-  when (shown.score /= b.score) $ setText v.sc (show b.score)
+  when (shown.next /= next) $ drawNext v.next.ctx z.nxw z.nxh now env b
+  when (shown.score /= b.score) $ setText v.score (show b.score)
   when (shown.pending /= b.pending) do
     let
       p = b.pending
       icons = replicate (min hugeIconsMax (p / hugeGarbage)) "g30" <> replicate ((p `mod` hugeGarbage) / largeGarbage) "g6" <> replicate (p `mod` largeGarbage) "g1"
-    clear v.gar
-    for_ icons \c -> create "i" [ Tuple "class" c ] "" >>= appendTo v.gar
+    clear v.garbage
+    for_ icons \c -> create "i" [ Tuple "class" c ] "" >>= appendTo v.garbage
   Ref.write { score: b.score, pending: b.pending, next } v.shown
 
 -- | Big word over one board ("かち！", "まけ…").
 banner :: BoardView -> String -> Effect Unit
 banner v s = do
-  setText v.ov s
-  setHidden v.ov false
+  setText v.words s
+  setHidden v.words false
 
 -- | What covers the boards: the setup menu, a result (title and text), or nothing.
 data Panel = SetupPanel | ResultPanel String String | NoPanel

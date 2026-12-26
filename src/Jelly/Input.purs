@@ -15,7 +15,7 @@ import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Tuple (Tuple(..))
 import Effect (Effect)
 import Effect.Ref as Ref
-import Jelly.App (App, firstHuman, padIdle, stopSoftDrop)
+import Jelly.App (App, forFirstHuman, padIdle, stopSoftDrop)
 import Jelly.Dom (Pad)
 import Jelly.Dom as D
 import Jelly.Game (doInput, start, togglePause)
@@ -73,7 +73,7 @@ holdRepeat app dt = do
       let t = h.t + dt
       if t >= repeatMs then do
         Ref.write g { hold = Just h { t = 0.0 } } app.g
-        firstHuman app >>= \mi -> for_ mi \i -> doInput app i h.act true
+        forFirstHuman app \i -> doInput app i h.act true
       else Ref.write g { hold = Just h { t = t } } app.g
     _ -> pure unit
 
@@ -105,12 +105,12 @@ wireKeys app = do
 wireTouch :: App -> Effect Unit
 wireTouch app = for_ buttons \(Tuple id act) -> D.byId id >>= \el -> D.onHold el
   ( do
-      firstHuman app >>= \mi -> for_ mi \i -> doInput app i act false
+      forFirstHuman app \i -> doInput app i act false
       Ref.modify_ (_ { hold = Just { act, t: repeatMs - repeatDelayMs } }) app.g
   )
   ( do
       Ref.modify_ (_ { hold = Nothing }) app.g
-      when (act == ADown) $ firstHuman app >>= \mi -> for_ mi (stopSoftDrop app)
+      when (act == ADown) $ forFirstHuman app (stopSoftDrop app)
   )
   where
   buttons = [ Tuple Id.touchLeft ALeft, Tuple Id.touchRight ARight, Tuple Id.touchDown ADown, Tuple Id.touchTurnLeft ARotL, Tuple Id.touchTurnRight ARotR ]

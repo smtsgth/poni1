@@ -15,7 +15,7 @@ module Jelly.Tactics
 
 import Prelude
 
-import Data.Array (concatMap, filter, find, foldl, length, range, snoc, sortBy, take, unsafeIndex, (!!))
+import Data.Array (concatMap, filter, find, foldl, length, range, snoc, take, unsafeIndex, (!!))
 import Data.Int (toNumber)
 import Data.Int.Bits (complement, shl, zshr, (.&.), (.|.))
 import Data.Maybe (Maybe(..), fromMaybe, maybe)
@@ -24,7 +24,7 @@ import Data.Ord (abs)
 import Data.Tuple (Tuple(..))
 import FFI.Loops (layers)
 import Jelly.Config (chainBonus, chainBonusMax, colourBonus, colourBonusMax, groupBonusMax, groupSize, maxPresses, maxTries, pointsPerGarbage, pointsPerJelly)
-import Jelly.Core (Pair, cols, dxOf, dyOf, garb, nColors, nextRand, rows, spawnX, spawnY, turnTowards, turned, turns)
+import Jelly.Core (Pair, bestBy, bestFirst, cols, dxOf, dyOf, garb, nColors, nextRand, rows, spawnX, spawnY, turnTowards, turned, turns)
 import Partial.Unsafe (unsafePartial)
 
 -- ---- planes of cells ----
@@ -630,7 +630,7 @@ plan judge sight hand pr nx seed =
         r = if c.after.lost then losing else judge.rate c.numbers + (n - 0.5) * judge.noise
       in
         { seed: s', rated: snoc acc.rated { c, v: r } }
-    rated = sortBy (comparing (negate <<< _.v)) (foldl rate { seed, rated: [] } (choices sight hand pr)).rated
+    rated = bestFirst _.v (foldl rate { seed, rated: [] } (choices sight hand pr)).rated
     ahead p =
       if p.v <= losing then p
       else
@@ -638,8 +638,7 @@ plan judge sight hand pr nx seed =
           x = afterNext judge sight v p.c.after nx
         in
           p { v = if x <= losing then p.v - 100.0 else (1.0 - judge.mix) * p.v + judge.mix * x }
-    better best p = if maybe true (\b -> p.v > b.v) best then Just p else best
-    choice = if judge.deep > 0 then foldl better Nothing (map ahead (take judge.deep rated)) else rated !! 0
+    choice = if judge.deep > 0 then bestBy _.v (map ahead (take judge.deep rated)) else rated !! 0
   in
     choice >>= \p -> if p.v <= losing then Nothing else Just p.c.want
 
