@@ -15,15 +15,16 @@ module Jelly.Tactics
 
 import Prelude
 
-import Data.Array (concatMap, filter, foldl, length, range, snoc, sortBy, take, unsafeIndex, (!!))
+import Data.Array (concatMap, filter, find, foldl, length, range, snoc, sortBy, take, unsafeIndex, (!!))
 import Data.Int (toNumber)
 import Data.Int.Bits (complement, shl, zshr, (.&.), (.|.))
 import Data.Maybe (Maybe(..), fromMaybe, maybe)
 import Data.Number (sqrt)
+import Data.Ord (abs)
 import Data.Tuple (Tuple(..))
 import FFI.Loops (layers)
-import Jelly.Config (chainBonus, chainBonusMax, colourBonus, colourBonusMax, groupBonusMax, groupSize, pointsPerGarbage, pointsPerJelly)
-import Jelly.Core (Pair, cols, garb, nColors, nextRand, rows)
+import Jelly.Config (chainBonus, chainBonusMax, colourBonus, colourBonusMax, groupBonusMax, groupSize, maxTries, pointsPerGarbage, pointsPerJelly)
+import Jelly.Core (Pair, cols, dxOf, dyOf, garb, nColors, nextRand, rows, spawnX, spawnY, turnTowards, turned, turns)
 import Partial.Unsafe (unsafePartial)
 
 -- ---- planes of cells ----
@@ -137,6 +138,10 @@ addColour b c m = case c of
 
 occupied :: Bits -> Plane
 occupied b = orP (orP (orP b.p0 b.p1) (orP b.p2 b.p3)) b.gp
+
+-- | Whether the cell where pairs come in is taken, which loses the game.
+entryBlocked :: Bits -> Boolean
+entryBlocked b = not (empty (andP (occupied b) (cellP spawnX (rows - 1 - spawnY))))
 
 -- | How high each column stands.
 heightsOf :: Bits -> Array Int
@@ -478,7 +483,7 @@ landing sight from pending carry pr x r =
     , chain: c.chain
     , off
     , frames: c.frames
-    , lost: not (empty (andP (occupied c.board) (cellP 2 (rows - 2))))
+    , lost: entryBlocked c.board
     }
 
 sg :: Number -> Number
@@ -500,7 +505,7 @@ numbers sight v a =
     oroom = max 1.0 (n ((12 - oh2) * 6 - 2))
     atk = sg (n a.attack)
     og = sg o.g2
-    uneven = foldl (\s x -> s + absInt (at6 e.h x - at6 e.h (x + 1))) 0 (range 0 (cols - 2))
+    uneven = foldl (\s x -> s + abs (at6 e.h x - at6 e.h (x + 1))) 0 (range 0 (cols - 2))
     flag p = if p then 1.0 else 0.0
   in
     [ sg e.g1, sg e.g2, sg e.g3, n e.l1 / 6.0, n e.l2 / 6.0, n e.l3 / 6.0, n e.x1 / 3.0, n e.x2 / 3.0
@@ -517,30 +522,11 @@ numbers sight v a =
     , flag a.lost, 1.0
     ]
 
-absInt :: Int -> Int
-absInt k = if k < 0 then negate k else k
-
 -- ---- getting there ----
-
-dxOf :: Int -> Int
-dxOf = case _ of
-  1 -> 1
-  3 -> -1
-  _ -> 0
-
-dyOf :: Int -> Int
-dyOf = case _ of
-  0 -> -1
-  2 -> 1
-  _ -> 0
 
 -- | Keys a CPU presses for one pair at most (a pair boxed in can turn back and forth for ever).
 maxPresses :: Int
 maxPresses = 12
-
--- | Turns the game allows to fail before the CPU gives up (`Jelly.Config.maxTries`).
-maxBlocked :: Int
-maxBlocked = 6
 
 fitsAt :: Array Int -> Int -> Int -> Int -> Boolean
 fitsAt h x y r = open x y && open (x + dxOf r) (y + dyOf r)
@@ -548,26 +534,18 @@ fitsAt h x y r = open x y && open (x + dxOf r) (y + dyOf r)
   open cx cy = cx >= 0 && cx < cols && cy < rows && (cy < 0 || cy < rows - at6 h cx)
 
 -- | Where the pair really drops when the CPU presses its keys for column x turned r: turns
--- | first, with the game's nudges (`Jelly.Logic.rotate`), then sideways.
+-- | first, as the game turns them (`Jelly.Core.turned`), then sideways.
 drive :: Array Int -> Hand -> Int -> Int -> { x :: Int, r :: Int }
 drive h hand wx wr = turn hand
   where
   turn s
-    | s.r /= wr && s.tries < maxBlocked && s.presses < maxPresses =
-        let
-          dir = if (wr - s.r + 4) `mod` 4 == 3 then -1 else 1
-          nr = (s.r + dir + 4) `mod` 4
-          flip = (s.r + 2) `mod` 4
-          spots =
-            [ { x: s.x, y: s.y, r: nr }, { x: s.x - dxOf nr, y: s.y, r: nr }, { x: s.x, y: s.y - dyOf nr, r: nr }
-            , { x: s.x, y: s.y, r: flip }, { x: s.x, y: s.y - 1, r: flip } ]
-        in
-          case filter (\p -> p.y >= 0 && fitsAt h p.x p.y p.r) spots !! 0 of
-            Just p -> turn s { x = p.x, y = p.y, r = p.r, presses = s.presses + 1 }
-            Nothing -> turn s { tries = s.tries + 1, presses = s.presses + 1 }
+    | s.r /= wr && s.tries < maxTries && s.presses < maxPresses =
+        case find (\p -> p.y >= 0 && fitsAt h p.x p.y p.r) (turned (turnTowards wr s.r) s) of
+          Just p -> turn p { presses = s.presses + 1 }
+          Nothing -> turn s { tries = s.tries + 1, presses = s.presses + 1 }
     | otherwise = move s
   move s
-    | s.x /= wx && s.tries < maxBlocked && s.presses < maxPresses =
+    | s.x /= wx && s.tries < maxTries && s.presses < maxPresses =
         let
           d = if wx > s.x then 1 else -1
         in
@@ -577,7 +555,7 @@ drive h hand wx wr = turn hand
 
 -- | Every turn and column, in the game's order.
 targets :: Array { x :: Int, r :: Int }
-targets = concatMap (\r -> map (\x -> { x, r }) (filter (\x -> x + dxOf r >= 0 && x + dxOf r < cols) (range 0 (cols - 1)))) (range 0 3)
+targets = concatMap (\r -> map (\x -> { x, r }) (filter (\x -> x + dxOf r >= 0 && x + dxOf r < cols) (range 0 (cols - 1)))) (range 0 (turns - 1))
 
 -- ---- choosing ----
 
@@ -600,12 +578,12 @@ afterNext judge sight v0 a nx =
     h = heightsOf dropped
     step best t =
       let
-        m = drive h { x: 2, y: 1, r: 0, tries: 0, presses: 0 } t.x t.r
+        m = drive h { x: spawnX, y: spawnY, r: 0, tries: 0, presses: 0 } t.x t.r
         after = landing sight dropped pend a.carry nx m.x m.r
       in
         if after.lost then best else max best (judge.rate (numbers sight v after))
   in
-    if a.pend > 0 && not (empty (andP (occupied dropped) (cellP 2 (rows - 2)))) then losing
+    if a.pend > 0 && entryBlocked dropped then losing
     else foldl step losing targets
 
 -- | Garbage as it would come down, the odd ones left in a fixed order of columns.

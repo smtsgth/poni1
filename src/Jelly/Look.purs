@@ -56,6 +56,29 @@ foreign import eyeSpread :: Number
 
 foreign import cheekSpread :: Number
 
+-- | The shape of a jelly and its face, in radii from its middle (down and right are positive;
+-- | angles in radians). `height` of the body to its width, `line` the thickness of eyes and
+-- | mouths, `heldRim` that of the rim of the piece in hand (in cells). `light` is where the
+-- | body is lit: the bright spot and its size, how far the shading reaches and where on the way
+-- | the plain colour comes. `eye.open` and `eye.shut` are half heights. Garbage has
+-- | `crossedEye`s and a wavy mouth (`waver`); the others a `smile`, or a `frown` when worried.
+foreign import jelly
+  :: { height :: Number
+     , line :: Number
+     , heldRim :: Number
+     , light :: { x :: Number, y :: Number, r :: Number, reach :: Number, middle :: Number }
+     , gloss :: { x :: Number, y :: Number, w :: Number, h :: Number, tilt :: Number }
+     , eye :: { y :: Number, w :: Number, open :: Number, shut :: Number }
+     , crossedEye :: { w :: Number, top :: Number, bottom :: Number }
+     , waver :: { w :: Number, y :: Number, bend :: Number, up :: Number, down :: Number }
+     , smile :: Mouth
+     , frown :: Mouth
+     , cheek :: { y :: Number, w :: Number, h :: Number }
+     }
+
+-- | A mouth is a piece of a circle: its centre is `y` below the jelly's.
+type Mouth = { y :: Number, r :: Number, from :: Number, to :: Number }
+
 -- ---- joined jellies ----
 
 -- | The dark rim around a joined body (a share of a cell), and the shares of the body

@@ -205,6 +205,27 @@ dyOf r = case r of
   2 -> 1
   _ -> 0
 
+-- | Which way to turn a pair from rotation `r` towards `wanted`: -1 when that is one turn
+-- | away, else 1.
+turnTowards :: Int -> Int -> Int
+turnTowards wanted r = if (wanted - r + turns) `mod` turns == turns - 1 then -1 else 1
+
+-- | Where a pair may end up when it is turned by `dir` (1 or -1), the first that fits being
+-- | taken: turned in place, nudged away from the wall or up, and finally a half turn (so a
+-- | pair between walls or stacks can still turn).
+turned :: forall r. Int -> { x :: Int, y :: Int, r :: Int | r } -> Array { x :: Int, y :: Int, r :: Int | r }
+turned dir p =
+  let
+    next = (p.r + dir + turns) `mod` turns
+    half = (p.r + turns / 2) `mod` turns
+  in
+    [ p { r = next }
+    , p { r = next, x = p.x - dxOf next }
+    , p { r = next, y = p.y - dyOf next }
+    , p { r = half }
+    , p { r = half, y = p.y - 1 }
+    ]
+
 -- | The four directions: right, left, down, up.
 dirs :: Array (Tuple Int Int)
 dirs = [ Tuple 1 0, Tuple (-1) 0, Tuple 0 1, Tuple 0 (-1) ]

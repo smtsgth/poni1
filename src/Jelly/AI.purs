@@ -8,7 +8,7 @@
 -- |     menus: the neural CPU learns from it and, set to think harder, asks it for advice;
 -- |   * the neural one rates each board with a network that learns from play.
 module Jelly.AI
-  ( plan, counter, traits
+  ( plan, counter, traits, goTo
   -- the teacher
   , teacherWorth
   -- the neural CPU

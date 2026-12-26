@@ -37,7 +37,7 @@ import Data.Tuple (Tuple(..), fst, snd)
 import Jelly.AI (Brain, rewardOf)
 import Jelly.AI as AI
 import Jelly.Config (Traits, deathReward, dropAtOnce, fallAccel, fallMs, garbageDropMax, garbageJitter, hardDropPoints, levelEveryMs, levelEveryPoints, lockMs, lockResets, lookAheadWaitMs, maxSpeedLevel, maxTries, neuralLevel, noMinChain, pairLevelStepMs, pairMinMs, pairStartMs, pressDown, readsFar, softDropMs, softDropPoints, softLockMs, squashMs, strongLevel, thinkLight, usualAim)
-import Jelly.Core (AiPlan, Board, Cell, Experience, Grid, Pair, Phase(..), Piece, allCells, byColumns, cellAt, cellIx, clearScore, clearedBy, colOf, colorAt, cols, dxOf, dyOf, emptyGrid, findGroups, garb, garbageFor, ix, newCell, nextRand, randoms, rowOf, rows, spawnX, spawnY, turns)
+import Jelly.Core (AiPlan, Board, Cell, Experience, Grid, Pair, Phase(..), Piece, allCells, byColumns, cellAt, cellIx, clearScore, clearedBy, colOf, colorAt, cols, dxOf, dyOf, emptyGrid, findGroups, garb, garbageFor, ix, newCell, nextRand, randoms, rowOf, rows, spawnX, spawnY, turnTowards, turned)
 import Jelly.Effects (ageParticles, ageTexts, chainText, sparks)
 import Jelly.Sim (toI)
 import Jelly.Tactics as Tactics
@@ -125,7 +125,7 @@ spawn env b =
         coming = slice (b1.qi + 1) (b1.qi + 3) env.pairs
         choose lv
           | AI.tactical env.styles lv =
-              noWait env (rethink env b1 lv { x: piece.x, r: piece.r, t: -(AI.traits env.styles lv).delay, tries: 0, feat: [], presses: 0, seen: 0 })
+              noWait env (rethink env b1 lv (AI.goTo (AI.traits env.styles lv).delay { x: piece.x, r: piece.r } []))
           | otherwise =
               hold lookingAhead (noWait env (heed env b1 lv (AI.plan (env { brain = brain, styles = styles }) lv b1.grid piece (pairAt env b1.qi) coming b1.seed)))
         ai = map choose b1.cpu
@@ -288,6 +288,7 @@ popGroups env b gs =
     colourOf i = fromMaybe 0 (map _.c (cellIx b.grid i))
     gained = clearScore chain (map (\gp -> { size: length gp, color: fromMaybe 0 (map colourOf (gp !! 0)) }) gs)
     first = fromMaybe 0 (gs !! 0 >>= (_ !! 0))
+    cleared = clearedBy (colorAt b.grid) gs
     -- garbage earned first cancels garbage on its way here
     garbage = garbageFor (env.players > 1) (gained + b.carry)
     total = b.held + garbage.send
@@ -297,14 +298,14 @@ popGroups env b gs =
     -- link of a chain does without the rule
     target = if env.minChain > noMinChain && chain == env.minChain then noTarget else b.target
     b1 = b
-      { grid = foldl markPop b.grid (clearedBy (colorAt b.grid) gs)
+      { grid = foldl markPop b.grid cleared
       , chain = chain, maxChain = max b.maxChain chain, score = b.score + gained
       , texts = if chain > 1 then snoc b.texts (chainText chain (colOf first) (rowOf first)) else b.texts
       , phase = Pop, popT = 0.0, carry = garbage.carry, pending = b.pending - off
       , held = total - off - att, target = target
       }
   in
-    { b: b1, evs: [ EvPop (length (clearedBy (colorAt b.grid) gs)) (length gs), EvChain chain ] <> (if att > 0 then [ EvAttack att ] else []) }
+    { b: b1, evs: [ EvPop (length cleared) (length gs), EvChain chain ] <> (if att > 0 then [ EvAttack att ] else []) }
   where
   markPop g i = case cellIx g i of
     Just c -> fromMaybe g (updateAt i (Just c { pop = true }) g)
@@ -456,12 +457,9 @@ think env dt b = case b.ai, b.cur, b.cpu of
           a0 = p { t = 0.0, presses = p.presses + 1 }
         in
           if c.r /= p.r && p.tries < maxTries then
-            let
-              d = (p.r - c.r + turns) `mod` turns
-            in
-              case rotate (if d == turns - 1 then -1 else 1) b0 of
-                Just b' -> quiet (b' { ai = Just a0 })
-                Nothing -> quiet (b0 { ai = Just a0 { tries = p.tries + 1 } })
+            case rotate (turnTowards p.r c.r) b0 of
+              Just b' -> quiet (b' { ai = Just a0 })
+              Nothing -> quiet (b0 { ai = Just a0 { tries = p.tries + 1 } })
           else if c.x /= p.x && p.tries < maxTries then
             case move (if p.x > c.x then 1 else -1) b0 of
               Just b' -> quiet (b' { ai = Just a0 })
@@ -520,27 +518,13 @@ touched b = if grounded b && b.lockMoves < lockResets then b { lockT = 0.0, lock
 move :: Int -> Board -> Maybe Board
 move d b = case b.cur of
   Just c | b.phase == Fall ->
-    let p = c { x = c.x + d } in if fits b.grid p then Just (touched b { cur = Just p }) else Nothing
+    let p = c { x = c.x + d }
+    in if fits b.grid p then Just (touched b { cur = Just p }) else Nothing
   _ -> Nothing
 
--- | Turn the pair (+1 / -1). If it does not fit, try nudging it away from the wall or
--- | up, and finally a half turn (so a pair against a wall or a stack can still turn).
+-- | Turn the pair (+1 / -1), to the first of the places it may take (`turned`) that is free.
 rotate :: Int -> Board -> Maybe Board
 rotate dir b = case b.cur of
   Just c | b.phase == Fall ->
-    let
-      nr = (c.r + dir + turns) `mod` turns
-      flip = (c.r + turns / 2) `mod` turns
-      tries =
-        [ c { r = nr }
-        , c { r = nr, x = c.x - dxOf nr }
-        , c { r = nr, y = c.y - dyOf nr }
-        , c { r = flip }
-        , c { r = flip, y = c.y - 1 }
-        ]
-      ok = filter (\p -> p.y >= 0 && fits b.grid p) tries
-    in
-      case ok !! 0 of
-        Just p -> Just (touched b { cur = Just p })
-        Nothing -> Nothing
+    turned dir c # find (\p -> p.y >= 0 && fits b.grid p) # map \p -> touched b { cur = Just p }
   _ -> Nothing

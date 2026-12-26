@@ -20,8 +20,9 @@ import Prelude
 
 import Data.Array (filter, find, length, mapWithIndex, modifyAt, null, replicate, updateAt, zip, zipWith, (!!), (..))
 import Data.Foldable (foldl, for_, traverse_)
+import Data.FoldableWithIndex (forWithIndex_)
 import Data.Int (floor, toNumber)
-import Data.Maybe (Maybe(..), fromMaybe, isNothing, maybe)
+import Data.Maybe (Maybe(..), fromMaybe, isJust, isNothing, maybe)
 import Data.Number (pow)
 import Data.Traversable (for)
 import Data.Tuple (Tuple(..))
@@ -50,7 +51,7 @@ import Jelly.Settings as S
 import Jelly.Sound as A
 import Jelly.SoundMix (chainBaseHz, chainChord, chainNote, chainNoteGapMs, chainRise, garbageSound, lockSound, loseSound, moveSound, turnSound)
 import Jelly.Text as T
-import Jelly.View (Panel(..), banner, clearBoards, makeBoard, showPanel, placeSettings)
+import Jelly.View (BoardView, Panel(..), banner, clearBoards, makeBoard, showPanel, placeSettings)
 
 -- ---- events ----
 
@@ -191,27 +192,31 @@ build app = do
     _ -> pure Nothing
   Ref.write chosen app.chosen
   clearBoards
-  vs <- for (zip idxs (zip seats keys)) \(Tuple i (Tuple seat k)) -> do
-    name <- cpuNameAt app i (cpuLevel seat)
-    makeBoard (boardLabel g.players i name k)
-  bs <- for (zip idxs seats) \(Tuple i seat) ->
-    newBoard i (cpuLevel seat) <$> randomInt 1 seedMax
-  names <- for (zip idxs (zip seats keys)) \(Tuple i (Tuple seat k)) -> do
+  labels <- for (zip idxs (zip seats keys)) \(Tuple i (Tuple seat k)) -> do
     name <- cpuNameAt app i (cpuLevel seat)
     pure (boardLabel g.players i name k)
-  Ref.write (map newTape names) app.tapes
+  vs <- for labels makeBoard
+  bs <- for (zip idxs seats) \(Tuple i seat) ->
+    newBoard i (cpuLevel seat) <$> randomInt 1 seedMax
+  Ref.write (map newTape labels) app.tapes
   Ref.write Nothing app.watching
-  Ref.write bs app.boards
-  Ref.write vs app.views
-  Ref.write (replicate g.players padIdle) app.pads
   Ref.write g { keys = keys } app.g
   -- tapping the first person's board rotates their piece
   firstHuman app >>= \mi -> for_ mi \i -> for_ (vs !! i) \v -> D.onPointerDown v.cvEl do
     gg <- Ref.read app.g
     when gg.running (doInput app i ARotR false)
     pure gg.running
-  D.bodyClass "multi" (g.players > 1)
-  D.bodyClass "watching" false
+  setOut app bs vs
+
+-- | Put boards and their parts of the page in place, those of a game or of a replay.
+setOut :: App -> Array Board -> Array BoardView -> Effect Unit
+setOut app bs vs = do
+  Ref.write bs app.boards
+  Ref.write vs app.views
+  Ref.write (replicate (length bs) padIdle) app.pads
+  watching <- isJust <$> Ref.read app.watching
+  D.bodyClass "multi" (length bs > 1)
+  D.bodyClass "watching" watching
   applyTile app
   relayout app
 
@@ -224,21 +229,26 @@ cpuNameAt app i lv = do
 
 -- ---- flow ----
 
--- | Begin a game: new boards, a random background if chosen, a queue of pairs for each
--- | board, then music.
+-- | Begin a game: new boards and a queue of pairs for each.
 start :: App -> Effect Unit
 start app = do
   A.init
   build app
+  Ref.write [] app.pairs
+  ensurePairs app
+  begin app (envOf app)
+
+-- | Set the boards going, each in the surroundings that `env` gives it: a random background if
+-- | chosen, the first pairs, then music.
+begin :: App -> (Int -> Effect Env) -> Effect Unit
+begin app env = do
   g <- Ref.read app.g
   th <- if g.randomTheme then randomInt 0 (length tiles - 1) else pure g.theme
   Ref.write g { theme = th, running = true, paused = false, elapsed = 0.0 } app.g
   applyTile app
   pausePracticeForPlay app
-  Ref.write [] app.pairs
-  ensurePairs app
   bs <- Ref.read app.boards
-  for_ bs \b -> envOf app b.idx >>= \env -> applyStep app b.idx (resetBoard env b)
+  for_ bs \b -> env b.idx >>= \e -> applyStep app b.idx (resetBoard e b)
   showPanel NoPanel
   D.setTextId Id.pause T.pause
   Music.start app.music app.notify
@@ -270,28 +280,13 @@ advance app dt = do
 watch :: App -> Replay -> Effect Unit
 watch app replay = do
   A.init
-  g <- Ref.read app.g
   clearBoards
-  let logs = mapWithIndex Tuple replay.boards
-  vs <- for logs \(Tuple _ log) -> makeBoard log.name
-  Ref.write (map (\(Tuple i _) -> newBoard i Nothing (i + 1)) logs) app.boards
-  Ref.write vs app.views
-  Ref.write (replicate (length logs) padIdle) app.pads
+  vs <- for replay.boards (makeBoard <<< _.name)
   Ref.write [] app.tapes
-  Ref.write (map (\(Tuple i _) -> readQueue i replay.pairs) logs) app.pairs
-  Ref.write (Just { replay, cursors: map (const newCursor) logs, speed: 1 }) app.watching
-  th <- if g.randomTheme then randomInt 0 (length tiles - 1) else pure g.theme
-  Ref.write g { theme = th, running = true, paused = false, elapsed = 0.0 } app.g
-  D.bodyClass "multi" (length logs > 1)
-  D.bodyClass "watching" true
-  applyTile app
-  relayout app
-  pausePracticeForPlay app
-  bs <- Ref.read app.boards
-  for_ bs \b -> replayEnv app replay b.idx >>= \env -> applyStep app b.idx (resetBoard env b)
-  showPanel NoPanel
-  D.setTextId Id.pause T.pause
-  Music.start app.music app.notify
+  Ref.write (mapWithIndex (\i _ -> readQueue i replay.pairs) replay.boards) app.pairs
+  Ref.write (Just { replay, cursors: map (const newCursor) replay.boards, speed: 1 }) app.watching
+  setOut app (mapWithIndex (\i _ -> newBoard i Nothing (i + 1)) replay.boards) vs
+  begin app (replayEnv app replay)
 
 -- | The surroundings of a replayed board: those of the game it was.
 replayEnv :: App -> Replay -> Int -> Effect Env
@@ -306,7 +301,7 @@ replayFrame app dt = do
   ensurePairs app
   now <- floor <<< _.elapsed <$> Ref.read app.g
   Ref.read app.watching >>= traverse_ \w -> do
-    for_ (mapWithIndex Tuple w.replay.boards) \(Tuple i log) -> do
+    forWithIndex_ w.replay.boards \i log -> do
       env <- replayEnv app w.replay i
       bs <- Ref.read app.boards
       cursors <- maybe w.cursors _.cursors <$> Ref.read app.watching
@@ -316,7 +311,7 @@ replayFrame app dt = do
         applyStep app i r.s
     when (now >= w.replay.length) do
       Ref.modify_ (_ { running = false }) app.g
-      for_ (mapWithIndex Tuple w.replay.boards) \(Tuple i log) -> do
+      forWithIndex_ w.replay.boards \i log -> do
         modifyBoard app i (finalBoard log)
         withView app i (_ `banner` T.replayEnd)
 

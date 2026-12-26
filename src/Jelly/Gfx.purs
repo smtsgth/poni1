@@ -41,6 +41,8 @@ module Jelly.Gfx
   , snapshot
   , drawCanvas
   , circle
+  , oval
+  , segment
   , setSize
   , wholeCircle
   ) where
@@ -241,6 +243,21 @@ circle c x y r col = do
   beginPath c
   arc c x y r 0.0 wholeCircle
   fill c
+
+-- | Fill an ellipse with the colour in use: centre (x, y), its two radii and its tilt.
+oval :: Ctx -> Number -> Number -> Number -> Number -> Number -> Effect Unit
+oval c x y rx ry tilt = do
+  beginPath c
+  ellipse c x y rx ry tilt
+  fill c
+
+-- | Draw a straight line from (x0, y0) to (x1, y1) with the line colour and width in use.
+segment :: Ctx -> Number -> Number -> Number -> Number -> Effect Unit
+segment c x0 y0 x1 y1 = do
+  beginPath c
+  moveTo c x0 y0
+  lineTo c x1 y1
+  stroke c
 
 -- | Off-screen canvases painted once per key and size. Sizes change when the
 -- | window does, so the store is emptied whenever it grows past `cacheMax`.

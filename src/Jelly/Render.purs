@@ -32,9 +32,9 @@ import Effect.Ref (Ref)
 import Effect.Ref as Ref
 import Jelly.Core (Board, Cell, Grid, Pair, Phase(..), allCells, cellAt, cellIx, colOf, cols, firstRow, garb, ix, regions, rowOf, rows, spawnX, spawnY, visibleRows)
 import Jelly.Effects (fullTurn, sparkOrb, sparkStar)
-import Jelly.Gfx (CanvasEl, Ctx, arc, beginPath, circle, clearRect, closePath, drawCanvas, ellipse, fill, fillStyle, fillText, font, globalAlpha, lineTo, lineWidth, linearFill, moveTo, quadTo, radialFill, restore, roundCaps, roundRect, save, scale, stamp, stroke, strokeStyle, strokeText, translate, wholeCircle)
+import Jelly.Gfx (CanvasEl, Ctx, arc, beginPath, circle, clearRect, closePath, drawCanvas, ellipse, fill, fillStyle, fillText, font, globalAlpha, lineTo, lineWidth, linearFill, moveTo, oval, quadTo, radialFill, restore, roundCaps, roundRect, save, scale, segment, stamp, stroke, strokeStyle, strokeText, translate, wholeCircle)
 import Jelly.Logic (Env, childOf, fallOffset, ghostCells, inDanger, pairAt)
-import Jelly.Look (blinkEvery, blinkFor, blinkShift, bodyShape, chainWord, cheekColour, cheekSpread, cross, darkBand, darkFrom, dotColour, dotRadius, eyeSpread, faceColour, ghostAlpha, ghostScale, glossColour, heldRimColour, lightBand, orbGlow, palette, popLook, previewLook, radiusShare, rimShare, ringLine, sparkCore, squashDepth, squashSwings, starShape, textMs, wobbleDepth, wobbleMs)
+import Jelly.Look (blinkEvery, blinkFor, blinkShift, bodyShape, chainWord, cheekColour, cheekSpread, cross, darkBand, darkFrom, dotColour, dotRadius, eyeSpread, faceColour, ghostAlpha, ghostScale, glossColour, heldRimColour, jelly, lightBand, orbGlow, palette, popLook, previewLook, radiusShare, rimShare, ringLine, sparkCore, squashDepth, squashSwings, starShape, textMs, wobbleDepth, wobbleMs)
 
 -- | Extra canvases behind and for one board, and what each one shows now.
 -- | `bg` lies under the board on the page; `pile` is off-screen.
@@ -142,10 +142,7 @@ drawParticles g s b = do
         globalAlpha g (a * orbGlow.tailAlpha)
         strokeStyle g k.b
         lineWidth g (r * orbGlow.tailWidth * a)
-        beginPath g
-        moveTo g (x - p.vx * orbGlow.tail * s) (y - p.vy * orbGlow.tail * s)
-        lineTo g x y
-        stroke g
+        segment g (x - p.vx * orbGlow.tail * s) (y - p.vy * orbGlow.tail * s) x y
         globalAlpha g a
         circle g x y (r * orbGlow.head * a) sparkCore
       star = do
@@ -153,11 +150,7 @@ drawParticles g s b = do
         let
           turn = (1.0 - p.l) * starShape.turn
           arm = r * starShape.arm * a
-          ray ang = do
-            beginPath g
-            moveTo g (x - cos ang * arm) (y - sin ang * arm)
-            lineTo g (x + cos ang * arm) (y + sin ang * arm)
-            stroke g
+          ray ang = segment g (x - cos ang * arm) (y - sin ang * arm) (x + cos ang * arm) (y + sin ang * arm)
         globalAlpha g a
         strokeStyle g k.l
         lineWidth g (r * starShape.width)
@@ -320,53 +313,53 @@ paintBlob g s c o blink = do
   translate g 0.0 (r * (1.0 - sy))
   scale g sx sy
   when (not o.faceOnly) do
-    radialFill g (-r * 0.3) (-r * 0.35) (r * 0.1) 0.0 0.0 (r * 1.05)
-      [ { o: 0.0, c: k.l }, { o: 0.55, c: k.b }, { o: 1.0, c: k.d } ]
+    radialFill g (r * light.x) (r * light.y) (r * light.r) 0.0 0.0 (r * light.reach)
+      [ { o: 0.0, c: k.l }, { o: light.middle, c: k.b }, { o: 1.0, c: k.d } ]
     beginPath g
-    ellipse g 0.0 0.0 r (r * 0.96) 0.0
+    ellipse g 0.0 0.0 r (r * jelly.height) 0.0
     fill g
     -- the piece being moved gets a white rim
     when o.glow do
       strokeStyle g heldRimColour
-      lineWidth g (s * 0.05)
+      lineWidth g (s * jelly.heldRim)
       stroke g
   when (not o.faceOnly || o.gloss) do
     fillStyle g glossColour
-    beginPath g
-    ellipse g (-r * 0.38) (-r * 0.45) (r * 0.22) (r * 0.13) (-0.6)
-    fill g
+    oval g (r * gloss.x) (r * gloss.y) (r * gloss.w) (r * gloss.h) gloss.tilt
   when (not o.noFace) do
     fillStyle g faceColour
     strokeStyle g faceColour
-    lineWidth g (r * 0.06)
+    lineWidth g (r * jelly.line)
     roundCaps g
     if c == garb then do
       for_ [ -eyeSpread, eyeSpread ] \ex -> do
+        let
+          x0 = ex * r - r * crossedEye.w
+          x1 = ex * r + r * crossedEye.w
         beginPath g
-        moveTo g (ex * r - r * 0.1) (-r * 0.08)
-        lineTo g (ex * r + r * 0.1) (r * 0.04)
-        moveTo g (ex * r + r * 0.1) (-r * 0.08)
-        lineTo g (ex * r - r * 0.1) (r * 0.04)
+        moveTo g x0 (r * crossedEye.top)
+        lineTo g x1 (r * crossedEye.bottom)
+        moveTo g x1 (r * crossedEye.top)
+        lineTo g x0 (r * crossedEye.bottom)
         stroke g
       beginPath g
-      moveTo g (-r * 0.15) (r * 0.32)
-      quadTo g (-r * 0.07) (r * 0.24) 0.0 (r * 0.32)
-      quadTo g (r * 0.07) (r * 0.4) (r * 0.15) (r * 0.32)
+      moveTo g (-r * waver.w) (r * waver.y)
+      quadTo g (-r * waver.bend) (r * waver.up) 0.0 (r * waver.y)
+      quadTo g (r * waver.bend) (r * waver.down) (r * waver.w) (r * waver.y)
       stroke g
     else do
-      for_ [ -eyeSpread, eyeSpread ] \ex -> do
-        beginPath g
-        ellipse g (ex * r) (-0.02 * r) (r * 0.09) (if blink then r * 0.02 else r * 0.14) 0.0
-        fill g
+      for_ [ -eyeSpread, eyeSpread ] \ex ->
+        oval g (ex * r) (eye.y * r) (r * eye.w) (r * if blink then eye.shut else eye.open) 0.0
+      let mouth = if o.worried then jelly.frown else jelly.smile
       beginPath g
-      if o.worried then arc g 0.0 (r * 0.38) (r * 0.1) 3.6 5.8 else arc g 0.0 (r * 0.2) (r * 0.12) 0.3 2.84
+      arc g 0.0 (r * mouth.y) (r * mouth.r) mouth.from mouth.to
       stroke g
       fillStyle g cheekColour
-      for_ [ -cheekSpread, cheekSpread ] \ex -> do
-        beginPath g
-        ellipse g (ex * r) (r * 0.2) (r * 0.12) (r * 0.07) 0.0
-        fill g
+      for_ [ -cheekSpread, cheekSpread ] \ex ->
+        oval g (ex * r) (r * cheek.y) (r * cheek.w) (r * cheek.h) 0.0
   restore g
+  where
+  { light, gloss, eye, crossedEye, waver, cheek } = jelly
 
 -- ---- joined jellies ----
 
