@@ -33,12 +33,9 @@ module Jelly.Sound
 import Prelude
 
 import Control.Monad.Except (runExcept)
-import Control.Monad.ST as ST
-import Data.Array (foldl, length, replicate, sort, (!!))
-import Data.Array.ST as STA
+import Data.Array (foldl, replicate, sort, (!!))
 import Data.ArrayBuffer.Typed as TA
-import Data.ArrayBuffer.Types (ArrayBuffer, Float32Array, Uint8Array)
-import Data.Char (toCharCode)
+import Data.ArrayBuffer.Types (Float32Array)
 import Data.Either (Either(..), either)
 import Data.Float32 as F32
 import Data.Foldable (for_)
@@ -47,10 +44,8 @@ import Data.Map (Map)
 import Data.Map as Map
 import Data.Maybe (Maybe(..), fromMaybe, isJust, maybe)
 import Data.Number (abs, pow)
-import Data.String.CodeUnits (toCharArray)
 import Data.Traversable (for, traverse)
 import Data.Tuple (Tuple(..), fst)
-import Data.UInt as UInt
 import Effect (Effect)
 import Effect.Aff (Aff, Fiber, joinFiber, launchAff, launchAff_, makeAff, nonCanceler, try)
 import Effect.Class (liftEffect)
@@ -60,6 +55,7 @@ import Effect.Random (random)
 import Effect.Ref (Ref)
 import Effect.Ref as Ref
 import Effect.Unsafe (unsafePerformEffect)
+import FFI.Loops (base64Bytes)
 import FFI.WebAudio as W
 import Foreign (Foreign, readString, unsafeToForeign)
 import Foreign.Index (readProp)
@@ -176,19 +172,34 @@ setSfxVolume v = do
 -- | Play a beep. The volume falls exponentially to nearly zero, so there is no click at
 -- | the end.
 beep :: Beep -> Effect Unit
-beep { hz: f, sec: d, wave: ty, vol: v, slide } = withGraph \g -> do
-  o <- W.createOscillator g.ac
-  gn <- W.createGain g.ac
+beep { hz, sec, wave, vol, slide } = withGraph \g -> do
   t <- W.currentTime g.ac
-  W.setType o ty
-  W.setValueAtTime (W.param "frequency" o) f t
-  when (slide > 0.0) $ W.expRamp (W.param "frequency" o) (f * slide) (t + d)
-  W.setValueAtTime (W.param "gain" gn) v t
-  W.expRamp (W.param "gain" gn) silence (t + d)
-  W.connect o gn
-  W.connect gn g.sfx
+  tone g g.sfx t
+    { wave, hz, glide: if slide > 0.0 then Just { hz: hz * slide, sec } else Nothing, vol, decay: sec, length: sec + stopTail }
+
+-- | A tone of an oscillator: its wave and pitch, the pitch it glides to (within `sec` seconds),
+-- | its loudness, how soon that has faded (s) and when it is stopped.
+type Tone = { wave :: String, hz :: Number, glide :: Maybe { hz :: Number, sec :: Number }, vol :: Number, decay :: Number, length :: Number }
+
+-- | Play a tone at time `t` into a bus.
+tone :: Graph -> W.Node -> Number -> Tone -> Effect Unit
+tone g bus t x = do
+  o <- W.createOscillator g.ac
+  W.setType o x.wave
+  W.setValueAtTime (W.param "frequency" o) x.hz t
+  for_ x.glide \to -> W.expRamp (W.param "frequency" o) to.hz (t + to.sec)
+  fading g bus t x.vol x.decay >>= W.connect o
   W.start o t
-  W.stop o (t + d + stopTail)
+  W.stop o (t + x.length)
+
+-- | A gain into a bus that falls from `vol` at time `t` to silence `decay` seconds later.
+fading :: Graph -> W.Node -> Number -> Number -> Number -> Effect W.Node
+fading g bus t vol decay = do
+  gain <- W.createGain g.ac
+  W.setValueAtTime (W.param "gain" gain) vol t
+  W.expRamp (W.param "gain" gain) silence (t + decay)
+  W.connect gain bus
+  pure gain
 
 -- ---- sampled instruments ----
 
@@ -273,57 +284,33 @@ noiseBuffer g = do
 
 data Drum = Kick | Snare | Hat
 
-derive instance eqDrum :: Eq Drum
-
 -- | Play a drum at time t with volume v.
 drum :: Drum -> Number -> Number -> Effect Unit
-drum ty t v = withGraph \g ->
-  if ty == Kick then do
-    o <- W.createOscillator g.ac
-    gn <- W.createGain g.ac
-    W.setValueAtTime (W.param "frequency" o) kickSound.from t
-    W.expRamp (W.param "frequency" o) kickSound.to (t + kickSound.sweep)
-    W.setValueAtTime (W.param "gain" gn) (v * kickSound.vol) t
-    W.expRamp (W.param "gain" gn) silence (t + kickSound.decay)
-    W.connect o gn
-    W.connect gn g.out
-    W.start o t
-    W.stop o (t + kickSound.length)
-  else do
-    nb <- noiseBuffer g
-    let
-      sn = ty == Snare
-      hit = if sn then snareNoise else hatNoise
+drum ty t v = withGraph \g -> case ty of
+  Kick -> tone g g.out t
+    { wave: "sine", hz: kickSound.from, glide: Just { hz: kickSound.to, sec: kickSound.sweep }, vol: v * kickSound.vol, decay: kickSound.decay, length: kickSound.length }
+  Hat -> hiss g hatNoise
+  Snare -> do
+    hiss g snareNoise
+    tone g g.out t { wave: "triangle", hz: snareBody.hz, glide: Nothing, vol: v * snareBody.vol, decay: snareBody.decay, length: snareBody.length }
+  where
+  -- noise without its low part
+  hiss g hit = do
     src <- W.createBufferSource g.ac
     f <- W.createBiquadFilter g.ac
-    gn <- W.createGain g.ac
-    W.setBuffer src nb
+    noiseBuffer g >>= W.setBuffer src
     W.setType f "highpass"
     W.setValue (W.param "frequency" f) hit.cutoff
-    W.setValueAtTime (W.param "gain" gn) (v * hit.vol) t
-    W.expRamp (W.param "gain" gn) silence (t + hit.decay)
     W.connect src f
-    W.connect f gn
-    W.connect gn g.out
+    fading g g.out t (v * hit.vol) hit.decay >>= W.connect f
     W.start src t
     W.stop src (t + hit.decay + stopTail)
-    when sn do
-      o <- W.createOscillator g.ac
-      g2 <- W.createGain g.ac
-      W.setType o "triangle"
-      W.setValue (W.param "frequency" o) snareBody.hz
-      W.setValueAtTime (W.param "gain" g2) (v * snareBody.vol) t
-      W.expRamp (W.param "gain" g2) silence (t + snareBody.decay)
-      W.connect o g2
-      W.connect g2 g.out
-      W.start o t
-      W.stop o (t + snareBody.length)
 
 -- ---- the instruments' files ----
 
 -- The first time an instrument is asked for, its script `sounds/<name>.js` is added to the
 -- page. The script puts an object { midi note: base64 mp3 } into `window.JELLY_SF[name]` (a
--- "soundfont", a few notes per instrument). Each mp3 is decoded to bytes (`decodeBase64`) and
+-- "soundfont", a few notes per instrument). Each mp3 is decoded to bytes (`base64Bytes`) and
 -- then to audio by the browser.
 
 -- | Where the soundfont scripts are, and the global object they add their notes to.
@@ -365,45 +352,7 @@ fetchInst ac name = do
   ks <- either (const (pure [])) pure (runExcept (keys raw))
   pairs <- for ks \k -> do
     txt <- either (const (pure "")) pure (runExcept (readProp k raw >>= readString))
-    bytes <- liftEffect (decodeBase64 txt)
+    bytes <- liftEffect (base64Bytes txt)
     buf <- toAffE (W.decodeAudioData ac bytes)
     pure (Tuple (fromMaybe 0 (fromString k)) buf)
   pure { notes: sort (map fst pairs), buf: Map.fromFoldable pairs }
-
--- | The value (0-63) of a base64 character code; -1 for anything else (padding, newlines).
-b64Value :: Int -> Int
-b64Value c
-  | c >= 65 && c <= 90 = c - 65
-  | c >= 97 && c <= 122 = c - 71
-  | c >= 48 && c <= 57 = c + 4
-  | c == 43 = 62
-  | c == 47 = 63
-  | otherwise = -1
-
--- | Decode base64 text into bytes: every 4 characters carry 3 bytes (6 bits each).
--- | Done by hand because the page's own decoder would need a string round trip per note.
-base64Bytes :: String -> Array Int
-base64Bytes str = STA.run do
-  out <- STA.new
-  let codes = map toCharCode (toCharArray str)
-  let len = length codes
-  ST.for 0 ((len + 3) / 4) \j -> do
-    let
-      i = j * 4
-      at k = fromMaybe (-1) (map b64Value (codes !! (i + k)))
-      a = at 0
-      b = at 1
-      c = at 2
-      d = at 3
-    when (a >= 0 && b >= 0) do
-      void $ STA.push (((a * 4) + (b / 16)) `mod` 256) out
-      when (c >= 0) do
-        void $ STA.push (((b `mod` 16) * 16 + c / 4) `mod` 256) out
-        when (d >= 0) $ void $ STA.push (((c `mod` 4) * 64 + d) `mod` 256) out
-  pure out
-
--- | Decode base64 text into a buffer of bytes.
-decodeBase64 :: String -> Effect ArrayBuffer
-decodeBase64 str = do
-  u8 :: Uint8Array <- TA.fromArray (map UInt.fromInt (base64Bytes str))
-  pure (TA.buffer u8)

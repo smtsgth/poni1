@@ -2,9 +2,15 @@
 -- | some hundred times for one choice (as PureScript closures that is some sixty times
 -- | slower), and a CPU that reads far tries every jelly that could be dropped on many hundred
 -- | boards (some ten times slower).
-module FFI.Loops (floats, layers, dropsBy) where
+module FFI.Loops (base64Bytes, floats, layers, dropsBy) where
 
+import Data.ArrayBuffer.Types (ArrayBuffer)
 import Data.Function.Uncurried (Fn7)
+import Effect (Effect)
+
+-- | The bytes written in a base64 text (an error if it is none): a song's instruments are some
+-- | megabytes of it.
+foreign import base64Bytes :: String -> Effect ArrayBuffer
 
 -- | The 32-bit floats written in a base64 text.
 foreign import floats :: String -> Array Number

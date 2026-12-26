@@ -30,7 +30,6 @@ package:
     - st
     - strings
     - tuples
-    - uint
     - unfoldable
     - unsafe-coerce
     - web-dom

@@ -10,5 +10,6 @@ export const {
   dotColour, dotRadius, cross, previewLook, pageMaxWidth, pageMargin, stageMargin, reserved,
   headerHeight, widthPerHeight, minBoardHeight, manyBoards, manyBoardsDpr, previewShare,
   hugeGarbage, largeGarbage, hugeIconsMax, narrowColumns, pictureMin, pictureMaxWidth,
-  pictureMaxHeight, unitsAcross, unitMin, unitMax, tiles
+  pictureMaxHeight, unitsAcross, unitMin, unitMax, tiles,
+  resultDelayMs, saidMs, bubbleGap
 } = look;

@@ -17,19 +17,12 @@ import Data.Number as Number
 import Data.String (Pattern(..), split)
 import Data.Traversable (traverse)
 import FFI.Files as F
+import Jelly.Config (weightSpread, errorLimit)
 import Jelly.Core (randoms)
 import Partial.Unsafe (unsafePartial)
 
 -- | `inp` inputs, `hid` hidden units and their weights.
 type Net = F.Weights
-
--- | The width of the range the weights start in (centred on 0).
-weightSpread :: Number
-weightSpread = 0.2
-
--- | The most one step of training takes the error to be.
-errorLimit :: Number
-errorLimit = 2.0
 
 -- | A network with small random weights.
 init :: Int -> Int -> Int -> Net

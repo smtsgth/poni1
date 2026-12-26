@@ -238,6 +238,18 @@ foreign import hugeIconsMax :: Int
 -- | Columns of boards on a narrow screen with more players than that.
 foreign import narrowColumns :: Int
 
+-- ---- messages ----
+
+-- | How long after the last board is lost the winner's result is shown, and how long a button
+-- | says that it has done its work (ms).
+foreign import resultDelayMs :: Int
+
+foreign import saidMs :: Int
+
+-- | The room between the bubble of an explanation and what it is about, and at the window's
+-- | edges (CSS pixels).
+foreign import bubbleGap :: Number
+
 -- ---- the backgrounds (`Jelly.Backgrounds`) ----
 
 -- | The page painting is the window's size, within these limits (px). Its unit of size is

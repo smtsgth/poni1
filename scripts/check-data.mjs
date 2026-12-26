@@ -110,6 +110,16 @@ for (const [name, text] of Object.entries(patterns))
   if (typeof text === "string" && places(text) !== filled[name])
     problems.push(`data/text.json patterns.${name}: should have the places ${filled[name]}, but has ${places(text) || "none"}`);
 
+// ---- the patterns of data/songs.json: a bar of 16 steps, in the marks Music.purs knows ----
+
+const { songs, form } = JSON.parse(read("data/songs.json"));
+if (!form.length || form.some(t => !/^[ABC]$/.test(t))) problems.push('data/songs.json form: should list "A", "B" and "C"');
+for (const s of songs)
+  for (const [name, bars] of Object.entries({ bassP: s.bassP, comp: s.comp, kick: s.kick, snare: s.snare, hat: s.hat, cells: s.cells, cad: s.cad }))
+    for (const bar of [bars].flat())
+      if (!(name === "bassP" ? /^[R358.]{16}$/ : /^[x.]{16}$/).test(bar))
+        problems.push(`data/songs.json ${s.name} ${name}: should be 16 steps of ${name === "bassP" ? "R, 3, 5, 8" : "x"} and ".", but is "${bar}"`);
+
 if (problems.length) {
   console.error("data files:\n  " + problems.join("\n  "));
   process.exit(1);

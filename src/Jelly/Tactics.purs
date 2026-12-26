@@ -23,7 +23,7 @@ import Data.Number (sqrt)
 import Data.Ord (abs)
 import Data.Tuple (Tuple(..))
 import FFI.Loops (layers)
-import Jelly.Config (chainBonus, chainBonusMax, colourBonus, colourBonusMax, groupBonusMax, groupSize, maxTries, pointsPerGarbage, pointsPerJelly)
+import Jelly.Config (chainBonus, chainBonusMax, colourBonus, colourBonusMax, groupBonusMax, groupSize, maxPresses, maxTries, pointsPerGarbage, pointsPerJelly)
 import Jelly.Core (Pair, cols, dxOf, dyOf, garb, nColors, nextRand, rows, spawnX, spawnY, turnTowards, turned, turns)
 import Partial.Unsafe (unsafePartial)
 
@@ -523,10 +523,6 @@ numbers sight v a =
     ]
 
 -- ---- getting there ----
-
--- | Keys a CPU presses for one pair at most (a pair boxed in can turn back and forth for ever).
-maxPresses :: Int
-maxPresses = 12
 
 fitsAt :: Array Int -> Int -> Int -> Int -> Boolean
 fitsAt h x y r = open x y && open (x + dxOf r) (y + dyOf r)

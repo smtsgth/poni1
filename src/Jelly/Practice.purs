@@ -43,7 +43,7 @@ import FFI.Worker as W
 import Jelly.AI (Memory, learn)
 import Jelly.App (App, playsCard, seatsInPlay)
 import Jelly.Brains (builtinId, learnSetting, newBrain, openBrain, saveSlot, setCurrent, slots)
-import Jelly.Config (imitatePasses, imitateRate, keptSamples, learnRate, neuralLevel, practiceExplore, practiceRate, reuseEvery, seedMax, teacherMs, trialEvery)
+import Jelly.Config (imitatePasses, imitateRate, keptSamples, learnRate, maxWorkers, neuralLevel, practiceExplore, practiceRate, reuseEvery, seedMax, teacherMs, trialEvery)
 import Jelly.Core (Experience)
 import Jelly.Dom as D
 import Jelly.Ids as Id
@@ -201,10 +201,6 @@ every :: forall a. Int -> Array a -> Array a
 every n xs = mapMaybe (\i -> xs !! i) (map (_ * n) (0 .. (length xs / n)))
 
 -- ---- running the games of a job ----
-
--- | At most this many practice workers run at once (fewer when the machine has fewer processors).
-maxWorkers :: Int
-maxWorkers = 16
 
 -- | What one run of practice does.
 type Job =

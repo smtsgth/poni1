@@ -1,4 +1,7 @@
-// The songs. What each value means is in Songs.purs.
-import songs from "../../data/songs.json" with { type: "json" };
+// The songs and how they are composed: data/songs.json. What each value means is in Songs.purs.
+import music from "../../data/songs.json" with { type: "json" };
 
-export { songs };
+export const {
+  songs, form, ending, modulateFrom, lowestDegree, highestDegree, firstDegrees, leaps, steps,
+  lastDegrees
+} = music;

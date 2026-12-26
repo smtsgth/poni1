@@ -24,7 +24,7 @@ import Data.Foldable (maximum, minimum, sum)
 import Data.Int (floor, toNumber)
 import Data.Maybe (Maybe(..), fromMaybe, maybe)
 import Data.Tuple (Tuple(..))
-import Jelly.Config (Traits, boardShare, buildWorth, chainWorth, classicBoardShare, clearedWorth, dangerChainWorth, deathReward, deepAim, discount, hiddenUnits, learningExplore, longChain, lookBeam, lookRoots, lostWorth, maxTries, neuralLevel, nextShare, nextTallFrom, nextTallPenalty, noRating, ordinaryClearPoints, popInDangerWorth, quickPauseMs, rewardMax, seedWeight, shortChainCost, shortPopCost, sideLinkWorth, spawnTallFrom, spawnTallPenalty, spreadPenalty, stackLinkWorth, strongLevel, strongLooks, strongTraits, tacticLevel, tacticLooks, tacticMix, tacticNoiseScale, tacticOrdinaryLooks, tallDanger, tallFrom, tallPenalty, teacherBeam, teacherLevel, teacherMix, teacherNextShare, thinkBest, thinkLight, thinkStrong, usualLooks, waysWeight)
+import Jelly.Config (Traits, boardShare, buildWorth, chainWorth, classicBoardShare, clearedWorth, counterPointWeight, dangerChainWorth, deathReward, deepAim, discount, hiddenUnits, learningExplore, longChain, lookBeam, lookRoots, lostWorth, maxTries, neuralLevel, nextShare, nextTallFrom, nextTallPenalty, noRating, ordinaryClearPoints, popInDangerWorth, quickPauseMs, rewardMax, seedWeight, shortChainCost, shortPopCost, sideLinkWorth, spawnTallFrom, spawnTallPenalty, spreadPenalty, stackLinkWorth, strongLevel, strongLooks, strongTraits, tacticLevel, tacticLooks, tacticMix, tacticNoiseScale, tacticOrdinaryLooks, tallDanger, tallFrom, tallPenalty, teacherBeam, teacherLevel, teacherMix, teacherNextShare, thinkBest, thinkLight, thinkStrong, usualLooks, waysWeight)
 import Jelly.Core (AiPlan, Experience, Grid, Pair, Piece, cols, dxOf, firstRow, garb, nextRand, rows, spawnX, spawnY)
 import Jelly.Net (Net)
 import Jelly.Net as Net
@@ -85,10 +85,6 @@ tacticPlan env lv sight hand pr nx seed = Tactics.plan how sight hand pr nx seed
         , mix: tacticMix
         , noise: tr.noise / tacticNoiseScale
         }
-
--- | A cleared point counts above any number of jellies left (`counter`).
-counterPointWeight :: Int
-counterPointWeight = 100
 
 -- | Garbage is announced. A plan that would clear nothing gives way to the placement
 -- | that scores the most now, however short the chain: it cancels some of what is coming,

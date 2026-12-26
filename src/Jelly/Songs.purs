@@ -19,7 +19,7 @@ import Prelude
 import Data.Array (filter, foldl, length, mapWithIndex, snoc, (!!), (..))
 import Data.Int (floor, round, toNumber)
 import Data.Map as M
-import Data.Maybe (fromMaybe)
+import Data.Maybe (Maybe(..), fromMaybe)
 import Data.String.CodeUnits (charAt)
 import Data.Tuple (Tuple(..))
 import Jelly.Core (nextRand)
@@ -62,29 +62,41 @@ octave = 12
 
 -- ---- the form of a song ----
 
--- | The intro and the ending are `introBars` long, a theme `themeBars`.
-introBars :: Int
-introBars = 4
-
+-- | A theme is this many bars; what `genMelody` does in each of them is written there.
 themeBars :: Int
 themeBars = 8
 
--- | The parts of the themes in order (as many as fit in the song's length).
-form :: Array Part
-form = [ PartA, PartA, PartB, PartA, PartC, PartB, PartA, PartA ]
+-- | The themes in order, "A", "B" or "C" (as many as fit in the song's length).
+foreign import form :: Array String
+
+-- | The chords of the ending, a bar each: its last one rings out. The intro is as long and has
+-- | the first chords of theme A.
+foreign import ending :: Array (Array Int)
+
+introBars :: Int
+introBars = length ending
 
 -- | The share of the song after which it is transposed up (if the song asks for it).
-modulateFrom :: Number
-modulateFrom = 0.7
+foreign import modulateFrom :: Number
 
 -- ---- the melody ----
 
 -- | The pitches a melody keeps within (degrees).
-lowestDegree :: Int
-lowestDegree = -3
+foreign import lowestDegree :: Int
 
-highestDegree :: Int
-highestDegree = 11
+foreign import highestDegree :: Int
+
+-- | What a melody draws from, each as likely as it is often in the list: the degree it sets
+-- | out from, how far it goes before it settles on a note of the chord (on a beat) and how
+-- | far it steps between beats.
+foreign import firstDegrees :: Array Int
+
+foreign import leaps :: Array Int
+
+foreign import steps :: Array Int
+
+-- | The degree the melody of each theme ends on.
+foreign import lastDegrees :: { a :: Int, b :: Int, c :: Int }
 
 -- ---- music theory ----
 
@@ -174,7 +186,7 @@ genMelody s prog seed endDeg alt =
     Tuple c1 s2 = pick oneNote s.cells s1
     Tuple c6 s3 = pick oneNote s.cells s2
     -- the degree the melody starts from
-    Tuple d0 s4 = pick 4 [ 2, 4, 4, 7 ] s3
+    Tuple d0 s4 = pick 4 firstDegrees s3
     rh = [ c0, c1, c0, c1, c0, c1, c6, s.cad ]
     tones deg = [ deg - 1, deg + 1, deg + 3 ]
     doBar st0 bar =
@@ -195,11 +207,11 @@ genMelody s prog seed endDeg alt =
               let nd = near st.d [ endDeg ] in add st step (max len (stepsPerBar / 2)) nd
             else if bar < 2 || bar >= 6 then
               if strong then
-                let Tuple j s' = pick 0 [ -2, -1, 0, 1, 2 ] st.seed
+                let Tuple j s' = pick 0 leaps st.seed
                     nd = near (st.d + j) ts
                 in add (st { seed = s', motif = if bar < 2 then snoc st.motif nd else st.motif }) step len nd
               else
-                let Tuple j s' = pick 0 [ -1, 1, -1, 1, 2, -2, 0 ] st.seed
+                let Tuple j s' = pick 0 steps st.seed
                     nd = clampD (st.d + j)
                 in add (st { seed = s', motif = if bar < 2 then snoc st.motif nd else st.motif }) step len nd
             else if bar < 4 then
@@ -226,6 +238,12 @@ data Part = Intro | PartA | PartB | PartC | Outro
 derive instance eqPart :: Eq Part
 derive instance ordPart :: Ord Part
 
+partOf :: Maybe String -> Part
+partOf = case _ of
+  Just "B" -> PartB
+  Just "C" -> PartC
+  _ -> PartA
+
 -- | One section: its part, length in bars, how many times the part came before,
 -- | transposition, chords per bar and melody notes by step.
 type Sec = { t :: Part, bars :: Int, n :: Int, tr :: Int, prog :: Array (Array Int), mel :: M.Map Int MNote }
@@ -241,7 +259,7 @@ arrange s =
     blank t b = { t, bars: b, n: 0, tr: 0, prog: [], mel: M.empty }
     go acc bars cnt k =
       let
-        t = fromMaybe PartA (form !! (k `mod` length form))
+        t = partOf (form !! (k `mod` length form))
       in
         if bars + themeBars + introBars > total then acc
         else
@@ -261,11 +279,11 @@ arrange s =
 prepare :: Song -> Sec -> Sec
 prepare s x = case x.t of
   Intro -> x { prog = map (\i -> fromMaybe [ 1 ] (s.progA !! i)) (0 .. (introBars - 1)) }
-  -- the ending: IV V I I, with the key note held through the last bar
-  Outro -> x { prog = [ [ 4 ], [ 5 ], [ 1 ], [ 1 ] ], mel = M.singleton ((introBars - 1) * stepsPerBar) { len: stepsPerBar, d: degreesPerOctave } }
-  PartB -> theme s.progB 2 4 false
-  PartC -> theme s.progC 3 4 false
-  PartA -> theme s.progA 1 0 (x.n `mod` 2 == 1)
+  -- the ending, with the key note held through the last bar
+  Outro -> x { prog = ending, mel = M.singleton ((introBars - 1) * stepsPerBar) { len: stepsPerBar, d: degreesPerOctave } }
+  PartB -> theme s.progB 2 lastDegrees.b false
+  PartC -> theme s.progC 3 lastDegrees.c false
+  PartA -> theme s.progA 1 lastDegrees.a (x.n `mod` 2 == 1)
   where
   -- each theme has its own seed (`code`) and the degree its melody ends on
   theme prog code endDeg alt = x { prog = prog, mel = genMelody s prog (s.seed * 10 + code) endDeg alt }

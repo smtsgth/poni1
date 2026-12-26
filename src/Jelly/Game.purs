@@ -39,7 +39,7 @@ import Jelly.Core (Board, Phase(..))
 import Jelly.Dom as D
 import Jelly.Ids as Id
 import Jelly.Logic (Action(..), Ev(..), Step, Thought, input, newBoard, resetBoard, update, Env)
-import Jelly.Look (tiles)
+import Jelly.Look (resultDelayMs, tiles)
 import Jelly.Music as Music
 import Jelly.Players (Seat(..), assignKeys, boardLabel, cpuLevel, cpuName, playerName)
 import Jelly.Practice (learnFrom, pausePracticeForPlay, rememberGame)
@@ -69,10 +69,6 @@ sfx = case _ of
   EvAttack _ -> pure unit
   EvLearn _ -> pure unit
   EvThink _ -> pure unit
-
--- | How long after the last board is lost the winner's result is shown (ms).
-resultDelayMs :: Int
-resultDelayMs = 900
 
 -- | Store a board's new state and act on its events.
 applyStep :: App -> Int -> Step -> Effect Unit

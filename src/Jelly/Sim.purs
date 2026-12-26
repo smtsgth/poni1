@@ -25,7 +25,7 @@ import Data.Foldable (for_, maximum, sum)
 import Data.Int (round, toNumber)
 import Data.Maybe (Maybe(..), fromMaybe)
 import FFI.Loops (dropsBy)
-import Jelly.Config (groupSize, nextTallFrom, nextTallPenalty, sideLinkWorth, spawnTallFrom, spawnTallPenalty, stackLinkWorth, tallFrom, tallPenalty)
+import Jelly.Config (groupSize, nextTallFrom, nextTallPenalty, priorMax, priorMin, priorScale, sideLinkWorth, spawnTallFrom, spawnTallPenalty, stackLinkWorth, tallFrom, tallPenalty, threeBonus, unevenPenalty)
 import Jelly.Core (Cell, Grid, byColumns, clearScore, clearedBy, colOf, cols, dxOf, firstRow, garb, ix, nColors, rowOf, rows, spawnX, spawnY, turns, visibleRows)
 import Partial.Unsafe (unsafePartial)
 
@@ -307,26 +307,6 @@ features { g, groups, chain, cleared } =
   colour c = fromMaybe 0 (tally.colours !! c)
   garbage = tally.garbage
   sizes n = length (filter (_ == n) groupSizes)
-
--- | How much the rough sense likes each group of three: the seeds of chains. Boards
--- | that keep several of them, rather than popping each at once, set up long chains
--- | (practice games reached 3 to 4 chains at best instead of 2 to 3).
-threeBonus :: Number
-threeBonus = 400.0
-
--- | Costs each row of difference between neighbouring columns.
-unevenPenalty :: Number
-unevenPenalty = 2.0
-
--- | The sum of likes and dislikes is divided by this, and then kept within these bounds.
-priorScale :: Number
-priorScale = 300.0
-
-priorMin :: Number
-priorMin = -3.0
-
-priorMax :: Number
-priorMax = 2.0
 
 -- | A rough sense of how good a board is, from the numbers in `features`: neighbours of
 -- | the same colour are good, tall or uneven stacks (above all in the middle) are bad.

@@ -17,10 +17,11 @@ import Effect.Ref (Ref)
 import Effect.Ref as Ref
 import FFI.Files as F
 import Jelly.App (App)
-import Jelly.Brains (brainsList, builtinId, defaultName, deleteSlot, fromFile, learnSetting, nameMax, newBrain, saveLearn, slots)
-import Jelly.Config (Range, Traits, cpuSlots, maxPlayers, ordinaryTraits, usualLevel)
+import Jelly.Brains (brainsList, builtinId, defaultName, deleteSlot, fromFile, learnSetting, newBrain, saveLearn, slots)
+import Jelly.Config (Traits, brainNameMax, cpuSlots, gamesPerTen, gamesRange, gamesStart, imitateGamesMax, maxPlayers, ordinaryTraits, practiceSizeMin, usualLevel)
 import Jelly.Dom as D
 import Jelly.Ids as Id
+import Jelly.Look (saidMs)
 import Jelly.Players (cpuName)
 import Jelly.Practice (endPractice, freshId, imitate, keep, offerWeights, practice, progress, useBrain, useNew)
 import Jelly.Settings as S
@@ -92,10 +93,6 @@ wireCpuSlots app redraw = do
     S.save (S.slotNameChoice now.styleSlot) text
     title <- S.get (S.slotNameChoice now.styleSlot)
     for_ buttons \(Tuple k button) -> when (k == now.styleSlot) (D.setText button title)
-
--- | How long a button says that it has done its work (ms).
-saidMs :: Int
-saidMs = 1200
 
 -- | The sliders of one strength, one for each of `Settings.knobs`.
 renderKnobs :: App -> Int -> Effect Unit
@@ -177,35 +174,15 @@ wireNeural app = do
   wireSlots app
   wireFiles app
 
--- | The count slider has this many steps to each power of ten, and runs to a million practice
--- | games.
-stepsPerDecade :: Number
-stepsPerDecade = 100.0
-
-countRange :: Range
-countRange = { lo: 0.0, hi: 600.0, step: 1.0 }
-
 -- | The number of practice games at slider position `pos`: from 1 up, kept to two
 -- | significant figures.
 countAt :: Int -> Int
 countAt pos =
   let
-    x = pow 10.0 (toNumber pos / stepsPerDecade)
+    x = pow 10.0 (toNumber pos / gamesPerTen)
     mag = pow 10.0 (toNumber (max 0 (floor (log x * log10e + 1.0e-9) - 1)))
   in
     max 1 (round (toNumber (round (x / mag)) * mag))
-
--- | The slider's first position: 10^1.7, about 50 games.
-defaultPos :: Int
-defaultPos = 170
-
--- | How many CPUs play each practice game: the fewest (and first choice).
-practiceSizeMin :: Int
-practiceSizeMin = 2
-
--- | Imitation is capped at this many games, because a game takes long.
-imitateGamesMax :: Int
-imitateGamesMax = 400
 
 -- | Learning on or off, how many practice games and how many CPUs play each, the buttons that
 -- | start practice (self-play or imitation) and stop it, and reset.
@@ -215,9 +192,9 @@ wireTrainer app = do
     m <- Ref.read app.brain
     saveLearn (not m.learn)
     keep app (_ { learn = not m.learn })
-  games <- Ref.new (countAt defaultPos)
+  games <- Ref.new (countAt gamesStart)
   sliderId Id.nnCountSlider Id.nnCountLabel
-    { range: countRange, start: toNumber defaultPos, say: T.gameCount <<< countAt <<< round, move: \x -> Ref.write (countAt (round x)) games }
+    { range: gamesRange, start: toNumber gamesStart, say: T.gameCount <<< countAt <<< round, move: \x -> Ref.write (countAt (round x)) games }
   size <- Ref.new practiceSizeMin
   segment (map (\k -> Tuple (Id.nnPracticeSize k) k) (practiceSizeMin .. maxPlayers)) practiceSizeMin (_ `Ref.write` size)
   D.onClickId Id.nnTrain do
@@ -243,7 +220,7 @@ wireSlots :: App -> Effect Unit
 wireSlots app = do
   D.byId Id.nnSlot >>= \el -> D.onChange el \v -> for_ (fromString v) (useBrain app)
   D.byId Id.nnName >>= \el -> do
-    D.setAttr el "maxlength" (show nameMax)
+    D.setAttr el "maxlength" (show brainNameMax)
     D.onChange el \v -> keep app (_ { name = if v == "" then T.newWeights else v }) *> offerWeights app
   D.onClickId Id.nnNew do
     id <- freshId

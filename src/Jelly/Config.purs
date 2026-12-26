@@ -238,6 +238,10 @@ foreign import traitRanges ::
 -- | A CPU whose keys are blocked this many times gives up and just drops its pair.
 foreign import maxTries :: Int
 
+-- | The tactics count on this many key presses for one pair at most (a pair boxed in can turn
+-- | back and forth for ever).
+foreign import maxPresses :: Int
+
 -- | A CPU waiting for its look-ahead holds still up to `lookAheadWaitMs`; when the answer
 -- | comes it waits at most `answeredPauseMs` more.
 foreign import lookAheadWaitMs :: Number
@@ -259,6 +263,21 @@ foreign import alarmRange :: Range
 foreign import sideLinkWorth :: Int
 
 foreign import stackLinkWorth :: Int
+
+-- | What the neural CPU's `prior` (`Jelly.Sim`) likes and dislikes besides: a group of three, the
+-- | seed of a chain (boards that keep several of them, rather than popping each at once, set up
+-- | long chains), and each row of difference between neighbouring columns. The sum is divided by
+-- | `priorScale` and kept between `priorMin` and `priorMax`. The networks learnt to correct
+-- | what comes out, so changing these spoils trained weights.
+foreign import threeBonus :: Number
+
+foreign import unevenPenalty :: Number
+
+foreign import priorScale :: Number
+
+foreign import priorMin :: Number
+
+foreign import priorMax :: Number
 
 -- | Columns taller than `tallFrom` cost `tallPenalty` for each row above it. The spawn
 -- | column and the one right of it are judged apart as well, as they matter most.
@@ -288,6 +307,10 @@ foreign import buildWorth :: Number
 foreign import lookRoots :: Int
 
 foreign import lookBeam :: Int
+
+-- | When garbage is announced, a cleared point counts as many jellies left on the board
+-- | (`Jelly.AI.counter`).
+foreign import counterPointWeight :: Int
 
 -- | The worth of a placement that blocks the spawn point, which loses the game.
 lostWorth :: Number
@@ -379,6 +402,12 @@ foreign import learningExplore :: Number
 -- | Size of each learning step.
 foreign import learnRate :: Number
 
+-- | The width of the range (centred on 0) that a new network's weights start in, and the most
+-- | that one step of training takes the error to be.
+foreign import weightSpread :: Number
+
+foreign import errorLimit :: Number
+
 -- | A battle is called off after this much game time.
 foreign import battleLimitMs :: Number
 
@@ -402,6 +431,31 @@ foreign import practiceRate :: Number
 
 -- | A trial of the network runs after every this many practice games.
 foreign import trialEvery :: Int
+
+-- | A trial is this many fixed games, each between `trialPlayers` CPUs.
+foreign import trialGames :: Int
+
+foreign import trialPlayers :: Int
+
+-- | At most this many practice workers run at once (fewer when the machine has fewer processors).
+foreign import maxWorkers :: Int
+
+-- | The slider for the number of practice games has `gamesPerTen` steps to each power of ten (so
+-- | position 0 is 1 game) and starts at `gamesStart`; `gamesRange` is how far it runs.
+foreign import gamesRange :: Range
+
+foreign import gamesPerTen :: Number
+
+foreign import gamesStart :: Int
+
+-- | How many CPUs play each practice game: the fewest (and first choice).
+foreign import practiceSizeMin :: Int
+
+-- | Imitation is capped at this many games, because a game takes long.
+foreign import imitateGamesMax :: Int
+
+-- | Names of weights are kept to this many characters.
+foreign import brainNameMax :: Int
 
 -- | How hard each game of imitation teaches: passes over its boards and step size.
 foreign import imitatePasses :: Int

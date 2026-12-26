@@ -22,5 +22,8 @@ export const {
   teacherNextShare, teacherBeam, usualLooks, strongLooks, teacherMix, boardShare, nextShare,
   hiddenUnits, discount, rewardMax, deathReward, learningExplore, learnRate, battleLimitMs,
   replayedSteps, memoryMax, straying, valueLimit, practiceExplore, practiceRate, trialEvery,
-  imitatePasses, imitateRate, keptSamples, reuseEvery, teacherMs
+  imitatePasses, imitateRate, keptSamples, reuseEvery, teacherMs, threeBonus, unevenPenalty,
+  priorScale, priorMin, priorMax, maxPresses, counterPointWeight, weightSpread, errorLimit,
+  trialGames, trialPlayers, maxWorkers, gamesRange, gamesPerTen, gamesStart, practiceSizeMin,
+  imitateGamesMax, brainNameMax
 } = cpu;

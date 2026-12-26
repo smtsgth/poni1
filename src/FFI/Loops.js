@@ -1,4 +1,6 @@
-export const floats = text => Array.from(new Float32Array(Uint8Array.from(atob(text), c => c.charCodeAt(0)).buffer));
+const bytes = text => Uint8Array.from(atob(text), c => c.charCodeAt(0)).buffer;
+export const base64Bytes = text => () => bytes(text);
+export const floats = text => Array.from(new Float32Array(bytes(text)));
 
 // One layer: `inputs` to `out` units, weights at `w[at]` (all of one input's together), offsets after them.
 const layer = (w, at, inputs, out) => {

@@ -11,6 +11,7 @@ import Data.Maybe (maybe)
 import Effect (Effect)
 import FFI.Worker as W
 import Jelly.AI (classicPlan, neuralPlan)
+import Jelly.Config (trialGames, trialPlayers)
 import Jelly.Net (Net)
 import Jelly.Protocol (Request(..), Tried, readRequest, writeLessons, writePlaced, writePlayed, writeTried)
 import Jelly.Train (collectValues, playGame, scores)
@@ -34,13 +35,6 @@ answer = case _ of
   Try net -> writeTried (trial net)
 
 -- ---- trials ----
-
--- | How many fixed games a trial plays, each between `trialPlayers` CPUs.
-trialGames :: Int
-trialGames = 20
-
-trialPlayers :: Int
-trialPlayers = 2
 
 -- | A trial uses fixed seeds (`trialSeed` plus a multiple of `trialSeedStep`), so networks
 -- | are compared on the same games.

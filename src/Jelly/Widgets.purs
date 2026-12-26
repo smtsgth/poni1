@@ -20,6 +20,7 @@ import Jelly.App (App, G)
 import Jelly.Config (Range)
 import Jelly.Dom as D
 import Jelly.Ids as Id
+import Jelly.Look (bubbleGap)
 import Jelly.Settings as S
 import Jelly.Text as T
 
@@ -114,7 +115,3 @@ showBubble about text = do
 
 hideBubble :: Effect Unit
 hideBubble = D.setHiddenId Id.bubble true
-
--- | The room between the bubble and what it is about, and at the window's edges (CSS pixels).
-bubbleGap :: Number
-bubbleGap = 8.0

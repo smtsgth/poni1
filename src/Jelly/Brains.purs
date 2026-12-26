@@ -18,7 +18,7 @@
 -- | reads those. Networks with fewer inputs than this game uses are widened (`Net.widen`).
 module Jelly.Brains
   ( Slot, slots, brainsList
-  , builtinId, nameMax, defaultName, newBrain, fromFile
+  , builtinId, defaultName, newBrain, fromFile
   , loadBrain, openBrain, saveSlot, deleteSlot, setCurrent
   , learnSetting, saveLearn
   ) where
@@ -35,6 +35,7 @@ import Data.Traversable (for)
 import Effect (Effect)
 import FFI.Files as F
 import Jelly.AI (Memory, newNet)
+import Jelly.Config (brainNameMax)
 import Jelly.Dom (flagText, isFlagOn, storeGet, storeSet)
 import Jelly.Net as Net
 import Jelly.Preset as Preset
@@ -84,13 +85,9 @@ defaultName id = T.newWeights <> show id
 netSeed :: Int
 netSeed = 2024
 
--- | Names longer than this are cut when they are read.
-nameMax :: Int
-nameMax = 12
-
 -- | A brain that was read, made fit for this game: its network widened, its name cut short.
 fit :: F.Brain -> F.Brain
-fit b = b { name = take nameMax b.name, net = Net.widen nFeatures b.net }
+fit b = b { name = take brainNameMax b.name, net = Net.widen nFeatures b.net }
 
 -- | The built-in brain.
 builtin :: Maybe F.Brain

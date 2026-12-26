@@ -135,13 +135,13 @@ P で一時停止。スマホでは画面下のボタン（盤面タップで回
 | ファイル | 内容 | 説明と型 |
 | --- | --- | --- |
 | `data/rules.json` | ルール（得点・おじゃま・落ちる速さ・記録の数・音量の初期値） | `Config` |
-| `data/cpu.json` | CPU（よわい・ふつう・つよいの初期値、設定の範囲、採点の重み、学習の強さ） | `Config` |
-| `data/look.json` | 見た目（ゼリーの色と形、演出、盤まわりの寸法、盤面の柄の一覧） | `Look` |
+| `data/cpu.json` | CPU（よわい・ふつう・つよいの初期値、設定の範囲、採点の重み、学習の強さ、練習の数） | `Config` |
+| `data/look.json` | 見た目（ゼリーの色と形、演出、盤まわりの寸法、結果や合図の出る時間、盤面の柄の一覧） | `Look` |
 | `data/sounds.json` | 音（効果音、太鼓、楽器ごとの大きさ、曲の各パートの音量と左右） | `SoundMix` |
 | `data/text.json` | ゲーム中に出る文章（席や盤の名前、メッセージ、CPUの設定の説明、成績） | `Text` |
 | `data/page.json` | ページの固定の文章（見出し、ボタン、説明） | |
 | `data/keys.json` | 操作（キーとコントローラーのボタンの割り当て、長押しの繰り返し） | `Keys` |
-| `data/songs.json` | 5曲の楽譜データ（テンポ・調・楽器・コード進行・リズム） | `Songs` |
+| `data/songs.json` | 5曲の楽譜データ（テンポ・調・楽器・コード進行・リズム）と作曲の決まり（曲の並び、終わりの和音、メロディの音域と動き方） | `Songs` |
 | `data/weights.json` | 組み込みの重み（ニューラルCPU・戦術CPU・戦術の目） | `Preset` |
 | `data/paintings.json` | 全体の背景の絵20種類と、その部品（丘・木・雲・花など） | `Paintings` |
 | `sounds/*.js` | BGM 用の楽器サンプル | |
@@ -149,7 +149,7 @@ P で一時停止。スマホでは画面下のボタン（盤面タップで回
 | `css/style.css` | 画面の見た目と、盤面の柄（グラデーションだけの柄はここで描く） | |
 
 - `data/` を変えたら `npm run build` で作り直します（JSON はビルドのときに `js/` に入るので、ページをファイルから直接開いても動きます）。`css/` `images/` `sounds/` はそのまま読み込まれるので、作り直しは不要です。
-- ビルドの最初に `scripts/check-data.mjs` が、JSON の項目の抜け・つづり違い・型の違いを調べ、見つかれば場所を示して止まります。続いて `scripts/check-paintings.mjs` が背景の絵を全部試しに描き、読めない行があれば示して止まります。
+- ビルドの最初に `scripts/check-data.mjs` が、JSON の項目の抜け・つづり違い・型の違いと、曲のリズムの長さや文字を調べ、見つかれば場所を示して止まります。続いて `scripts/check-paintings.mjs` が背景の絵を全部試しに描き、読めない行があれば示して止まります。
 - `data/text.json` の `patterns` は、`{n}連鎖以上` のように、数や名前の入る場所を `{ }` で書いた文です。場所の順は入れ替えられます。場所の名前を抜かしたり変えたりすると、ビルドが止まって知らせます。
 - `index.html` は、ひな形の `src/page.html` に `data/page.json` の文章を入れて、ビルドのときに作ります（`scripts/build-page.mjs`）。`index.html` を直接直しても、次のビルドで上書きされます。
 - 背景の絵は、`disc w*0.8 h*0.1 s*0.4 #fff3a8`（円：横の位置・縦の位置・半径・色）のように1行に1手順で書きます。`w` と `h` は絵の幅と高さ、`s` は大きさの単位なので、どの窓の大きさにも合います。使える言葉の一覧は `src/Jelly/Paintings.purs` の先頭にあります。`pictures` に足すと、背景のメニューにも増えます。
@@ -201,13 +201,13 @@ P で一時停止。スマホでは画面下のボタン（盤面タップで回
 | **音** | |
 | `src/Jelly/Music.purs` | BGM の再生（オリジナル5曲、各5〜7分） |
 | `src/Jelly/Songs.purs` | 作曲（音階と和音、メロディの自動生成、曲の構成。曲の値は `data/songs.json`） |
-| `src/Jelly/Sound.purs` | 効果音・ドラム・楽器サンプルの取得（base64 の復号を含む）と再生 |
+| `src/Jelly/Sound.purs` | 効果音・ドラム・楽器サンプルの取得と再生 |
 | **道具** | |
 | `src/Jelly/Gfx.purs` | 描画の道具（canvas ライブラリを使用） |
 | `src/Jelly/Dom.purs` | ページ部品・入力・タイマー・保存の道具（web-dom / web-html などを使用） |
 | `src/FFI/WebAudio.*` `src/FFI/Browser.*` | Web Audio とゲームパッド・Canvas の画像化・CSS の値の読み取りへの1行ずつの窓口 |
 | `src/FFI/Files.*` `src/FFI/Worker.*` | 重みの JSON・safetensors の読み書き（ファイルの保存と選択）、Web Worker の窓口 |
-| `src/FFI/Loops.*` | 何度も繰り返す計算（戦術CPUのネットワーク、1個足したら何連鎖になるか）を速くするための JavaScript |
+| `src/FFI/Loops.*` | 何度も繰り返す計算（戦術CPUのネットワーク、1個足したら何連鎖になるか、base64 の復号）を速くするための JavaScript |
 | **できあがり** | |
 | `scripts/check-data.mjs` | ビルドの前に `data/` の項目と型を調べる |
 | `scripts/build-page.mjs` `src/page.html` | `index.html` を作るしくみと、そのひな形 |
