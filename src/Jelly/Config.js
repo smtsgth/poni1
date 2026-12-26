@@ -13,7 +13,7 @@ export const {
 
 export const {
   cpuSlots, cpuSlotNameMax, tacticLooks, tacticMix, tacticOrdinaryLooks, tacticNoiseScale,
-  quickPauseMs, quickStepMs, usualAim, weakTraits, usualTraits, strongTraits, traitRanges,
+  quickPauseMs, usualAim, weakTraits, usualTraits, strongTraits, traitRanges,
   maxTries, lookAheadWaitMs, answeredPauseMs, waitRange, alarmAt, alarmRange, sideLinkWorth,
   stackLinkWorth, tallFrom, tallPenalty, spawnTallFrom, spawnTallPenalty, nextTallFrom,
   nextTallPenalty, deepAim, buildWorth, lookRoots, lookBeam, ordinaryClearPoints, chainWorth,

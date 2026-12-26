@@ -45,6 +45,15 @@ plan env lv grid cur nx coming seed = case env.brain of
   where
   g = toI grid
 
+-- | A plan to put the pair at a place after a pause (ms), with the features of the board it
+-- | leaves if it is to be learned from.
+goTo :: Number -> Move -> Array Number -> AiPlan
+goTo pause m feat = { x: m.x, r: m.r, t: -pause, tries: 0, feat, presses: 0, seen: 0 }
+
+-- | The plan when the pair fits nowhere: `maxTries` makes the caller drop it where it is.
+giveUp :: Number -> Piece -> AiPlan
+giveUp pause cur = (goTo pause { x: cur.x, r: cur.r } []) { tries = maxTries }
+
 -- | How a CPU of a level plays: a hand-made one as `styles` says (in the order of the
 -- | levels), any other one as quick as the strong one is at first.
 traits :: Array Traits -> Int -> Traits
@@ -206,8 +215,8 @@ classicPlan minChain tr g0 cur nx coming seed =
     res = foldl (\b p -> if p.v > b.best then { best: p.v, m: Just p.m } else b) { best: noRating, m: Nothing } finalists
   in
     case res.m of
-      Just m -> { x: m.x, r: m.r, t: -tr.delay, tries: 0, feat: [], presses: 0, seen: 0 }
-      Nothing -> { x: cur.x, r: cur.r, t: -tr.delay, tries: maxTries, feat: [], presses: 0, seen: 0 }
+      Just m -> goTo tr.delay m []
+      Nothing -> giveUp tr.delay cur
 
 -- ---- the teacher: a hand-made CPU that aims for long chains ----
 
@@ -266,8 +275,8 @@ teacherPlan g0 cur nx =
             _ -> Just { m: o.m, v }
   in
     case foldl pick Nothing options of
-      Just b -> { x: b.m.x, r: b.m.r, t: -quickPauseMs, tries: 0, feat: [], presses: 0, seen: 0 }
-      Nothing -> { x: cur.x, r: cur.r, t: -quickPauseMs, tries: maxTries, feat: [], presses: 0, seen: 0 }
+      Just b -> goTo quickPauseMs b.m []
+      Nothing -> giveUp quickPauseMs cur
 
 -- ---- the neural CPU ----
 
@@ -380,9 +389,8 @@ neuralPlan minChain brain g0 cur nx seed
         then fromMaybe best (options !! min (length options - 1) (floor (pick * toNumber (length options))))
         else best
   in
-    -- `maxTries` marks "no placement fits"; the caller then just drops the pair where it is
-    if length options == 0 then { x: cur.x, r: cur.r, t: -quickPauseMs, tries: maxTries, feat: [], presses: 0, seen: 0 }
-    else { x: chosen.m.x, r: chosen.m.r, t: -quickPauseMs, tries: 0, feat: chosen.f, presses: 0, seen: 0 }
+    if length options == 0 then giveUp quickPauseMs cur
+    else goTo quickPauseMs chosen.m chosen.f
 
 -- | Learn from one step of experience.
 learn :: Number -> Experience -> Net -> Net

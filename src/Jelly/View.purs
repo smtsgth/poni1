@@ -19,7 +19,6 @@ module Jelly.View
   , showTab
   , placeSettings
   , tabs
-  , matchTab
   , recordsTab
   ) where
 

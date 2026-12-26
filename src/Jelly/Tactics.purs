@@ -10,7 +10,7 @@
 -- | The boards are read as bit planes, many times faster than walking a grid. The rules are
 -- | those of `Jelly.Logic`.
 module Jelly.Tactics
-  ( Sight, Watched, Hand, Judge, Choice, After, Bits, Plane, choices, plan, nNumbers, netRate, linearRate
+  ( Sight, Watched, Hand, Judge, Choice, After, Bits, Plane, choices, plan, netRate, linearRate
   ) where
 
 import Prelude

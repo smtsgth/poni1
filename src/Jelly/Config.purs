@@ -177,11 +177,8 @@ thinkStrong = 2
 thinkBest :: Int
 thinkBest = 3
 
--- | The quick CPUs (strong, neural, teacher) pause this long before moving, then press a
--- | key every `quickStepMs`.
+-- | The neural CPU and the teacher pause this long before moving a pair (ms).
 foreign import quickPauseMs :: Number
-
-foreign import quickStepMs :: Number
 
 -- | How a CPU plays. For the hand-made ones the player can change all of it, each strength on
 -- | its own (`Jelly.Settings`); the neural CPU and the teacher only have the pauses and the drop.

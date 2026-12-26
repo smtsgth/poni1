@@ -6,7 +6,6 @@
   "tacticOrdinaryLooks": 4,
   "tacticNoiseScale": 20,
   "quickPauseMs": 150,
-  "quickStepMs": 55,
   "usualAim": 2,
   "weakTraits": {
     "delay": 500,

@@ -3,7 +3,6 @@
 module Jelly.Effects
   ( sparkOrb
   , sparkStar
-  , sparkRing
   , fullTurn
   , sparks
   , chainText
