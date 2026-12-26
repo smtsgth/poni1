@@ -60,22 +60,24 @@ const record = fields => (v, path) => {
 const list = { takes: check => (v, path) =>
   Array.isArray(v) ? v.forEach((x, i) => check(x, `${path}[${i}]`)) : wrong(path, "a list", v) };
 
-// `type Name a = ...` of any module.
+// `type Name a = ...` of each module; a name is looked up in its own module first.
 const aliases = {};
-for (const m of modules)
+for (const m of modules) {
+  aliases[m] = {};
   for (const [, body] of declarations(read(`src/Jelly/${m}.purs`), "type ")) {
     const [, name, arg, text] = body.match(/^(\w+)(?: (\w+))? =([^]*)/) ?? [];
-    if (name) aliases[name] ??= { arg, text };
+    if (name) aliases[m][name] = { m, arg, text };
   }
+}
 
-const lookUp = t => {
+const lookUp = m => t => {
   if (plain[t]) return plain[t];
   if (t === "Array") return list;
-  const alias = aliases[t];
+  const alias = aliases[m][t] ?? Object.values(aliases).find(a => a[t])?.[t];
   if (!alias) throw new Error(`unknown type ${t}`);
   return alias.arg
-    ? { takes: check => reader(alias.text, u => (u === alias.arg ? check : lookUp(u))) }
-    : reader(alias.text, lookUp);
+    ? { takes: check => reader(alias.text, u => (u === alias.arg ? check : lookUp(alias.m)(u))) }
+    : reader(alias.text, lookUp(alias.m));
 };
 
 // ---- the files ----
@@ -91,7 +93,7 @@ for (const m of modules) {
     const used = list ? list[1].split(",").map(s => s.trim()).filter(Boolean) : [name];
     const values = list ? data : { [name]: data };
     for (const n of used)
-      if (types[n]) reader(types[n], lookUp)(values[n], `${file} ${n}`);
+      if (types[n]) reader(types[n], lookUp(m))(values[n], `${file} ${n}`);
       else problems.push(`${m}.js: ${n} has no type in ${m}.purs`);
     for (const n of Object.keys(values)) if (!used.includes(n)) problems.push(`${file} ${n}: nothing uses this name`);
   }

@@ -1,6 +1,6 @@
 -- | The backgrounds. The board has tiled patterns (`tiles`): stylesheet rules on
 -- | `[data-tile=code]`, so changing them costs nothing, with only the grid dots painted over
--- | them. The page has pictures (`Jelly.Paintings`). Painting one is slow, so it is painted
+-- | them. The page has pictures (`data/paintings.json`, painted by `Jelly.Paintings`). Painting one is slow, so it is painted
 -- | once, at the size of the window, into a still image that lies behind everything.
 module Jelly.Backgrounds
   ( tileAt
@@ -21,7 +21,7 @@ import Effect.Unsafe (unsafePerformEffect)
 import Jelly.Dom as D
 import Jelly.Gfx (snapshot)
 import Jelly.Look (pictureMaxHeight, pictureMaxWidth, pictureMin, tiles, unitMax, unitMin, unitsAcross)
-import Jelly.Paintings (paintings)
+import Jelly.Paintings (paint, pictures)
 
 -- ---- the board ----
 
@@ -32,7 +32,7 @@ tileAt i = maybe "" _.code (tiles !! i <|> head tiles)
 -- ---- the page ----
 
 names :: Array String
-names = map _.name paintings
+names = map _.name pictures
 
 -- | A request is painted only if no other one has come after this long (ms).
 repaintDelayMs :: Int
@@ -46,7 +46,7 @@ setPage i = do
     w = max pictureMin (min pictureMaxWidth (round win.w))
     h = max pictureMin (min pictureMaxHeight (round win.h))
     s = max unitMin (min unitMax (toNumber w / unitsAcross))
-  url <- snapshot w h \g -> for_ (paintings !! i) \p -> p.paint g (toNumber w) (toNumber h) s
+  url <- snapshot w h \g -> for_ (pictures !! i) \p -> paint p g (toNumber w) (toNumber h) s
   D.bodyAttr "style" ("background:url(" <> url <> ") center/cover no-repeat fixed")
 
 -- | The latest request still waiting, so that a burst of window resizes paints once.

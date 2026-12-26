@@ -2,7 +2,7 @@
 -- | pops, lights and chain words, the marks on the board, the next-pair preview, the sizes on
 -- | the page and the list of board patterns. This module says what each value means; the
 -- | values are in `data/look.json`. The drawing itself is in `Jelly.Render`, the page's style
--- | (the board patterns too) in `css/style.css`, and the page's pictures in `Jelly.Paintings`.
+-- | (the board patterns too) in `css/style.css`, and the page's pictures in `data/paintings.json`.
 module Jelly.Look where
 
 import Data.Array (last, (!!))

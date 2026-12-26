@@ -13,6 +13,7 @@ module Jelly.Gfx
   , strokeStyle
   , lineWidth
   , roundCaps
+  , flatCaps
   , globalAlpha
   , beginPath
   , closePath
@@ -102,6 +103,12 @@ roundCaps :: Ctx -> Effect Unit
 roundCaps c = do
   G.setLineCap c Round
   G.setLineJoin c RoundJoin
+
+-- | Cut line ends off straight, as they are on a new canvas.
+flatCaps :: Ctx -> Effect Unit
+flatCaps c = do
+  G.setLineCap c Butt
+  G.setLineJoin c MiterJoin
 
 -- | How opaque everything drawn next is, from 0 (invisible) to 1.
 globalAlpha :: Ctx -> Number -> Effect Unit

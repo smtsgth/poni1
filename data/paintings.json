@@ -1,0 +1,482 @@
+{
+  "pieces": [
+    {
+      "name": "hill",
+      "about": "A rolling hill: its ridge is near height y, with waves of size amp.",
+      "takes": ["y", "amp", "phase", "c"],
+      "draw": [
+        "begin",
+        "move 0 h",
+        "for i 0 24",
+        "  line w*i/24 y+amp*sin(phase+i*0.28)",
+        "end",
+        "line w h",
+        "close",
+        "fill c"
+      ]
+    },
+    {
+      "name": "pine",
+      "about": "A fir tree with its tip at (x, y).",
+      "takes": ["x", "y", "size", "c"],
+      "draw": [
+        "rect x-size*0.05 y+size*0.75 size*0.1 size*0.25 #9a6b3f",
+        "for k 0 2",
+        "  let top y+k*size*0.22",
+        "  let half size*(0.2+k*0.09)",
+        "  begin",
+        "  move x top",
+        "  line x+half top+size*0.38",
+        "  line x-half top+size*0.38",
+        "  close",
+        "  fill c",
+        "end"
+      ]
+    },
+    {
+      "name": "tree",
+      "about": "A round-topped tree with its trunk foot at (x, y).",
+      "takes": ["x", "y", "size", "c"],
+      "draw": [
+        "rect x-size*0.05 y-size*0.5 size*0.1 size*0.5 #a2724a",
+        "disc x y-size*0.75 size*0.4 c",
+        "disc x-size*0.25 y-size*0.55 size*0.28 c",
+        "disc x+size*0.25 y-size*0.55 size*0.28 c"
+      ]
+    },
+    {
+      "name": "cloud",
+      "about": "A cloud of three overlapping ellipses, about twice size wide.",
+      "takes": ["x", "y", "size", "c"],
+      "draw": [
+        "begin",
+        "ellipse x y size*1.1 size*0.45",
+        "ellipse x-size*0.45 y-size*0.15 size*0.5 size*0.4",
+        "ellipse x+size*0.3 y-size*0.3 size*0.6 size*0.5",
+        "fill c"
+      ]
+    },
+    {
+      "name": "flower",
+      "about": "Five petals of colour c round a yellow middle.",
+      "takes": ["x", "y", "size", "c"],
+      "draw": [
+        "for k 0 4",
+        "  disc x+cos(k*1.257)*size y+sin(k*1.257)*size size*0.75 c",
+        "end",
+        "disc x y size*0.6 #ffd84a"
+      ]
+    },
+    {
+      "name": "clouds",
+      "about": "The two soft clouds of most landscapes.",
+      "takes": [],
+      "draw": [
+        "cloud w*0.25 h*0.14 s*0.7 rgba(255,255,255,.85)",
+        "cloud w*0.72 h*0.24 s*0.55 rgba(255,255,255,.8)"
+      ]
+    },
+    {
+      "name": "sun",
+      "about": "A pale disc in a faint wide glow.",
+      "takes": ["x", "y", "size"],
+      "draw": [
+        "disc x y size*1.6 rgba(255,250,200,.5)",
+        "disc x y size #fff3a8"
+      ]
+    }
+  ],
+  "pictures": [
+    {
+      "name": "あおぞら",
+      "about": "A pale sun at the top right.",
+      "draw": [
+        "sky #6cc4ff #a8dcff #e2f4ff",
+        "disc w*0.82 h*0.08 s*0.9 rgba(255,250,200,.55)",
+        "disc w*0.82 h*0.08 s*0.55 #fff6b8"
+      ]
+    },
+    {
+      "name": "ソーダ",
+      "about": "Foam white to fizzy blue-green, with a pale band of light across the top.",
+      "draw": [
+        "sky #e4fbfb #aeeef2 #74d6e4",
+        "rect 0 0 w s*0.3 rgba(255,255,255,.5)"
+      ]
+    },
+    {
+      "name": "いちごミルク",
+      "about": "Rows of darker pink dots, every other row shifted half a step.",
+      "draw": [
+        "rect 0 0 w h #ffe3ec",
+        "for y 0 floor(h/(s*0.5))+2",
+        "  for x 0 floor(w/s)+2",
+        "    disc (x+pick(y,0,0.5))*s y*s*0.5 s*0.1 #ffc6d8",
+        "  end",
+        "end"
+      ]
+    },
+    {
+      "name": "メロン",
+      "about": "The netting of a melon: 18 wandering lines of 6 short strokes each.",
+      "draw": [
+        "sky #e9f9d6 #cdeeb0 #b4e294",
+        "random 5 252",
+        "for i 0 17",
+        "  let x r(i*14)*w",
+        "  let y r(i*14+1)*h",
+        "  begin",
+        "  move x y",
+        "  for k 0 5",
+        "    let x x+(r(i*14+2+k*2)-0.5)*s*1.6",
+        "    let y y+(r(i*14+3+k*2)-0.5)*s*1.6",
+        "    line x y",
+        "  end",
+        "  stroke s*0.04 rgba(255,255,255,.75) round",
+        "end"
+      ]
+    },
+    {
+      "name": "ビスケット",
+      "about": "Square biscuits in a grid, each with three small dark crumbs.",
+      "draw": [
+        "rect 0 0 w h #f3d9a8",
+        "let b s*1.5",
+        "random 9 600",
+        "for row 0 floor(h/b)",
+        "  for column 0 floor(w/b)",
+        "    let x column*b",
+        "    let y row*b",
+        "    begin",
+        "    box x+s*0.08 y+s*0.08 b-s*0.16 b-s*0.16 s*0.18",
+        "    fill #f8e4bd",
+        "    for k 0 2",
+        "      let i (row*10+column)*6+k*2",
+        "      disc x+b*(0.25+r(i)*0.5) y+b*(0.25+r(i+1)*0.5) s*0.05 #e1bd84",
+        "    end",
+        "  end",
+        "end"
+      ]
+    },
+    {
+      "name": "おはなばたけ",
+      "about": "Two layers of hills and 34 flowers in four colours; the nearer (lower) ones are bigger.",
+      "draw": [
+        "sky #9fdcff #d6f0ff #f2fbff",
+        "cloud w*0.25 h*0.12 s*0.8 rgba(255,255,255,.9)",
+        "cloud w*0.75 h*0.24 s*0.6 rgba(255,255,255,.9)",
+        "begin",
+        "move 0 h",
+        "line 0 h*0.58",
+        "curve w*0.35 h*0.5 w*0.7 h*0.6",
+        "curve w*0.9 h*0.55 w h*0.58",
+        "line w h",
+        "fill #b9e88a",
+        "begin",
+        "move 0 h",
+        "line 0 h*0.74",
+        "curve w*0.55 h*0.64 w h*0.76",
+        "line w h",
+        "fill #9fdc6c",
+        "random 21 68",
+        "for i 0 33",
+        "  let y h*(0.62+r(i*2)*0.36)",
+        "  flower r(i*2+1)*w y s*(0.05+(y/h-0.6)*0.18) pick(i,#ff8fb3,#ffffff,#b7a6ff,#ffb36b)",
+        "end"
+      ]
+    },
+    {
+      "name": "うみ",
+      "about": "Four slanted bands of sunlight, and five starfish on a strip of sand.",
+      "draw": [
+        "sky #b8f1f6 #6fd7e6 #3cb7d6",
+        "for i 0 3",
+        "  let x w*(0.1+i*0.28)",
+        "  begin",
+        "  move x 0",
+        "  line x+s*0.6 0",
+        "  line x+s*1.6 h*0.75",
+        "  line x+s*0.6 h*0.75",
+        "  fill rgba(255,255,255,.22)",
+        "end",
+        "begin",
+        "move 0 h",
+        "line 0 h*0.93",
+        "curve w/2 h*0.89 w h*0.94",
+        "line w h",
+        "fill #ffe9b0",
+        "random 17 10",
+        "for i 0 4",
+        "  let x r(i*2)*w",
+        "  let y h*(0.95+r(i*2+1)*0.04)",
+        "  begin",
+        "  for k 0 9",
+        "    let angle k*0.628-1.57",
+        "    let reach pick(k,s*0.12,s*0.05)",
+        "    line x+cos(angle)*reach y+sin(angle)*reach",
+        "  end",
+        "  fill #ff9e8a",
+        "end"
+      ]
+    },
+    {
+      "name": "しましま",
+      "about": "Slanting stripes, 1.2 cells apart.",
+      "draw": [
+        "rect 0 0 w h #d9f6ee",
+        "for i 0 floor((w+h)/(s*1.2))+1",
+        "  let x -h+i*s*1.2",
+        "  begin",
+        "  move x h",
+        "  line x+s*0.6 h",
+        "  line x+s*0.6+h 0",
+        "  line x+h 0",
+        "  fill #bfeee1",
+        "end"
+      ]
+    },
+    {
+      "name": "ゆきやま",
+      "about": "White peaks, with a shaded blue side on the two nearer ones.",
+      "draw": [
+        "sky #8fcfff #c4e6ff #eef8ff",
+        "cloud w*0.3 h*0.1 s*0.7 rgba(255,255,255,.9)",
+        "begin",
+        "move 0 h",
+        "line 0 h*0.62",
+        "line w*0.32 h*0.4",
+        "line w*0.58 h*0.64",
+        "line w*0.8 h*0.48",
+        "line w h*0.6",
+        "line w h",
+        "fill #ffffff",
+        "begin",
+        "move w*0.32 h*0.4",
+        "line w*0.58 h*0.64",
+        "line w*0.4 h",
+        "line w*0.32 h",
+        "fill #d4e6f7",
+        "begin",
+        "move w*0.8 h*0.48",
+        "line w h*0.6",
+        "line w h*0.75",
+        "fill #d4e6f7"
+      ]
+    },
+    {
+      "name": "レモン",
+      "about": "Nine lemon slices (rim, inside and eight segment lines) at random places and sizes.",
+      "draw": [
+        "rect 0 0 w h #fff8d6",
+        "random 13 27",
+        "for i 0 8",
+        "  let x r(i*3)*w",
+        "  let y r(i*3+1)*h",
+        "  let size s*(0.5+r(i*3+2)*0.4)",
+        "  disc x y size rgba(255,214,70,.45)",
+        "  disc x y size*0.86 rgba(255,244,190,.9)",
+        "  for k 0 7",
+        "    let angle k*0.785",
+        "    begin",
+        "    move x y",
+        "    line x+cos(angle)*size*0.8 y+sin(angle)*size*0.8",
+        "    stroke s*0.03 rgba(255,214,70,.55) flat",
+        "  end",
+        "end"
+      ]
+    },
+    {
+      "name": "にじのおか",
+      "about": "Six half circles, each a bit smaller, and two hills that hide the feet of the rainbow.",
+      "draw": [
+        "sky #7cc8ff #bfe6ff #effaff",
+        "clouds",
+        "for k 0 5",
+        "  begin",
+        "  arc w*0.5 h*0.62 w*0.62-k*s*0.15 3.14159 6.28318",
+        "  stroke s*0.16 pick(k,#ff8a8a,#ffb870,#ffe27a,#8fdc8f,#7cc4ff,#b49cff) round",
+        "end",
+        "hill h*0.72 s*0.25 0.5 #a6e28a",
+        "hill h*0.84 s*0.3 2.2 #7fd070"
+      ]
+    },
+    {
+      "name": "さくら",
+      "about": "A branch with a side twig, and 20 blossoms scattered around it.",
+      "draw": [
+        "sky #ffe9f1 #fff3f7 #ffffff",
+        "hill h*0.9 s*0.15 1 #d9f0b8",
+        "begin",
+        "move w*1.05 h*0.2",
+        "line w*0.7 h*0.3",
+        "line w*0.35 h*0.22",
+        "stroke s*0.22 #b98a68 round",
+        "begin",
+        "move w*0.7 h*0.3",
+        "line w*0.62 h*0.46",
+        "stroke s*0.1 #b98a68 round",
+        "random 7 60",
+        "for i 0 19",
+        "  flower w*(0.3+r(i*3)*0.75) h*(0.12+r(i*3+1)*0.36) s*(0.12+r(i*3+2)*0.08) #ffc2d6",
+        "end"
+      ]
+    },
+    {
+      "name": "ひまわり",
+      "about": "30 sunflowers (stem, petals and brown middle); the lower ones are nearer, so bigger.",
+      "draw": [
+        "sky #6cc4ff #b4e4ff #f2fbff",
+        "sun w*0.8 h*0.1 s*0.4",
+        "hill h*0.55 s*0.3 0.8 #9ee27c",
+        "hill h*0.68 s*0.2 2 #7dd066",
+        "random 9 90",
+        "for i 0 29",
+        "  let x r(i*3)*w",
+        "  let y h*(0.66+r(i*3+1)*0.32)",
+        "  let size s*(0.16+(y/h-0.66)*0.5)",
+        "  rect x-size*0.1 y size*0.2 size*2 #4aa850",
+        "  disc x y size*1.25 #ffd22e",
+        "  disc x y size*0.7 #a8682a",
+        "end"
+      ]
+    },
+    {
+      "name": "もりのみち",
+      "about": "A far row of pale pines, a nearer row of darker, bigger ones, and a path that narrows.",
+      "draw": [
+        "sky #d8f5c8 #b8ecb0 #8fdc98",
+        "random 11 60",
+        "for i 0 9",
+        "  pine r(i*2)*w h*(0.3+r(i*2+1)*0.1) s*1.6 #8cd69c",
+        "end",
+        "for i 0 8",
+        "  pine r(i*2+20)*w h*(0.5+r(i*2+21)*0.1) s*2.2 #5fc27a",
+        "end",
+        "hill h*0.9 s*0.2 0.3 #c6ec9a",
+        "begin",
+        "move w*0.4 h",
+        "line w*0.47 h*0.7",
+        "line w*0.53 h*0.7",
+        "line w*0.7 h",
+        "close",
+        "fill #f4e2b0"
+      ]
+    },
+    {
+      "name": "ゆうやけ",
+      "about": "A big low sun, and its light on the ground as seven shortening bars.",
+      "draw": [
+        "sky #ffd5a8 #ffb4a2 #ff9fb8",
+        "sun w*0.5 h*0.62 s*0.8",
+        "rect 0 h*0.72 w h*0.28 #ffc89a",
+        "for k 0 6",
+        "  let long s*(1-k*0.12)",
+        "  rect w*0.5-long/2 h*0.73+k*s*0.22 long s*0.07 rgba(255,243,168,.65)",
+        "end",
+        "hill h*0.78 s*0.1 1 #f59ab0",
+        "cloud w*0.25 h*0.2 s*0.6 rgba(255,255,255,.55)",
+        "cloud w*0.78 h*0.32 s*0.5 rgba(255,255,255,.5)"
+      ]
+    },
+    {
+      "name": "こうよう",
+      "about": "Two orange hills and eight trees, red-orange and yellow by turns.",
+      "draw": [
+        "sky #cfeaff #eaf6ff #fff8e8",
+        "hill h*0.6 s*0.3 0.4 #ffc27a",
+        "hill h*0.75 s*0.25 1.7 #ffa05c",
+        "random 13 40",
+        "for i 0 7",
+        "  tree r(i*2)*w h*(0.62+r(i*2+1)*0.3) s*1.4 pick(i,#ff7a4a,#ffbf3f)",
+        "end",
+        "clouds"
+      ]
+    },
+    {
+      "name": "ふじさん",
+      "about": "The mountain with its snow cap, a lake with five faint reflections, and a green bank.",
+      "draw": [
+        "sky #8fd0ff #c9ebff #f4fbff",
+        "begin",
+        "move w*0.5 h*0.2",
+        "line w*1.2 h*0.7",
+        "line w*(-0.2) h*0.7",
+        "close",
+        "fill #7aa6d8",
+        "begin",
+        "move w*0.5 h*0.2",
+        "line w*0.64 h*0.32",
+        "line w*0.56 h*0.3",
+        "line w*0.5 h*0.36",
+        "line w*0.44 h*0.3",
+        "line w*0.36 h*0.32",
+        "close",
+        "fill #fff",
+        "rect 0 h*0.7 w h*0.3 #8fd8e8",
+        "for k 0 4",
+        "  rect w*0.3+k*s*0.1 h*0.76+k*s*0.4 w*0.4 s*0.05 rgba(255,255,255,.55)",
+        "end",
+        "hill h*0.9 s*0.1 0.5 #9ee27c"
+      ]
+    },
+    {
+      "name": "ぼくじょう",
+      "about": "Three hills, a red barn (walls, roof and white door), and a fence of posts with one rail.",
+      "draw": [
+        "sky #8fd2ff #c8ecff #effaff",
+        "sun w*0.18 h*0.1 s*0.35",
+        "hill h*0.5 s*0.3 0.2 #a8e68a",
+        "hill h*0.64 s*0.25 1.5 #86d46e",
+        "hill h*0.82 s*0.2 3 #6cc460",
+        "rect w*0.62 h*0.5 s*1.2 s*0.9 #ff7a6a",
+        "begin",
+        "move w*0.62-s*0.1 h*0.5",
+        "line w*0.62+s*0.6 h*0.5-s*0.6",
+        "line w*0.62+s*1.3 h*0.5",
+        "close",
+        "fill #c8453a",
+        "rect w*0.62+s*0.4 h*0.5+s*0.35 s*0.4 s*0.55 #fff",
+        "for k 0 6",
+        "  rect w*0.05+k*w*0.16 h*0.74 s*0.07 s*0.5 #fffaf0",
+        "end",
+        "rect 0 h*0.8 w s*0.07 #fffaf0",
+        "clouds"
+      ]
+    },
+    {
+      "name": "くさはら",
+      "about": "A far hill, a flat field, and 25 small flowers in white, pink and yellow.",
+      "draw": [
+        "sky #9fdcff #d8f2ff #e8fbd8",
+        "hill h*0.6 s*0.25 0.9 #b4ee90",
+        "rect 0 h*0.74 w h #9be67c",
+        "random 17 80",
+        "for i 0 24",
+        "  flower r(i*3)*w h*(0.74+r(i*3+1)*0.25) s*(0.07+r(i*3+2)*0.05) pick(i,#fff,#ffc2d6,#ffe27a)",
+        "end",
+        "clouds"
+      ]
+    },
+    {
+      "name": "みかんばたけ",
+      "about": "Four rows of trees that grow bigger towards the front, each tree with four oranges.",
+      "draw": [
+        "sky #bfe6ff #e4f6ff #f2fbe0",
+        "hill h*0.4 s*0.3 2.5 #bfe8a0",
+        "for row 0 3",
+        "  let y h*(0.45+row*0.15)",
+        "  let size s*(0.9+row*0.35)",
+        "  random 30+row 40",
+        "  for k 0 4",
+        "    let x (k+0.3+r(k)*0.4)*w/5",
+        "    tree x y+size*0.6 size #58c060",
+        "    for m 0 3",
+        "      disc x+(r(m*2+10)-0.5)*size*0.8 y+size*0.6-size*0.5-r(m*2+11)*size*0.5 size*0.09 #ff9a2e",
+        "    end",
+        "  end",
+        "end",
+        "clouds"
+      ]
+    }
+  ]
+}
