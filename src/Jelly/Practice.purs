@@ -10,8 +10,8 @@
 -- |   * from the teacher (`imitate`): the workers let two teachers play and send back what the
 -- |     teacher thinks of the boards, and the page fits the network to that.
 -- |
--- | Practice and imitation share one engine (`run`), described by a `Job`. It starts one
--- | worker per processor and keeps each busy (`drive`): a worker is sent a request with a seed
+-- | Practice and imitation share one engine (`run`), described by a `Job`. It starts a
+-- | worker for each game that is to run at once and keeps each busy (`drive`): a worker is sent a request with a seed
 -- | and the network as it is now, plays one game and answers. Each game of self-play changes
 -- | its own copy of the network, so only its change is added to the network in use
 -- | (`Net.addChange`), and games played side by side do not undo one another. (Imitation was
@@ -43,7 +43,7 @@ import FFI.Worker as W
 import Jelly.AI (Memory, learn)
 import Jelly.App (App, playsCard, seatsInPlay)
 import Jelly.Brains (builtinId, learnSetting, newBrain, openBrain, saveSlot, setCurrent, slots)
-import Jelly.Config (imitatePasses, imitateRate, keptSamples, learnRate, maxWorkers, neuralLevel, practiceExplore, practiceRate, reuseEvery, seedMax, teacherMs, trialEvery)
+import Jelly.Config (imitatePasses, imitateRate, keptSamples, learnRate, neuralLevel, practiceExplore, practiceRate, reuseEvery, seedMax, teacherMs, trialEvery)
 import Jelly.Core (Experience)
 import Jelly.Dom as D
 import Jelly.Ids as Id
@@ -75,7 +75,7 @@ renderBrain app = do
   D.setOptions sel (map (\s -> { value: show s.id, label: T.slotChoice s.name s.games }) saved)
   D.setValue sel (show m.id)
   D.byId Id.nnName >>= (_ `D.setValue` m.name)
-  for_ [ Id.nnSlot, Id.nnNew, Id.nnCopy, Id.nnFiles, Id.nnTrain, Id.nnImitate, Id.nnCount, Id.nnPracticeSizes ] \id -> D.setHiddenId id g.training
+  for_ [ Id.nnSlot, Id.nnNew, Id.nnCopy, Id.nnFiles, Id.nnTrain, Id.nnImitate, Id.nnCount, Id.nnAtOnce, Id.nnPracticeSizes ] \id -> D.setHiddenId id g.training
   for_ [ Id.nnName, Id.nnDelete, Id.nnReset ] \id -> D.setHiddenId id (g.training || fixed)
   for_ [ Id.nnLive, Id.nnStop ] \id -> D.setHiddenId id (not g.training)
 
@@ -152,10 +152,11 @@ rememberGame app = do
 
 -- ---- practice against itself ----
 
--- | Practice games of `players` CPUs that share the network.
-practice :: App -> Int -> Int -> Effect Unit
-practice app total players = run app
+-- | Practice games of `players` CPUs that share the network, `atOnce` of them side by side.
+practice :: App -> Int -> Int -> Int -> Effect Unit
+practice app atOnce total players = run app
   { total
+  , atOnce
   , ask: \seed net -> Play { players, explore: practiceExplore, rate: practiceRate, seed, net }
   , take: \before msg -> for (readPlayed msg) \played -> do
       keep app (\m -> m { net = Net.addChange m.net before played.net, games = m.games + 1 })
@@ -169,8 +170,8 @@ practice app total players = run app
 
 -- | Learn from the chain-building teacher. It starts a new brain whose network adds nothing
 -- | yet, so the rough sense decides at first.
-imitate :: App -> Int -> Effect Unit
-imitate app total = do
+imitate :: App -> Int -> Int -> Effect Unit
+imitate app atOnce total = do
   addBrain app \id ->
     let fresh = newBrain id T.imitationWeights
     in fresh { net = fresh.net { w2 = map (const 0.0) fresh.net.w2, b2 = 0.0 } }
@@ -179,6 +180,7 @@ imitate app total = do
   progress (T.imitationStart total)
   run app
     { total
+    , atOnce
     , ask: \seed net -> Collect { seed, ms: teacherMs, net }
     , take: \_ msg -> for (readLessons msg) \boards -> do
         old <- Ref.read seen
@@ -208,6 +210,7 @@ every n xs = mapMaybe (\i -> xs !! i) (map (_ * n) (0 .. (length xs / n)))
 -- | What one run of practice does.
 type Job =
   { total :: Int -- how many games
+  , atOnce :: Int -- how many of them side by side
   , ask :: Int -> Net -> Request -- the request for one game, from a seed and the network now
   -- reads a worker's answer and learns from it, given the network the game began with; the
   -- numbers it gives are for `note` (Nothing: the answer cannot be read)
@@ -221,15 +224,14 @@ type Job =
 -- | do after each.
 type Run = { app :: App, job :: Job, sent :: Ref Int, count :: Ref Int, onGame :: Ref (Effect Unit) }
 
--- | Do a job: keep awake, show the busy state, and start one worker per processor (never more
--- | than there are games), or carry on without them.
+-- | Do a job: keep awake, show the busy state, and start a worker for each game that is to
+-- | run at once (never more than there are games), or carry on without them.
 run :: App -> Job -> Effect Unit
 run app job = do
   B.keepAwake
   Ref.modify_ (_ { training = true }) app.g
   renderBrain app
-  cores <- W.cores
-  ws <- for (1 .. max 1 (min job.total (min maxWorkers cores))) (const (W.spawn workerScript))
+  ws <- for (1 .. max 1 (min job.total job.atOnce)) (const (W.spawn workerScript))
   sent <- Ref.new 0
   count <- Ref.new 0
   onGame <- Ref.new (pure unit)

@@ -283,6 +283,15 @@ nnCountLabel = "nnnum"
 nnCountSlider :: String
 nnCountSlider = "nnrange"
 
+nnAtOnce :: String
+nnAtOnce = "nnatonce"
+
+nnAtOnceLabel :: String
+nnAtOnceLabel = "nnatoncev"
+
+nnAtOnceSlider :: String
+nnAtOnceSlider = "nnatoncer"
+
 nnLearn :: String
 nnLearn = "nnlearn"
 

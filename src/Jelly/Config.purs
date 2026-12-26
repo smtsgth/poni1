@@ -437,7 +437,7 @@ foreign import trialGames :: Int
 
 foreign import trialPlayers :: Int
 
--- | At most this many practice workers run at once (fewer when the machine has fewer processors).
+-- | At most this many practice games can run side by side, each in a worker of its own.
 foreign import maxWorkers :: Int
 
 -- | The slider for the number of practice games has `gamesPerTen` steps to each power of ten (so

@@ -16,9 +16,10 @@ import Effect (Effect)
 import Effect.Ref (Ref)
 import Effect.Ref as Ref
 import FFI.Files as F
+import FFI.Worker (cores)
 import Jelly.App (App, loadSets, seatsInPlay)
 import Jelly.Brains (brainsList, builtinId, defaultName, deleteSlot, fromFile, newBrain, saveLearn, slots)
-import Jelly.Config (Traits, brainNameMax, cpuSlots, gamesPerTen, gamesRange, gamesStart, imitateGamesMax, maxPlayers, ordinaryTraits, practiceSizeMin, usualLevel)
+import Jelly.Config (Traits, brainNameMax, cpuSlots, gamesPerTen, gamesRange, gamesStart, imitateGamesMax, maxPlayers, maxWorkers, ordinaryTraits, practiceSizeMin, usualLevel)
 import Jelly.Dom as D
 import Jelly.Ids as Id
 import Jelly.Look (saidMs)
@@ -212,8 +213,8 @@ countAt pos =
   in
     max 1 (round (toNumber (round (x / mag)) * mag))
 
--- | Learning on or off, how many practice games and how many CPUs play each, the buttons that
--- | start practice (self-play or imitation) and stop it, and reset.
+-- | Learning on or off, how many practice games, how many of them side by side and how many
+-- | CPUs play each, the buttons that start practice (self-play or imitation) and stop it, and reset.
 wireTrainer :: App -> Effect Unit
 wireTrainer app = do
   D.onClickId Id.nnLearn $ unlessBuiltin app do
@@ -223,6 +224,17 @@ wireTrainer app = do
   games <- Ref.new (countAt gamesStart)
   sliderId Id.nnCountSlider Id.nnCountLabel
     { range: gamesRange, start: toNumber gamesStart, say: T.gameCount <<< countAt <<< round, move: \x -> Ref.write (countAt (round x)) games }
+  -- a worker for each processor is what a machine can keep busy
+  usual <- min maxWorkers <$> cores
+  let atOnceSaved = S.atOnceChoice usual
+  start <- S.get atOnceSaved
+  atOnce <- Ref.new start
+  sliderId Id.nnAtOnceSlider Id.nnAtOnceLabel
+    { range: { lo: 1.0, hi: toNumber maxWorkers, step: 1.0 }
+    , start: toNumber start
+    , say: \x -> T.gamesAtOnce { usual, n: round x }
+    , move: \x -> Ref.write (round x) atOnce *> S.save atOnceSaved (round x)
+    }
   size <- Ref.new practiceSizeMin
   segment (map (\k -> Tuple (Id.nnPracticeSize k) k) (practiceSizeMin .. maxPlayers)) practiceSizeMin (_ `Ref.write` size)
   D.onClickId Id.nnTrain do
@@ -230,10 +242,10 @@ wireTrainer app = do
     m <- Ref.read app.brain
     when (m.id == builtinId) (copyBrain app)
     progress ""
-    join (practice app <$> Ref.read games <*> Ref.read size)
+    join (practice app <$> Ref.read atOnce <*> Ref.read games <*> Ref.read size)
   D.onClickId Id.nnImitate do
     progress ""
-    Ref.read games >>= \n -> imitate app (min imitateGamesMax n)
+    join (imitate app <$> Ref.read atOnce <*> (min imitateGamesMax <$> Ref.read games))
   for_ [ Id.nnStop, Id.nnLiveStop ] \id -> D.onClickId id (endPractice app T.practiceStopped)
   D.onClickId Id.nnReset $ unlessBuiltin app do
     keep app (\m -> (newBrain m.id m.name) { learn = m.learn })

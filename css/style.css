@@ -24,6 +24,8 @@ body[data-page]{--ink:#2a1638;--panel:#fff8e6;color-scheme:light;background-atta
 [data-tile=note]{background:url("../images/tiles/note.svg") 0 0/40px 40px,#e8e1ff}
 [data-tile=scale]{background:radial-gradient(circle at 50% 0,transparent 17px,#9fdcf2 18px 20px,transparent 21px) 0 0/40px 40px,radial-gradient(circle at 0 50%,transparent 17px,#9fdcf2 18px 20px,transparent 21px) 0 0/40px 40px,#dff4fb}
 *{box-sizing:border-box;min-width:0}
+/* What is hidden stays hidden, however its own rules lay it out. */
+[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Zen Maru Gothic",system-ui,sans-serif;overflow-x:clip;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:12px 12px 24px;-webkit-user-select:none;user-select:none}
 
 .stage{position:relative;display:flex;gap:var(--stage-gap);padding:4px;max-width:100%}
@@ -44,7 +46,6 @@ body:not(.multi) .gar{display:none}
 .bgl{position:absolute;left:var(--well-pad);top:var(--well-pad)}
 .nx{display:block;background:var(--panel);border-radius:12px}
 .bov{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:28px var(--title);color:#fff;background:rgba(16,20,44,.55);text-shadow:0 3px 0 #1b2142}
-.bov[hidden]{display:none}
 .side{display:flex;flex-direction:column;gap:10px;width:var(--side-w);flex-shrink:0}
 .main{position:relative;min-width:min(440px,calc(100vw - 48px));min-height:540px;display:flex;justify-content:center}
 .box{background:var(--panel);border-radius:16px;padding:8px 10px;text-align:center}
@@ -60,7 +61,6 @@ select,input[type=range]{width:100%;font:500 16px var(--text);min-height:40px;bo
 .side button,.box button{box-shadow:0 3px 0 #3fb4c4}
 button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 .ov{position:absolute;inset:0;display:flex;background:repeating-linear-gradient(135deg,rgba(255,252,240,.97) 0 26px,rgba(255,236,244,.97) 26px 52px);color:var(--dark);border-radius:18px;padding:16px;z-index:5;overflow:auto;box-shadow:inset 0 0 0 6px #fff}
-.ov[hidden],.ovb[hidden]{display:none}
 .ovb{margin:auto;display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center;max-width:460px}
 .ovb h2{font:34px/1.1 var(--title);margin:0;color:#ff5d8f;text-shadow:0 3px 0 #fff,0 5px 0 rgba(42,22,56,.15)}
 .ovb p{margin:0;font-size:14px;line-height:1.7}
@@ -89,7 +89,6 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-o
 .nnbox{display:flex;flex-direction:column;align-items:center;gap:6px;width:100%;background:rgba(255,255,255,.6);border-radius:14px;padding:8px 10px;font-size:13px}
 .nnbox button{font:900 13px var(--text);border-radius:14px;cursor:pointer;min-height:36px;padding:0 12px;background:#fff;color:var(--dark);border:2px solid var(--edge)}
 .nnbox button[aria-pressed=true]{background:var(--picked);border-color:var(--dark)}
-.nnbox button[hidden]{display:none}
 .nncount{display:block;width:100%;font-size:13px;font-weight:900;margin-top:6px;text-align:center}
 .nncount input{display:block;width:90%;margin:4px auto 0}
 .nnbox input:not([type=range]){width:8em;min-height:36px;font:500 14px var(--text);border-radius:10px;border:2px solid var(--well);padding:0 8px}
@@ -125,7 +124,6 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-o
 #bubble::after{content:"";position:absolute;left:var(--tip);border:7px solid transparent;transform:translateX(-50%)}
 #bubble.above::after{top:100%;border-top-color:var(--dark)}
 #bubble.below::after{bottom:100%;border-bottom-color:var(--dark)}
-#bubble[hidden]{display:none}
 .nnbox select{width:auto;min-height:36px;font-size:13px;margin:0}
 .nnbox p{min-height:1.4em}
 .row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
@@ -166,7 +164,6 @@ body:has(#ov:not([hidden]) #setup:not([hidden]),#pov:not([hidden])) .pad,body.wa
 .side #speeds button[aria-pressed=true]{background:var(--picked)}
 .panels{flex:1;min-height:0;overflow:auto;padding:2px}
 .panel{display:flex;flex-direction:column;align-items:center;gap:8px;min-height:100%}
-.panel[hidden]{display:none}
 #panel0{justify-content:safe center}
 #slots{max-width:460px}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;width:100%;align-items:start}

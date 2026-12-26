@@ -12,7 +12,7 @@ module Jelly.Settings
   , randomThemeChoice, pageChoice, gridChoice
   , popChoice, dropChoice, quickChoice, waitChoice, thinkChoice, chainsChoice, alarmChoice
   , stylesChoice, currentStylesChoice, hasStyles, slotChoice, slotNameChoice, Knob, Kind(..), knobs
-  , bgmChoice, volumeChoice, sfxVolumeChoice
+  , atOnceChoice, bgmChoice, volumeChoice, sfxVolumeChoice
   ) where
 
 import Prelude
@@ -28,7 +28,7 @@ import Effect (Effect)
 import Jelly.AI (Memory)
 import Jelly.Backgrounds (names)
 import Jelly.Brains (loadBrain)
-import Jelly.Config (Range, Traits, alarmAt, alarmRange, cpuSlotNameMax, cpuSlots, defaultSfxVolume, defaultVolume, fallMs, fallRange, maxMinChain, maxPlayers, noMinChain, ordinaryTraits, popMs, popRange, thinkBest, thinkLight, traitRanges, volumeRange, waitRange)
+import Jelly.Config (Range, Traits, alarmAt, alarmRange, cpuSlotNameMax, cpuSlots, defaultSfxVolume, defaultVolume, fallMs, fallRange, maxMinChain, maxPlayers, maxWorkers, noMinChain, ordinaryTraits, popMs, popRange, thinkBest, thinkLight, traitRanges, volumeRange, waitRange)
 import Jelly.Dom (flagText, isFlagOn, storeGet, storeSet)
 import Jelly.Look (tiles)
 import Jelly.Music (Bgm, bgmCode, parseBgm)
@@ -210,6 +210,10 @@ chainsChoice = switch "jelly-chains" true
 
 alarmChoice :: Choice Int
 alarmChoice = whole "jelly-alarm" (round alarmRange.lo) (round alarmRange.hi) alarmAt
+
+-- | How many practice games run side by side: `usual`, what suits the machine, until it is chosen.
+atOnceChoice :: Int -> Choice Int
+atOnceChoice usual = whole "jelly-atonce" 1 maxWorkers usual
 
 bgmChoice :: Choice Bgm
 bgmChoice = { key: "jelly-bgm", read: parseBgm, write: bgmCode }

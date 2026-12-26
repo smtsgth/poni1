@@ -64,6 +64,7 @@ foreign import patterns ::
   , learnedGames :: String
   , slotChoice :: String
   , gameCount :: String
+  , gamesAtOnce :: String
   , copyOf :: String
   , longestChainOf :: String
   , savedFile :: String
@@ -327,6 +328,10 @@ slotChoice name games = fill patterns.slotChoice [ v "name" name, num "games" ga
 
 gameCount :: Int -> String
 gameCount n = fill patterns.gameCount [ num "n" n ]
+
+-- | How many practice games run side by side, and how many suit this machine.
+gamesAtOnce :: { usual :: Int, n :: Int } -> String
+gamesAtOnce x = fill patterns.gamesAtOnce [ num "n" x.n, num "usual" x.usual ]
 
 -- | Names of weights; they are saved with the weights.
 foreign import builtinWeights :: String

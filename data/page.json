@@ -42,6 +42,7 @@
   "fileSaveAll": "全部の枠を保存",
   "fileLoad": "ファイルから読込",
   "practiceGames": "学習する試合数：",
+  "practiceAtOnce": "並列で進める試合数：",
   "practicePlayers": "学習に参加する数",
   "practiceTwo": "2人対戦",
   "practiceThree": "3人対戦",
