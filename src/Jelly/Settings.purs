@@ -8,7 +8,7 @@
 module Jelly.Settings
   ( Choices, Settings, load
   , Choice, get, save, saveTheme, randomTile
-  , hiChoice, playersChoice, seatsChoice, weightsChoice, minChainChoice
+  , hiChoice, playersChoice, seatsChoice, weightsChoice, seatSetsChoice, minChainChoice
   , randomThemeChoice, pageChoice, gridChoice
   , popChoice, dropChoice, quickChoice, waitChoice, thinkChoice, chainsChoice, alarmChoice
   , stylesChoice, currentStylesChoice, hasStyles, slotChoice, slotNameChoice, Knob, Kind(..), knobs
@@ -41,6 +41,7 @@ type Choices r =
   , players :: Int
   , seats :: Array Seat -- all four, even when fewer play
   , weights :: Array (Maybe Int) -- the saved weights chosen for each seat's neural CPU (Nothing: those on the card)
+  , seatSets :: Array (Maybe Int) -- the kept set of settings that each seat's ordinary CPU plays by (Nothing: those in use)
   , minChain :: Int -- the shortest chain that sends garbage (連鎖縛り; 1 = no rule)
   , theme :: Int -- the board background, an index into the tiles
   , randomTheme :: Boolean -- another one with every game
@@ -73,6 +74,7 @@ load = do
   players <- get playersChoice
   seats <- get seatsChoice
   weights <- get weightsChoice
+  seatSets <- get seatSetsChoice
   minChain <- get minChainChoice
   theme <- get themeChoice
   randomTheme <- get randomThemeChoice
@@ -96,7 +98,7 @@ load = do
   sfxVolume <- get sfxVolumeChoice
   brain <- loadBrain
   pure
-    { choices: { hi, players, seats, weights, minChain, theme, randomTheme, page, grid, pop, drop, quick, wait, think, chains, alarm, styles, styleSlot }
+    { choices: { hi, players, seats, weights, seatSets, minChain, theme, randomTheme, page, grid, pop, drop, quick, wait, think, chains, alarm, styles, styleSlot }
     , bgm, volume, sfxVolume, brain
     }
 
@@ -151,7 +153,14 @@ seatsChoice = { key: "jelly-slots2", read, write: joinWith "," <<< map seatCode 
 -- | The numbers of the weights (`Jelly.Brains`), comma-separated, with nothing where none are
 -- | chosen.
 weightsChoice :: Choice (Array (Maybe Int))
-weightsChoice = { key: "jelly-seatnn", read, write: joinWith "," <<< map (maybe "" show) }
+weightsChoice = perSeat "jelly-seatnn"
+
+-- | The numbers of the kept sets of settings (from 0), in the same way.
+seatSetsChoice :: Choice (Array (Maybe Int))
+seatSetsChoice = perSeat "jelly-seatcpu"
+
+perSeat :: String -> Choice (Array (Maybe Int))
+perSeat key = { key, read, write: joinWith "," <<< map (maybe "" show) }
   where
   read s = let ids = split (Pattern ",") s in map (\i -> ids !! i >>= fromString) (0 .. (maxPlayers - 1))
 

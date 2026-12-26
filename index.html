@@ -4,9 +4,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ぷるジェリー</title>
+<title>ぽにジェリー</title>
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
-<meta name="claude:search" content="ぷるジェリーは、色とりどりのゼリーが2個1組で落ちてくる落ち物パズルゲームです。同じ色が4個以上つながると消え、連鎖で相手におじゃまゼリーを送れます。1人から4人まで、人間とCPUを混ぜて対戦でき、15種類の盤面背景と楽器の音で作った5曲のBGMを選べます。レモン色の筐体に、表情のあるぷにぷにのゼリーがくっついて並びます。">
+<meta name="claude:search" content="ぽにジェリーは、色とりどりのゼリーが2個1組で落ちてくる落ち物パズルゲームです。同じ色が4個以上つながると消え、連鎖で相手におじゃまゼリーを送れます。1人から4人まで、人間とCPUを混ぜて対戦でき、15種類の盤面背景と楽器の音で作った5曲のBGMを選べます。レモン色の筐体に、表情のあるぷにぷにのゼリーがくっついて並びます。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Mochiy+Pop+One&family=M+PLUS+Rounded+1c:wght@500;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/style.css">
@@ -17,7 +17,7 @@
     <div id="boards"></div>
     <div class="ov" id="ov">
       <div class="ovb" id="setup">
-        <h2>ぷるジェリー</h2>
+        <h2><img src="images/title-pony.svg" alt="">ぽにジェリー<img src="images/title-jellies.svg" alt=""></h2>
         <div class="slot-settings" id="setupslot">
 <div id="settings">
 <div class="tabs" role="group" aria-label="設定の分類"><button id="tab0" aria-pressed="true">対戦</button><button id="tab1" aria-pressed="false">ゲーム</button><button id="tab2" aria-pressed="false">通常CPU</button><button id="tab3" aria-pressed="false">ニューラル学習</button><button id="tab4" aria-pressed="false">表示と音</button><button id="tab5" aria-pressed="false">成績</button></div>
@@ -27,7 +27,7 @@
         <div id="np"><button id="np1" data-n="1">1</button><button id="np2" data-n="2">2</button><button id="np3" data-n="3">3</button><button id="np4" data-n="4">4</button></div>
         <div id="slots"></div>
         <p id="weightsnote"></p>
-        <div class="rule"><label>連鎖縛り<select id="minchain"></select></label><p id="minchainnote"></p></div>
+        <div class="rule"><label>連鎖縛り<input type="range" id="minchain"><b id="minchainv"></b></label><p id="minchainnote"></p></div>
         <p id="ctl"></p>
 </section>
 <section class="panel" id="panel1" hidden>

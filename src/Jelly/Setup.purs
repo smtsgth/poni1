@@ -19,13 +19,13 @@ import Effect.Ref as Ref
 import Jelly.App (App, G, applyTile, draw, seatsInPlay)
 import Jelly.Backgrounds (names, setPage)
 import Jelly.Config (alarmRange, chainCounts, fallRange, maxMinChain, maxPlayers, neuralLevel, noMinChain, popRange, replaySpeeds, thinkBest, thinkLight, volumeRange, waitRange)
-import Jelly.CpuCards (chooseWeights, wireCpus, wireNeural)
+import Jelly.CpuCards (chooseWeights, offerStyles, wireCpus, wireNeural)
 import Jelly.Dom as D
 import Jelly.Game (build, start, togglePause, watch)
 import Jelly.Ids as Id
 import Jelly.Look (tiles)
 import Jelly.Music as Music
-import Jelly.Players (Seat(..), controlsHelp, parseSeat, playerName, seatChoices, seatCode)
+import Jelly.Players (Seat(..), controlsHelp, isOrdinary, parseSeat, playerName, seatChoices, seatCode)
 import Jelly.Practice (offerWeights, renderBrain)
 import Jelly.Records as Records
 import Jelly.Settings (Settings)
@@ -56,10 +56,12 @@ wireSetup app g = do
     choose app S.playersChoice (\x -> _ { players = x }) n
     renderSetup app
     build app
-  menu Id.minChain (map (\n -> { value: show n, label: if n == noMinChain then T.noRule else T.ruleChoice n }) (noMinChain .. maxMinChain)) (show g.minChain) \v ->
-    for_ (fromString v) \n -> do
-      choose app S.minChainChoice (\x -> _ { minChain = x }) n
-      renderNotes app
+  sliderId Id.minChain Id.minChainLabel
+    { range: { lo: toNumber noMinChain, hi: toNumber maxMinChain, step: 1.0 }
+    , start: toNumber g.minChain
+    , say: \x -> let n = round x in if n == noMinChain then T.noRule else T.ruleChoice n
+    , move: \x -> choose app S.minChainChoice (\n -> _ { minChain = n }) (round x) *> renderNotes app
+    }
   for_ [ Id.start, Id.again ] \id -> D.onClickId id (start app)
   for_ [ Id.back, Id.menu, Id.quit ] \id -> D.onClickId id (showSetup app)
   for_ (0 .. (tabs - 1)) \k -> D.onClickId (Id.tabButton k) (showTab k)
@@ -86,11 +88,19 @@ renderSetup app = do
       weights <- D.create "select" [ Tuple "id" (Id.seatWeights i), Tuple "aria-label" (T.weightsFor (playerName i)) ] ""
       D.onChange weights \v -> chooseWeights app (mapWithIndex \k w -> if k == i then fromString v else w) *> build app
       D.appendTo menus weights
+    when (isOrdinary seat) do
+      set <- D.create "select" [ Tuple "id" (Id.seatStyles i), Tuple "aria-label" (T.stylesFor (playerName i)) ] ""
+      D.onChange set \v -> do
+        now <- Ref.read app.g
+        choose app S.seatSetsChoice (\x -> _ { seatSets = x }) (fromMaybe now.seatSets (updateAt i (fromString v) now.seatSets))
+        build app
+      D.appendTo menus set
     D.appendTo host row
   D.setTextId Id.controlsLine (controlsHelp seats)
   renderNotes app
   renderBrain app
   offerWeights app
+  offerStyles app
 
 -- | Change who sits at board `i`.
 setSeat :: App -> Int -> Seat -> Effect Unit

@@ -74,8 +74,9 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-o
 .seat select+select{font-size:13px}
 #ctl{font-size:13px;opacity:.85}
 .rule{display:flex;flex-direction:column;align-items:center;gap:2px;font-weight:800}
-.rule label{display:flex;align-items:center;gap:8px}
-.rule select{width:auto;min-height:34px;padding:0 8px;margin:0}
+.rule label{white-space:nowrap;display:flex;align-items:center;gap:8px}
+.rule input{width:min(180px,40vw);min-height:34px;margin:0}
+.rule b{min-width:5.5em;text-align:start}
 .ovb .rule p{font-size:12px;font-weight:500;line-height:1.4}
 .rule p:empty,#weightsnote:empty{display:none}
 .ovb #weightsnote{font-size:12px;line-height:1.4}
@@ -138,7 +139,9 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-o
 .stage:has(#ov:not([hidden]) #setup:not([hidden])) .main,.stage:has(#pov:not([hidden])) .main{width:min(880px,calc(100vw - 32px));height:calc(100vh - 44px);height:calc(100dvh - 44px);min-height:420px}
 body:has(#ov:not([hidden]) #setup:not([hidden])) .pad,body:has(#pov:not([hidden])) .pad,body.watching .pad{display:none}
 #setup,#paused{width:100%;max-width:840px;height:100%;margin:0 auto;gap:8px}
-#setup h2,#paused h2{font-size:24px}
+#paused h2{font-size:24px}
+#setup h2{font-size:36px;display:flex;align-items:center;justify-content:center;gap:10px}
+#setup h2 img{height:56px;margin:-4px 0}
 .slot-settings{flex:1;min-height:0;width:100%;display:flex}
 #settings{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
 .tabs{display:flex;flex-wrap:wrap;gap:4px;justify-content:center}
@@ -171,7 +174,9 @@ body:has(#ov:not([hidden]) #setup:not([hidden])) .pad,body:has(#pov:not([hidden]
   .stage:has(#ov:not([hidden]) #setup:not([hidden])) .main,.stage:has(#pov:not([hidden])) .main{height:calc(100dvh - 60px)}
   .stage{flex-direction:column;padding:10px;gap:10px}
   .side{width:100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
-  #setup h2,#paused h2{font-size:20px}
+  #paused h2{font-size:20px}
+  #setup h2{font-size:28px;gap:6px}
+  #setup h2 img{height:42px}
   .ovb{gap:6px}
 }
 @media(prefers-reduced-motion:reduce){

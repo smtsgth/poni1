@@ -3,7 +3,7 @@
 module Jelly.Widgets
   ( choose, segment, buttonRow, plainButton
   , Slider, slider, sliderId, setRange, menu
-  , helpButton, hideBubble
+  , helpButton, showBubble, hideBubble
   ) where
 
 import Prelude

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 100">
+  <!-- jellies in a heap, right of the title -->
+  <g stroke="#2a1638" stroke-width="4" stroke-linejoin="round">
+    <path d="M6 78c0-18 9-28 25-28s25 10 25 28c0 12-7 17-25 17S6 90 6 78z" fill="#6fdc8c"/>
+    <path d="M62 78c0-18 9-28 25-28s25 10 25 28c0 12-7 17-25 17s-25-5-25-17z" fill="#b79bff"/>
+    <path d="M34 34C34 16 43 6 59 6s25 10 25 28c0 12-7 17-25 17s-25-5-25-17z" fill="#ffd23f"/>
+  </g>
+  <g fill="#2a1638">
+    <ellipse cx="24" cy="72" rx="3.5" ry="5.5"/><ellipse cx="40" cy="72" rx="3.5" ry="5.5"/>
+    <ellipse cx="79" cy="72" rx="3.5" ry="5.5"/><ellipse cx="95" cy="72" rx="3.5" ry="5.5"/>
+    <ellipse cx="51" cy="28" rx="3.5" ry="5.5"/><ellipse cx="67" cy="28" rx="3.5" ry="5.5"/>
+  </g>
+  <path d="M27 81q5 5 10 0M82 81q5 5 10 0M54 37q5 5 10 0" fill="none" stroke="#2a1638" stroke-width="3" stroke-linecap="round"/>
+  <g fill="#ff5d8f" opacity=".7">
+    <ellipse cx="16" cy="80" rx="4" ry="2.5"/><ellipse cx="47" cy="80" rx="4" ry="2.5"/>
+    <ellipse cx="71" cy="80" rx="4" ry="2.5"/><ellipse cx="103" cy="80" rx="4" ry="2.5"/>
+    <ellipse cx="43" cy="36" rx="4" ry="2.5"/><ellipse cx="75" cy="36" rx="4" ry="2.5"/>
+  </g>
+  <g fill="#fff" opacity=".75">
+    <ellipse cx="18" cy="61" rx="6" ry="3.5" transform="rotate(-35 18 61)"/><ellipse cx="74" cy="61" rx="6" ry="3.5" transform="rotate(-35 74 61)"/><ellipse cx="46" cy="17" rx="6" ry="3.5" transform="rotate(-35 46 17)"/>
+  </g>
+</svg>

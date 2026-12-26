@@ -2,7 +2,7 @@
 module Jelly.App
   ( App, Watching, G, newApp
   , PadSt, padIdle
-  , seatsInPlay, ruleOf, weightsOf, playsCard, envOf, ensurePairs
+  , seatsInPlay, ruleOf, weightsOf, stylesOf, loadSeatStyles, playsCard, envOf, ensurePairs
   , modifyBoard, stopSoftDrop, firstHuman
   , withView, draw, relayout, applyTile
   ) where
@@ -22,7 +22,7 @@ import Effect.Ref as Ref
 import FFI.Worker (Worker)
 import Jelly.AI (Memory, brainOf)
 import Jelly.Backgrounds (tileAt)
-import Jelly.Config (noMinChain)
+import Jelly.Config (Traits, noMinChain)
 import Jelly.Core (Board, Pair, nColors)
 import Jelly.Dom (Pad, setAttr, setTextId)
 import Jelly.Ids as Id
@@ -32,6 +32,7 @@ import Jelly.Players (Keys, Seat, defaultSeat)
 import Jelly.Records (Replay)
 import Jelly.Replay (Cursor, Tape)
 import Jelly.Settings (Choices, Settings)
+import Jelly.Settings as S
 import Jelly.View (BoardView, Sizes, drawView)
 import Jelly.View as View
 import Record (merge)
@@ -68,6 +69,7 @@ type App =
   , music :: Ref Music.MState
   , brain :: Ref Memory -- the neural CPU's weights on the card: those that learn
   , chosen :: Ref (Array (Maybe Memory)) -- of each board, the weights its seat has chosen instead
+  , seatStyles :: Ref (Array (Maybe (Array Traits))) -- of each board, how its ordinary CPU plays if its seat has chosen a kept set
   , tapes :: Ref (Array Tape) -- what each board of the game has done, for the records
   , watching :: Ref (Maybe Watching) -- the replay being shown, if one is
   , workers :: Ref (Array Worker) -- the practice workers, while they run
@@ -91,11 +93,12 @@ newApp set = do
   music <- Music.newMusic set.bgm
   brain <- Ref.new set.brain
   chosen <- Ref.new []
+  seatStyles <- Ref.new []
   workers <- Ref.new []
   thinker <- Ref.new Nothing
   tapes <- Ref.new []
   watching <- Ref.new Nothing
-  pure { g, boards, views, sizes, pairs, pads, music, brain, chosen, tapes, watching, workers, thinker, notify: setTextId Id.nowPlaying }
+  pure { g, boards, views, sizes, pairs, pads, music, brain, chosen, seatStyles, tapes, watching, workers, thinker, notify: setTextId Id.nowPlaying }
 
 padIdle :: PadSt
 padIdle =
@@ -139,6 +142,23 @@ playsCard app i = do
   own <- weightsOf app i
   pure (own.id == card.id)
 
+-- | How the ordinary CPUs play at board `i`: by the set its seat has chosen, else by the
+-- | settings in use.
+stylesOf :: App -> Int -> Effect (Array Traits)
+stylesOf app i = do
+  g <- Ref.read app.g
+  own <- Ref.read app.seatStyles
+  pure (fromMaybe g.styles (join (own !! i)))
+
+-- | Read the sets that the seats have chosen (one never saved to counts as none).
+loadSeatStyles :: App -> Effect Unit
+loadSeatStyles app = do
+  g <- Ref.read app.g
+  sets <- for g.seatSets case _ of
+    Nothing -> pure Nothing
+    Just k -> S.hasStyles k >>= if _ then Just <$> S.get (S.stylesChoice k) else pure Nothing
+  Ref.write sets app.seatStyles
+
 -- | What board `i` needs to know for one update (`Logic.Env`): the current choices and what
 -- | all boards share. `ask` is on whenever the neural CPU thinks ahead, so that its look-ahead
 -- | is run in a worker (`Game.think`).
@@ -147,8 +167,9 @@ envOf app i = do
   g <- Ref.read app.g
   ps <- Ref.read app.pairs
   m <- weightsOf app i
+  styles <- stylesOf app i
   bs <- Ref.read app.boards
-  pure { pairs: fromMaybe [] (ps !! i), players: g.players, elapsed: g.elapsed, brain: Just (brainOf g.think m), styles: g.styles, quick: g.quick, grid: g.grid, pop: g.pop, drop: g.drop, wait: g.wait, ask: true, minChain: ruleOf g, alarm: g.alarm, chains: g.chains, rivals: Array.filter (\o -> o.idx /= i && o.alive) bs }
+  pure { pairs: fromMaybe [] (ps !! i), players: g.players, elapsed: g.elapsed, brain: Just (brainOf g.think m), styles, quick: g.quick, grid: g.grid, pop: g.pop, drop: g.drop, wait: g.wait, ask: true, minChain: ruleOf g, alarm: g.alarm, chains: g.chains, rivals: Array.filter (\o -> o.idx /= i && o.alive) bs }
 
 -- | Each board draws from a queue of its own (colours picked at random when first needed);
 -- | keep it at least `pairsAhead` beyond where its board is.

@@ -40,6 +40,10 @@ seats = "slots"
 seatWeights :: Int -> String
 seatWeights i = "weights" <> show i
 
+-- | The menu of kept settings for the ordinary CPU at a seat.
+seatStyles :: Int -> String
+seatStyles i = "styles" <> show i
+
 weightsNote :: String
 weightsNote = "weightsnote"
 
@@ -48,6 +52,9 @@ controlsLine = "ctl"
 
 minChain :: String
 minChain = "minchain"
+
+minChainLabel :: String
+minChainLabel = "minchainv"
 
 minChainNote :: String
 minChainNote = "minchainnote"

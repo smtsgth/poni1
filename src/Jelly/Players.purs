@@ -13,6 +13,7 @@ module Jelly.Players
   , defaultSeat
   , seatChoices
   , cpuLevel
+  , isOrdinary
   , cpuName
   , assignKeys
   , keyAction
@@ -64,6 +65,12 @@ cpuLevel :: Seat -> Maybe Int
 cpuLevel = case _ of
   Human -> Nothing
   Cpu lv -> Just lv
+
+-- | Whether an ordinary CPU sits there, one that plays by the settings of `Jelly.CpuCards`.
+isOrdinary :: Seat -> Boolean
+isOrdinary = case _ of
+  Human -> false
+  Cpu lv -> lv <= strongLevel
 
 -- | The name of a CPU level as shown (weak, usual, strong, neural, tactics; the teacher
 -- | counts as strong).

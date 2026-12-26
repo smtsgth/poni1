@@ -1,14 +1,14 @@
 -- | The cards of the settings that are about the CPUs: how each strength of the ordinary ones
 -- | plays, with the sets of settings kept for them, and the neural CPU's weights and learning
 -- | (the work itself is in `Jelly.Practice` and `Jelly.Brains`).
-module Jelly.CpuCards (wireCpus, wireNeural, chooseWeights) where
+module Jelly.CpuCards (wireCpus, wireNeural, chooseWeights, offerStyles) where
 
 import Prelude
 
-import Data.Array (filter, head, length, modifyAt, (!!), (..))
+import Data.Array (cons, elem, filter, filterA, head, length, mapWithIndex, modifyAt, null, (!!), (..))
 import Data.Foldable (for_)
 import Data.Int (floor, fromString, round, toNumber)
-import Data.Maybe (Maybe(..), fromMaybe)
+import Data.Maybe (Maybe(..), fromMaybe, maybe)
 import Data.Number (log, log10e, pow)
 import Data.Traversable (for)
 import Data.Tuple (Tuple(..))
@@ -16,17 +16,17 @@ import Effect (Effect)
 import Effect.Ref (Ref)
 import Effect.Ref as Ref
 import FFI.Files as F
-import Jelly.App (App)
+import Jelly.App (App, loadSeatStyles, seatsInPlay)
 import Jelly.Brains (brainsList, builtinId, defaultName, deleteSlot, fromFile, learnSetting, newBrain, saveLearn, slots)
 import Jelly.Config (Traits, brainNameMax, cpuSlots, gamesPerTen, gamesRange, gamesStart, imitateGamesMax, maxPlayers, ordinaryTraits, practiceSizeMin, usualLevel)
 import Jelly.Dom as D
 import Jelly.Ids as Id
 import Jelly.Look (saidMs)
-import Jelly.Players (cpuName)
+import Jelly.Players (cpuName, isOrdinary)
 import Jelly.Practice (endPractice, freshId, imitate, keep, offerWeights, practice, progress, useBrain, useNew)
 import Jelly.Settings as S
 import Jelly.Text as T
-import Jelly.Widgets (buttonRow, choose, helpButton, hideBubble, plainButton, segment, slider, sliderId)
+import Jelly.Widgets (buttonRow, choose, helpButton, hideBubble, plainButton, segment, showBubble, slider, sliderId)
 
 -- ---- the ordinary CPUs' card ----
 
@@ -81,6 +81,9 @@ wireCpuSlots app redraw = do
     now <- Ref.read app.g
     S.save (S.stylesChoice now.styleSlot) now.styles
     D.setDisabled loader false
+    offerStyles app
+    -- seats that play by this set follow at once
+    loadSeatStyles app
     done saver T.saved T.save
   D.onClick loader do
     now <- Ref.read app.g
@@ -93,6 +96,20 @@ wireCpuSlots app redraw = do
     S.save (S.slotNameChoice now.styleSlot) text
     title <- S.get (S.slotNameChoice now.styleSlot)
     for_ buttons \(Tuple k button) -> when (k == now.styleSlot) (D.setText button title)
+    offerStyles app
+
+-- | Offer the sets that have been saved to in the menu of each seat that an ordinary CPU has
+-- | (`Jelly.Setup` makes the menus). The first choice there is the settings in use.
+offerStyles :: App -> Effect Unit
+offerStyles app = do
+  g <- Ref.read app.g
+  kept <- filterA S.hasStyles (0 .. (cpuSlots - 1))
+  sets <- for kept \k -> { value: show k, label: _ } <$> S.get (S.slotNameChoice k)
+  let current = { value: "", label: if null kept then T.stylesNoSets else T.stylesInUse }
+  for_ (mapWithIndex Tuple (seatsInPlay g)) \(Tuple i seat) -> when (isOrdinary seat) do
+    sel <- D.byId (Id.seatStyles i)
+    D.setOptions sel (cons current sets)
+    D.setValue sel (maybe "" show (join (g.seatSets !! i) >>= \k -> if k `elem` kept then Just k else Nothing))
 
 -- | The sliders of one strength, one for each of `Settings.knobs`.
 renderKnobs :: App -> Int -> Effect Unit
@@ -111,21 +128,25 @@ knobRow :: App -> Int -> Traits -> Traits -> S.Knob -> Effect D.Element
 knobRow app lv tr usual knob = do
   row <- D.create "div" [ Tuple "class" "knob" ] ""
   title <- D.create "div" [] knob.words.name
-  helpButton knob.words >>= D.appendTo title
+  help <- helpButton knob.words
+  D.appendTo title help
   -- what it is set to, and its buttons; the slider is below
   middle <- D.create "div" [ Tuple "class" "set" ] ""
   D.appendTo row title
   D.appendTo row middle
-  let move x = setStyle app lv (knob.set x)
   let
+    move x = setStyle app lv (knob.set x)
+    -- the explanation shows while the setting is changed too, at the "?" so as not to hide it
+    explain = showBubble help knob.words.hint
     withSlider = do
       value <- D.create "b" [] ""
       el <- D.create "input" [ Tuple "type" "range", Tuple "aria-label" knob.words.name ] ""
       D.appendTo middle value
       D.appendTo row el
+      D.onHeldSlider el explain hideBubble
       pure { value, el }
   case knob.kind of
-    S.Pick options -> void (picks middle options (knob.get tr) move)
+    S.Pick options -> picks middle explain options (knob.get tr) move
     S.Slide -> do
       { value, el } <- withSlider
       slider el value { range: knob.range, start: knob.get tr, say: knob.say, move }
@@ -138,20 +159,21 @@ knobRow app lv tr usual knob = do
       let
         shown on = do
           D.setDisabled el (not on)
-          when (not on) $ D.setText value T.offName
+          -- hidden while off, but keeping its room so that the buttons stay where they are
+          D.setStyle value (if on then "" else "visibility:hidden")
       shown (not isOff)
-      void $ picks middle [ Tuple T.onName true, Tuple T.offName false ] (not isOff) \on -> do
+      picks middle explain [ Tuple T.onName true, Tuple T.offName false ] (not isOff) \on -> do
         x <- Ref.read kept
         move (if on then x else off)
         shown on
-        when on $ D.setText value (knob.say x)
   pure row
   where
-  picks :: forall a. Eq a => D.Element -> Array (Tuple String a) -> a -> (a -> Effect Unit) -> Effect (a -> Effect Unit)
-  picks middle options first act = do
+  picks :: forall a. Eq a => D.Element -> Effect Unit -> Array (Tuple String a) -> a -> (a -> Effect Unit) -> Effect Unit
+  picks middle explain options first act = do
     host <- D.create "span" [ Tuple "class" "pick" ] ""
     D.appendTo middle host
-    buttonRow host options (Just first) act
+    void $ buttonRow host options (Just first) act
+    D.onPress host explain hideBubble
 
 -- | Change how one strength plays; games in progress follow at once.
 setStyle :: App -> Int -> (Traits -> Traits) -> Effect Unit
@@ -247,7 +269,7 @@ copyBrain app = do
 
 -- | The name of the files that keep all the weights.
 backupName :: String
-backupName = "purujelly-brains"
+backupName = "ponijelly-brains"
 
 -- | Weight files: JSON or safetensors, one brain or all the saved ones; reading tells them apart.
 wireFiles :: App -> Effect Unit

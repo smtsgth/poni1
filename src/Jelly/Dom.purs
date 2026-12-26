@@ -15,7 +15,7 @@ module Jelly.Dom
   , setTextId, setHiddenId, setPressedId
   , bodyClass, bodyAttr
   -- events
-  , onClickId, onChange, onInput, onKeyDown, onKeyUp, onHold, onPointerDown, onResize, onPoint, onAnyInput
+  , onClickId, onChange, onInput, onKeyDown, onKeyUp, onHold, onPointerDown, onResize, onPoint, onPress, onHeldSlider, onAnyInput
   -- window, timing, storage
   , windowSize, bounds, cssNumber, animate, nowMs, every, after
   , storeGet, storeSet, storeRemove, flagText, isFlagOn
@@ -208,13 +208,34 @@ onPoint el enter leave = do
   -- a finger "leaves" as soon as it is lifted, so only the mouse counts here
   on "pointerenter" el \e -> when (byMouse e) enter
   on "pointerleave" el \e -> when (byMouse e) leave
-  where
-  byMouse e = runExcept (readProp "pointerType" (unsafeToForeign e) >>= readString) == Right "mouse"
+
+-- | Run `enter` when a button in the element is pressed, and `leave` when the mouse or the
+-- | keyboard then goes elsewhere.
+onPress :: Element -> Effect Unit -> Effect Unit -> Effect Unit
+onPress el enter leave = do
+  onClick el enter
+  on "focusout" el (const leave)
+  on "pointerleave" el \e -> when (byMouse e) leave
+
+-- | Run `enter` when a slider is taken hold of and whenever it moves, and `leave` when it is let
+-- | go.
+onHeldSlider :: Element -> Effect Unit -> Effect Unit -> Effect Unit
+onHeldSlider el enter leave = do
+  for_ [ "pointerdown", "input" ] \ty -> on ty el (const enter)
+  for_ [ "pointerup", "pointercancel", "blur" ] \ty -> on ty el (const leave)
+
+-- | Whether the event is one of the mouse (not of a finger or a pen).
+byMouse :: Event -> Boolean
+byMouse e = runExcept (readProp "pointerType" (unsafeToForeign e) >>= readString) == Right "mouse"
 
 -- | Run an action whenever a key, a button or the wheel is used anywhere, or the window changes
--- | size.
+-- | size. It runs before what the element under it does.
 onAnyInput :: Effect Unit -> Effect Unit
-onAnyInput f = for_ [ "pointerdown", "keydown", "wheel", "resize" ] \ty -> onWindow ty (const f)
+onAnyInput f = do
+  w <- window
+  l <- eventListener (const f)
+  for_ [ "pointerdown", "keydown", "wheel", "resize" ] \ty ->
+    addEventListener (EventType ty) l true (Win.toEventTarget w)
 
 -- | Whether the event comes from a select box or input, where keys belong to the field and not to the game.
 typingInField :: Event -> Boolean

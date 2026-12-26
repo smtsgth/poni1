@@ -17,7 +17,7 @@
     <div id="boards"></div>
     <div class="ov" id="ov">
       <div class="ovb" id="setup">
-        <h2>{{title}}</h2>
+        <h2><img src="images/title-pony.svg" alt="">{{title}}<img src="images/title-jellies.svg" alt=""></h2>
         <div class="slot-settings" id="setupslot">
 <div id="settings">
 <div class="tabs" role="group" aria-label="{{settingsTabs}}"><button id="tab0" aria-pressed="true">{{tabMatch}}</button><button id="tab1" aria-pressed="false">{{tabGame}}</button><button id="tab2" aria-pressed="false">{{tabCpu}}</button><button id="tab3" aria-pressed="false">{{tabNeural}}</button><button id="tab4" aria-pressed="false">{{tabShow}}</button><button id="tab5" aria-pressed="false">{{tabRecords}}</button></div>
@@ -27,7 +27,7 @@
         <div id="np"><button id="np1" data-n="1">1</button><button id="np2" data-n="2">2</button><button id="np3" data-n="3">3</button><button id="np4" data-n="4">4</button></div>
         <div id="slots"></div>
         <p id="weightsnote"></p>
-        <div class="rule"><label>{{minChain}}<select id="minchain"></select></label><p id="minchainnote"></p></div>
+        <div class="rule"><label>{{minChain}}<input type="range" id="minchain"><b id="minchainv"></b></label><p id="minchainnote"></p></div>
         <p id="ctl"></p>
 </section>
 <section class="panel" id="panel1" hidden>

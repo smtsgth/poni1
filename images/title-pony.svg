@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 100">
+  <!-- the pony made of jelly, left of the title -->
+  <g stroke="#2a1638" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M22 58C4 52 2 72 8 88c4-8 8-8 14-12z" fill="#7fe3ee"/>
+    <path d="M30 74v16q0 5 6 5h3q5 0 5-5V78M70 76v14q0 5 6 5h3q5 0 5-5V72" fill="#ff8fb3"/>
+    <path d="M58 24C54 8 60 4 66 6c6 3 8 8 9 13zM88 18c2-10 8-14 13-11 5 4 3 12-1 19z" fill="#ff8fb3"/>
+    <path d="M20 66c0-14 14-16 28-17 4-22 16-33 34-33 20 0 32 13 32 30 0 15-10 24-24 25-1 11-10 15-34 15-24 0-36-4-36-20z" fill="#ff8fb3"/>
+    <path d="M84 14C70 4 50 14 47 30c-3 8-9 10-13 18 8 3 15 1 19-5 6 0 9-5 9-10 8 0 12-6 11-11 6 1 10-3 11-8z" fill="#7fe3ee"/>
+  </g>
+  <ellipse cx="77" cy="44" rx="4.5" ry="7" fill="#2a1638"/><ellipse cx="100" cy="44" rx="4.5" ry="7" fill="#2a1638"/>
+  <circle cx="78.5" cy="41" r="1.8" fill="#fff"/><circle cx="101.5" cy="41" r="1.8" fill="#fff"/>
+  <path d="M84 54q5 6 10 0" fill="none" stroke="#2a1638" stroke-width="3" stroke-linecap="round"/>
+  <ellipse cx="70" cy="55" rx="5" ry="3" fill="#ff5d8f"/><ellipse cx="106" cy="55" rx="4.5" ry="3" fill="#ff5d8f"/>
+  <ellipse cx="34" cy="60" rx="8" ry="4" fill="#fff" opacity=".7" transform="rotate(-18 34 60)"/>
+</svg>

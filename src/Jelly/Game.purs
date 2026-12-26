@@ -32,7 +32,7 @@ import Effect.Ref as Ref
 import FFI.Browser as B
 import FFI.Worker as W
 import Jelly.AI (brainOf, classicPlan, neuralPlan, traits)
-import Jelly.App (App, applyTile, ensurePairs, envOf, firstHuman, modifyBoard, padIdle, relayout, ruleOf, seatsInPlay, weightsOf, withView)
+import Jelly.App (App, applyTile, ensurePairs, envOf, firstHuman, loadSeatStyles, modifyBoard, padIdle, relayout, ruleOf, seatsInPlay, stylesOf, weightsOf, withView)
 import Jelly.Brains (openBrain)
 import Jelly.Config (answeredPauseMs, lookAheadWaitMs, neuralLevel, seedMax)
 import Jelly.Core (Board, Phase(..))
@@ -41,7 +41,7 @@ import Jelly.Ids as Id
 import Jelly.Logic (Action(..), Ev(..), Step, Thought, input, newBoard, resetBoard, update, Env)
 import Jelly.Look (resultDelayMs, tiles)
 import Jelly.Music as Music
-import Jelly.Players (Seat(..), assignKeys, boardLabel, cpuLevel, cpuName, playerName)
+import Jelly.Players (Seat(..), assignKeys, boardLabel, cpuLevel, cpuName, isOrdinary, playerName)
 import Jelly.Practice (learnFrom, pausePracticeForPlay, rememberGame)
 import Jelly.Records (Replay, emptyTotals)
 import Jelly.Records as Records
@@ -106,7 +106,8 @@ think app t = do
         { idx: t.idx, qi: t.qi, think: brain.think, minChain: ruleOf g, explore: brain.explore, seed: t.seed, cur: t.cur, nx: t.nx, grid: t.grid, net: brain.net }
       Nothing -> answer (neuralPlan (ruleOf g) brain t.grid t.cur t.nx t.seed)
   else do
-    let tr = traits g.styles t.lv
+    styles <- stylesOf app t.idx
+    let tr = traits styles t.lv
     case mw of
       Just w -> W.post w $ writeRequest $ Read
         { idx: t.idx, qi: t.qi, minChain: ruleOf g, seed: t.seed, cur: t.cur, nx: t.nx, coming: t.coming, grid: t.grid, traits: tr }
@@ -132,6 +133,7 @@ thinker app = Ref.read app.thinker >>= case _ of
 settle :: App -> Placed -> Effect Unit
 settle app p = do
   g <- Ref.read app.g
+  styles <- stylesOf app p.idx
   modifyBoard app p.idx \b -> case b.ai of
     Just a | b.qi == p.qi && b.alive ->
       let
@@ -139,7 +141,7 @@ settle app p = do
         left
           | lv == neuralLevel = answeredPauseMs
           | g.quick = 0.0
-          | otherwise = max 0.0 ((traits g.styles lv).delay + g.wait - (a.t + lookAheadWaitMs))
+          | otherwise = max 0.0 ((traits styles lv).delay + g.wait - (a.t + lookAheadWaitMs))
       in
         b { ai = Just a { x = p.x, r = p.r, feat = p.feat, t = max a.t (-left) }, aim = map (_ { feat = p.feat }) b.aim }
     _ -> b
@@ -187,6 +189,7 @@ build app = do
     Just id | seat == Cpu neuralLevel -> map (_ { learn = false }) <$> openBrain id
     _ -> pure Nothing
   Ref.write chosen app.chosen
+  loadSeatStyles app
   clearBoards
   labels <- for (zip idxs (zip seats keys)) \(Tuple i (Tuple seat k)) -> do
     name <- cpuNameAt app i (cpuLevel seat)
@@ -216,12 +219,18 @@ setOut app bs vs = do
   applyTile app
   relayout app
 
--- | What the CPU of level `lv` at board `i` is called: by its strength, or by the name of the
--- | weights if its seat has chosen some (Nothing: a person).
+-- | What the CPU of level `lv` at board `i` is called: by its strength, with the name of the kept
+-- | settings if its seat has chosen some, or by the name of its weights in the same way
+-- | (Nothing: a person).
 cpuNameAt :: App -> Int -> Maybe Int -> Effect (Maybe String)
 cpuNameAt app i lv = do
   chosen <- Ref.read app.chosen
-  pure (map (\l -> maybe (cpuName l) _.name (join (chosen !! i))) lv)
+  own <- Ref.read app.seatStyles
+  g <- Ref.read app.g
+  for lv \l -> case join (chosen !! i), join (g.seatSets !! i) of
+    Just m, _ -> pure m.name
+    _, Just k | isOrdinary (Cpu l) && isJust (join (own !! i)) -> T.cpuWithSet (cpuName l) <$> S.get (S.slotNameChoice k)
+    _, _ -> pure (cpuName l)
 
 -- ---- flow ----
 
