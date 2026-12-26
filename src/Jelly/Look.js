@@ -11,5 +11,5 @@ export const {
   headerHeight, widthPerHeight, minBoardHeight, manyBoards, manyBoardsDpr, previewShare,
   hugeGarbage, largeGarbage, hugeIconsMax, narrowColumns, pictureMin, pictureMaxWidth,
   pictureMaxHeight, unitsAcross, unitMin, unitMax, tiles,
-  resultDelayMs, saidMs, bubbleGap
+  resultDelayMs, replayEndMs, saidMs, bubbleGap
 } = look;

@@ -180,7 +180,7 @@ renderRanking app who c = do
     kept <- Records.hasReplay e.replay
     button <- plainButton (if kept then T.watch else T.noReplay)
     D.setDisabled button (not kept)
-    D.onClick button (Records.loadReplay e.replay >>= traverse_ (watch app))
+    D.onClick button (Records.loadReplay e.replay >>= traverse_ (watch app (showSetup app *> showTab recordsTab)))
     D.appendTo row button
     D.appendTo list row
   renderTotals records.totals

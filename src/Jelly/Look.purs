@@ -240,10 +240,13 @@ foreign import narrowColumns :: Int
 
 -- ---- messages ----
 
--- | How long after the last board is lost the winner's result is shown, and how long a button
--- | says that it has done its work (ms).
+-- | How long after the last board is lost the winner's result is shown (ms).
 foreign import resultDelayMs :: Int
 
+-- | How long the end of a replay stays on screen (ms).
+foreign import replayEndMs :: Int
+
+-- | How long a button says that it has done its work (ms).
 foreign import saidMs :: Int
 
 -- | The room between the bubble of an explanation and what it is about, and at the window's

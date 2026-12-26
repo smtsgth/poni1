@@ -57,8 +57,9 @@ type G =
       )
   }
 
--- | A replay being shown: where each board stands, and how many times faster it runs.
-type Watching = { replay :: Replay, cursors :: Array Cursor, speed :: Int }
+-- | A replay being shown: where each board stands, how many times faster it runs, and what
+-- | follows once its end has been seen.
+type Watching = { replay :: Replay, cursors :: Array Cursor, speed :: Int, after :: Effect Unit }
 
 -- | What the seat of a CPU has chosen for it: weights if it is a neural one, a kept set of
 -- | settings if it is an ordinary one (Nothing: it plays by what is in use).

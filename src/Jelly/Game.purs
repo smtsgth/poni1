@@ -38,7 +38,7 @@ import Jelly.Core (Board, Phase(..))
 import Jelly.Dom as D
 import Jelly.Ids as Id
 import Jelly.Logic (Action(..), Ev(..), Step, Thought, input, newBoard, resetBoard, update, Env)
-import Jelly.Look (resultDelayMs)
+import Jelly.Look (replayEndMs, resultDelayMs)
 import Jelly.Music as Music
 import Jelly.Players (assignKeys, boardLabel, cpuLevel, playerName)
 import Jelly.Practice (learnFrom, pausePracticeForPlay, rememberGame)
@@ -268,15 +268,16 @@ passTime app dt = do
 
 -- ---- replays ----
 
--- | Show a kept game: boards of its own, their queues of pairs, and no one at the keys.
-watch :: App -> Replay -> Effect Unit
-watch app replay = do
+-- | Show a kept game: boards of its own, their queues of pairs, and no one at the keys. `after`
+-- | is done when it has ended, unless it was left before.
+watch :: App -> Effect Unit -> Replay -> Effect Unit
+watch app after replay = do
   A.init
   clearBoards
   vs <- for replay.boards (makeBoard <<< _.name)
   Ref.write [] app.tapes
   Ref.write (mapWithIndex (\i _ -> readQueue i replay.pairs) replay.boards) app.pairs
-  Ref.write (Just { replay, cursors: map (const newCursor) replay.boards, speed: 1 }) app.watching
+  Ref.write (Just { replay, cursors: map (const newCursor) replay.boards, speed: 1, after }) app.watching
   setOut app (mapWithIndex (\i _ -> newBoard i Nothing (i + 1)) replay.boards) vs
   begin app (replayEnv app replay)
 
@@ -305,6 +306,10 @@ replayFrame app dt = do
       forWithIndex_ w.replay.boards \i log -> do
         modifyBoard app i (finalBoard log)
         withView app i (_ `banner` T.replayEnd)
+      D.after replayEndMs do
+        g <- Ref.read app.g
+        watching <- Ref.read app.watching
+        unless g.running (for_ watching _.after)
 
 -- | Keep a finished game in the records, those of people and those of CPUs. `winner` is the board
 -- | that won a match, if one did.

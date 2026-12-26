@@ -115,6 +115,7 @@
   "hugeIconsMax": 6,
   "narrowColumns": 2,
   "resultDelayMs": 900,
+  "replayEndMs": 1800,
   "saidMs": 1200,
   "bubbleGap": 8,
   "pictureMin": 320,
