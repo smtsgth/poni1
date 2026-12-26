@@ -18,7 +18,7 @@ module Jelly.Game
 
 import Prelude
 
-import Data.Array (filter, find, length, mapWithIndex, modifyAt, null, replicate, updateAt, zip, zipWith, (!!), (..))
+import Data.Array (filter, find, length, mapWithIndex, modifyAt, replicate, updateAt, zip, zipWith, (!!), (..))
 import Data.Foldable (foldl, for_, traverse_)
 import Data.FoldableWithIndex (forWithIndex_)
 import Data.Int (floor, toNumber)
@@ -306,7 +306,7 @@ replayFrame app dt = do
         modifyBoard app i (finalBoard log)
         withView app i (_ `banner` T.replayEnd)
 
--- | Keep a finished game in the records (only people's boards count). `winner` is the board
+-- | Keep a finished game in the records, those of people and those of CPUs. `winner` is the board
 -- | that won a match, if one did.
 keepRecords :: App -> Maybe Int -> Effect Unit
 keepRecords app winner = do
@@ -316,17 +316,22 @@ keepRecords app winner = do
   pairs <- Ref.read app.pairs
   date <- B.today
   let
-    people = filter (\(Tuple b _) -> isNothing b.cpu) (zip bs tapes)
-    entry (Tuple b t) =
-      { replay: 0, board: b.idx, date, players: g.players
+    entry (Tuple b t) name =
+      { replay: 0, board: b.idx, name, date, players: g.players
       , result: if g.players == 1 then 0 else case winner of
           Just w -> if w == b.idx then 1 else -1
           Nothing -> 0
       , score: b.score, chain: b.maxChain, sent: t.sent, big: t.big, groups: t.groups
       , popped: t.popped, clears: t.clears, secs: floor (g.elapsed / 1000.0)
       }
-    counted = foldl (\sum (Tuple _ t) -> zipWith (+) sum (finalChains t)) emptyTotals.chains people
-  unless (null people) $ Records.add (map entry people) counted
+    playedBy isTheirs = do
+      let theirs = filter (\(Tuple b _) -> isTheirs b) (zip bs tapes)
+      -- (a person's board needs no name: whose it was is plain)
+      entries <- for theirs \x@(Tuple b _) -> entry x <<< fromMaybe "" <$> traverse (cpuNameAt app b.idx) b.cpu
+      pure { entries, chains: foldl (\sum (Tuple _ t) -> zipWith (+) sum (finalChains t)) emptyTotals.chains theirs }
+  people <- playedBy (isNothing <<< _.cpu)
+  cpus <- playedBy (isJust <<< _.cpu)
+  Records.add { people, cpus }
     { id: 0, length: floor g.elapsed, minChain: ruleOf g, pop: floor g.pop, drop: floor g.drop, pairs: writeQueues pairs, boards: zipWith finalLog bs tapes }
 
 -- | How a game stands: still going, a lone player's game over, a winner, or a draw.

@@ -118,7 +118,10 @@ setupSlot = "setupslot"
 pauseSlot :: String
 pauseSlot = "pauseslot"
 
--- | The records' tab: its kinds, its list and totals; and the speed of a replay.
+-- | The records' tab: whose, its kinds, its list and totals; and the speed of a replay.
+recordWho :: String
+recordWho = "recwho"
+
 recordKinds :: String
 recordKinds = "reccats"
 

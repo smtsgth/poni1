@@ -151,10 +151,13 @@ body:has(#ov:not([hidden]) #setup:not([hidden])) .pad,body:has(#pov:not([hidden]
 #panel5{height:100%;min-height:0;gap:4px}
 #reclist{flex:1;min-height:80px;overflow:auto;width:100%;max-width:640px;margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:3px}
 #reclist li{display:grid;grid-template-columns:2.6em 1fr auto auto auto;gap:8px;align-items:center;background:#fff;color:#2a1638;border-radius:10px;padding:2px 8px;font-size:13px;font-weight:800}
-.ovb #reclist button,.ovb #reccats button{min-height:30px;padding:0 10px;font-size:12px;box-shadow:none}
-.ovb #reccats button{background:#fff;border:2px solid #ffc2d3}
-.ovb #reccats button[aria-pressed=true]{background:#ffd23f;border-color:#2a1638}
-#reccats{gap:4px}
+#reclist.named li{grid-template-columns:2.6em 7em 1fr auto auto auto}
+#reclist li.empty{display:block;margin:auto;padding:24px 28px;border:3px dashed #ffc2d3;border-radius:18px;font-size:17px;line-height:1.7;text-align:center;white-space:pre-line}
+#rectotals:empty{display:none}
+.ovb #reclist button,.ovb #reccats button,.ovb #recwho button{min-height:30px;padding:0 10px;font-size:12px;box-shadow:none}
+.ovb #reccats button,.ovb #recwho button{background:#fff;border:2px solid #ffc2d3}
+.ovb #reccats button[aria-pressed=true],.ovb #recwho button[aria-pressed=true]{background:#ffd23f;border-color:#2a1638}
+#reccats,#recwho{gap:4px}
 #panel5 p{font-size:12px;line-height:1.5}
 #speeds{gap:4px;margin-top:4px}
 .side #speeds button{min-width:44px;padding:0 6px}
@@ -178,6 +181,12 @@ body:has(#ov:not([hidden]) #setup:not([hidden])) .pad,body:has(#pov:not([hidden]
   #setup h2{font-size:28px;gap:6px}
   #setup h2 img{height:42px}
   .ovb{gap:6px}
+  #reclist.named li{grid-template-columns:2.6em 1fr auto auto;row-gap:0}
+  #reclist.named :is(span:nth-child(1),button){grid-row:1/3}
+  #reclist.named :is(span:nth-child(3),span:nth-child(5)){grid-row:2;font-weight:500}
+  #reclist.named span:nth-child(3){grid-column:2}
+  #reclist.named span:nth-child(5){grid-column:3}
+  #reclist.named button{grid-column:4}
 }
 @media(prefers-reduced-motion:reduce){
   .pad button:active{transform:none}

@@ -9,6 +9,6 @@ export const {
   learnFixed, learnOn, learnOff, builtinWeights, newWeights, imitationWeights, practiceStopped,
   learningReset, deleted, savedAll, noWeightsInFile, practicePointsBreak, practiceInterrupted,
   needsWorker, workerStopped, recordScore, recordChain, recordSent, recordBig, recordGroups,
-  recordPopped, recordClears, noRecords, watch, matchAlone, chainTotalsBreak, replayEnd, noReplay,
+  recordPopped, recordClears, noRecords, noCpuRecords, noneOfKind, cpus, watch, matchAlone, chainTotalsBreak, replayEnd, noReplay,
   depths, save, saved, load, loaded, patterns
 } = text;

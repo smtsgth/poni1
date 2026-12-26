@@ -1,19 +1,19 @@
--- | What is kept of the games people have played: the best of them by several measures, the
--- | totals, and a replay of every game that is among the best.
+-- | What is kept of the games played, for people and for CPUs apart: the best of them by several
+-- | measures, the totals, and a replay of every game that is among the best.
 -- |
 -- | A replay holds, for each board, where and when each pair was set down, and the grid
 -- | after garbage fell; the rules work out the rest again when it is played
 -- | (`Jelly.Replay`). All of it is plain text in the browser's storage.
 module Jelly.Records
   ( Move, Patch, BoardLog, Replay, Entry, Totals, Records
-  , Category, categories, ranking
+  , Who(..), Played, Category, categories, ranking
   , emptyTotals, load, add, hasReplay, loadReplay
   ) where
 
 import Prelude
 
 import Data.Array as Array
-import Data.Array (concatMap, drop, elem, filter, foldl, length, mapMaybe, mapWithIndex, nub, sort, sortBy, take, uncons, zipWith, (!!), (..))
+import Data.Array (any, concatMap, drop, elem, filter, foldl, mapMaybe, mapWithIndex, nub, null, sort, sortBy, take, uncons, zipWith, (!!), (..))
 import Data.Foldable (for_)
 import Data.Int (fromString)
 import Data.Maybe (Maybe(..), fromMaybe)
@@ -40,10 +40,10 @@ type BoardLog = { name :: String, end :: Int, score :: Int, moves :: Array Move,
 -- | the game took `length` ms.
 type Replay = { id :: Int, length :: Int, minChain :: Int, pop :: Int, drop :: Int, pairs :: String, boards :: Array BoardLog }
 
--- | How a person's board did in one game. `result` is 1 for a win, -1 for a loss and 0 for
+-- | How a board did in one game. `name` is what a CPU was called ("" for a person). `result` is 1 for a win, -1 for a loss and 0 for
 -- | a draw or a game alone.
 type Entry =
-  { replay :: Int, board :: Int, date :: String, players :: Int, result :: Int
+  { replay :: Int, board :: Int, name :: String, date :: String, players :: Int, result :: Int
   , score :: Int, chain :: Int, sent :: Int, big :: Int, groups :: Int, popped :: Int, clears :: Int, secs :: Int
   }
 
@@ -52,6 +52,11 @@ type Entry =
 type Totals = { games :: Int, wins :: Int, losses :: Int, popped :: Int, sent :: Int, clears :: Int, secs :: Int, chains :: Array Int }
 
 type Records = { totals :: Totals, entries :: Array Entry, next :: Int }
+
+-- | Whose records.
+data Who = People | Cpus
+
+derive instance eqWho :: Eq Who
 
 type Category = { name :: String, value :: Entry -> Int, say :: Int -> String }
 
@@ -75,46 +80,68 @@ emptyTotals = { games: 0, wins: 0, losses: 0, popped: 0, sent: 0, clears: 0, sec
 
 -- ---- storage ----
 
-recordsKey :: String
-recordsKey = "jelly-records"
+recordsKey :: Who -> String
+recordsKey = case _ of
+  People -> "jelly-records"
+  Cpus -> "jelly-records-cpu"
 
 replayKey :: Int -> String
 replayKey id = "jelly-replay-" <> show id
 
-load :: Effect Records
-load = read <$> storeGet recordsKey ""
+load :: Who -> Effect Records
+load who = read <$> storeGet (recordsKey who) ""
 
--- | Keep a finished game: its people's results (their `replay` is filled in here), what they
--- | add to the totals, and the replay if any of them is among the best. Replays of games
--- | that have dropped off every list are thrown away.
-add :: Array Entry -> Array Int -> Replay -> Effect Unit
-add new chains replay = do
-  old <- load
+-- | What the boards of one kind did in a finished game: their results (`replay` is filled in
+-- | by `add`), and their chains counted by length.
+type Played = { entries :: Array Entry, chains :: Array Int }
+
+-- | Keep a finished game: the results of its people and its CPUs, what they add to the totals,
+-- | and the replay if any of them is among the best. Replays of games that have dropped off
+-- | every list are thrown away.
+add :: { people :: Played, cpus :: Played } -> Replay -> Effect Unit
+add new replay = do
+  oldPeople <- load People
+  oldCpus <- load Cpus
   let
-    id = old.next
-    entries = old.entries <> map (_ { replay = id }) new
-    best = concatMap (\c -> ranking c entries) categories
-    kept = filter (\e -> best `has` e) entries
-    ids list = nub (map _.replay list)
-    t = old.totals
-    totals = foldl tally (t { games = t.games + 1, chains = zipWith (+) t.chains chains }) new
+    id = max oldPeople.next oldCpus.next
+    people = include id new.people oldPeople
+    cpus = include id new.cpus oldCpus
+    -- in the order they stay in while there is room: people's games, then those of CPUs alone,
+    -- the newest first
+    kept = nub (newest people <> newest cpus)
   -- make room first, so that the lists themselves are always stored
-  for_ (ids old.entries) \i -> unless (i `elem` ids kept) $ storeRemove (replayKey i)
-  storeSet recordsKey (write { totals, entries: kept, next: id + 1 })
-  when (id `elem` ids kept) do
-    let text = writeReplay (replay { id = id })
-    trim (replayBudget - String.length text) (Array.reverse (sort (filter (_ /= id) (ids kept))))
-    storeSet (replayKey id) text
+  for_ (newest oldPeople <> newest oldCpus) \i -> unless (i `elem` kept) $ storeRemove (replayKey i)
+  unless (null new.people.entries) $ storeSet (recordsKey People) (write people)
+  unless (null new.cpus.entries) $ storeSet (recordsKey Cpus) (write cpus)
+  let text = writeReplay (replay { id = id })
+  fits <- trim id (String.length text) replayBudget kept
+  when fits $ storeSet (replayKey id) text
   where
-  -- the newest replays stay as long as they fit; older ones are thrown away
-  trim room list = for_ (uncons list) \{ head: i, tail } -> do
-    size <- String.length <$> storeGet (replayKey i) ""
-    when (size > room) $ storeRemove (replayKey i)
-    trim (if size > room then room else room - size) tail
-  has list e = length (filter (\o -> o.replay == e.replay && o.board == e.board) list) > 0
-  tally t e = t
-    { wins = t.wins + (if e.result > 0 then 1 else 0), losses = t.losses + (if e.result < 0 then 1 else 0)
-    , popped = t.popped + e.popped, sent = t.sent + e.sent, clears = t.clears + e.clears, secs = t.secs + e.secs
+  newest r = Array.reverse (sort (nub (map _.replay r.entries)))
+  -- the replays that no longer fit are thrown away; says whether there is room for the new one
+  trim id size room list = case uncons list of
+    Nothing -> pure false
+    Just { head: i, tail } -> do
+      n <- if i == id then pure size else String.length <$> storeGet (replayKey i) ""
+      let fits = n <= room
+      unless (fits || i == id) $ storeRemove (replayKey i)
+      rest <- trim id size (if fits then room - n else room) tail
+      pure (if i == id then fits else rest)
+
+-- | The records with one more game, number `id`, in them: only what is among the best stays
+-- | in the list. (A game that had no such board changes nothing.)
+include :: Int -> Played -> Records -> Records
+include id new old
+  | null new.entries = old
+  | otherwise = { totals: foldl tally (t { games = t.games + 1, chains = zipWith (+) t.chains new.chains }) new.entries, entries: filter isBest entries, next: id + 1 }
+  where
+  t = old.totals
+  entries = old.entries <> map (_ { replay = id }) new.entries
+  best = concatMap (\c -> ranking c entries) categories
+  isBest e = any (\o -> o.replay == e.replay && o.board == e.board) best
+  tally sum e = sum
+    { wins = sum.wins + (if e.result > 0 then 1 else 0), losses = sum.losses + (if e.result < 0 then 1 else 0)
+    , popped = sum.popped + e.popped, sent = sum.sent + e.sent, clears = sum.clears + e.clears, secs = sum.secs + e.secs
     }
 
 -- | Whether a game's replay is still kept (the oldest go when there are too many).
@@ -149,6 +176,7 @@ write r = joinWith "\n" ([ head_, commas t.chains ] <> map entry r.entries)
   t = r.totals
   head_ = commas [ r.next, t.games, t.wins, t.losses, t.popped, t.sent, t.clears, t.secs ]
   entry e = plain e.date <> "|" <> commas [ e.replay, e.board, e.players, e.result, e.score, e.chain, e.sent, e.big, e.groups, e.popped, e.clears, e.secs ]
+    <> (if e.name == "" then "" else "|" <> plain e.name)
 
 read :: String -> Records
 read s =
@@ -167,10 +195,12 @@ read s =
     }
   where
   entry line = case fields line of
-    [ date, rest ] -> case numbers rest of
-      [ replay, board, players, result, score, chain, sent, big, groups, popped, clears, secs ] ->
-        Just { date, replay, board, players, result, score, chain, sent, big, groups, popped, clears, secs }
-      _ -> Nothing
+    [ date, rest ] -> resultOf date "" rest
+    [ date, rest, name ] -> resultOf date name rest
+    _ -> Nothing
+  resultOf date name rest = case numbers rest of
+    [ replay, board, players, result, score, chain, sent, big, groups, popped, clears, secs ] ->
+      Just { date, name, replay, board, players, result, score, chain, sent, big, groups, popped, clears, secs }
     _ -> Nothing
 
 writeReplay :: Replay -> String

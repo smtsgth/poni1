@@ -134,13 +134,20 @@ showSetup app = do
 
 -- ---- the records ----
 
--- | The records' tab is filled when it is opened: a button for each measure, the best games
--- | by the one chosen, each with a way to watch it, and the totals.
+-- | The records' tab is filled when it is opened: whose records, a button for each measure, the
+-- | best games by the one chosen, each with a way to watch it, and the totals.
 wireRecords :: App -> Effect Unit
 wireRecords app = do
+  whose <- Ref.new Records.People
   chosen <- Ref.new 0
+  who <- D.byId Id.recordWho
   kinds <- D.byId Id.recordKinds
-  let render = Ref.read chosen >>= \i -> for_ (Records.categories !! i) (renderRanking app)
+  let
+    render = do
+      w <- Ref.read whose
+      i <- Ref.read chosen
+      for_ (Records.categories !! i) (renderRanking app w)
+  void $ buttonRow who [ Tuple T.human Records.People, Tuple T.cpus Records.Cpus ] (Just Records.People) \w -> Ref.write w whose *> render
   void $ buttonRow kinds (mapWithIndex (\i c -> Tuple c.name i) Records.categories) (Just 0) \i -> Ref.write i chosen *> render
   D.onClickId (Id.tabButton recordsTab) render
   speeds <- D.byId Id.speedButtons
@@ -154,16 +161,23 @@ wireRecords app = do
       D.setHiddenId Id.speedBox false
       pressSpeed w.speed
 
-renderRanking :: App -> Records.Category -> Effect Unit
-renderRanking app c = do
-  records <- Records.load
+renderRanking :: App -> Records.Who -> Records.Category -> Effect Unit
+renderRanking app who c = do
+  records <- Records.load who
   list <- D.byId Id.recordList
   D.clear list
+  D.setAttr list "class" (if who == Records.Cpus then "named" else "")
   let best = Records.ranking c records.entries
-  when (null best) $ D.create "li" [] T.noRecords >>= D.appendTo list
+  when (null best) do
+    let
+      why
+        | records.totals.games > 0 = T.noneOfKind
+        | who == Records.People = T.noRecords
+        | otherwise = T.noCpuRecords
+    D.create "li" [ Tuple "class" "empty" ] why >>= D.appendTo list
   for_ (mapWithIndex Tuple best) \(Tuple i e) -> do
     row <- D.create "li" [] ""
-    for_ [ show (i + 1), c.say (c.value e), T.match e, e.date ] \text -> D.create "span" [] text >>= D.appendTo row
+    for_ ([ show (i + 1), c.say (c.value e) ] <> (if who == Records.Cpus then [ e.name ] else []) <> [ T.match e, e.date ]) \text -> D.create "span" [] text >>= D.appendTo row
     kept <- Records.hasReplay e.replay
     button <- plainButton (if kept then T.watch else T.noReplay)
     D.setDisabled button (not kept)
@@ -173,10 +187,13 @@ renderRanking app c = do
   let t = records.totals
   totals <- D.byId Id.recordTotals
   D.clear totals
-  D.create "div" [] (T.totals t) >>= D.appendTo totals
   let
     counted = mapWithIndex (\i n -> { length: if i == chainCounts - 1 then T.orLonger chainCounts else show (i + 1), count: n }) t.chains
-  D.create "div" [] (T.chainTotals (filter (\x -> x.count > 0) counted)) >>= D.appendTo totals
+    made = filter (\x -> x.count > 0) counted
+    line text = D.create "div" [] text >>= D.appendTo totals
+  -- nothing to add up says nothing
+  when (t.games > 0) $ line (T.totals t)
+  unless (null made) $ line (T.chainTotals made)
 
 -- ---- the side panel ----
 

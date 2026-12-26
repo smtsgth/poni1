@@ -423,9 +423,17 @@ times n = fill patterns.times [ v "n" (show n) ]
 
 foreign import noRecords :: String
 
+foreign import noCpuRecords :: String
+
+-- | For a measure in which no game so far has anything.
+foreign import noneOfKind :: String
+
+-- | The CPUs together, as the button for their records.
+foreign import cpus :: String
+
 foreign import watch :: String
 
--- | How a game went for the person: alone, won, lost or drawn.
+-- | How a game went for the player: alone, won, lost or drawn.
 match :: forall r. { players :: Int, result :: Int | r } -> String
 match m
   | m.players <= 1 = matchAlone
