@@ -65,7 +65,7 @@ import Foreign (Foreign, readString, unsafeToForeign)
 import Foreign.Index (readProp)
 import Foreign.Keys (keys)
 import Jelly.Config (defaultSfxVolume, defaultVolume)
-import Jelly.SoundMix (Beep, Wave(..), compRatio, compThreshold, hatNoise, instrument, kickSound, snareBody, snareNoise)
+import Jelly.SoundMix (Beep, compRatio, compThreshold, hatNoise, instrument, kickSound, snareBody, snareNoise)
 import Promise.Aff (toAffE)
 import Web.DOM.Document (createElement)
 import Web.DOM.Element (setAttribute)
@@ -173,12 +173,6 @@ setSfxVolume v = do
 
 -- ---- sound effects ----
 
-waveName :: Wave -> String
-waveName = case _ of
-  Sine -> "sine"
-  Triangle -> "triangle"
-  Square -> "square"
-
 -- | Play a beep. The volume falls exponentially to nearly zero, so there is no click at
 -- | the end.
 beep :: Beep -> Effect Unit
@@ -186,7 +180,7 @@ beep { hz: f, sec: d, wave: ty, vol: v, slide } = withGraph \g -> do
   o <- W.createOscillator g.ac
   gn <- W.createGain g.ac
   t <- W.currentTime g.ac
-  W.setType o (waveName ty)
+  W.setType o ty
   W.setValueAtTime (W.param "frequency" o) f t
   when (slide > 0.0) $ W.expRamp (W.param "frequency" o) (f * slide) (t + d)
   W.setValueAtTime (W.param "gain" gn) v t

@@ -1,0 +1,103 @@
+// Checks data/*.json before a build: the compiler cannot see inside those files. Every value
+// a module takes from them (`foreign import name :: Type` in src/Jelly/X.purs, listed in
+// X.js) must be there and be of that type, and nothing may be in a file that no module takes.
+import { readFileSync, readdirSync } from "node:fs";
+
+const root = new URL("../", import.meta.url);
+const read = path => readFileSync(new URL(path, root), "utf8");
+const modules = readdirSync(new URL("src/Jelly/", root)).filter(f => f.endsWith(".purs")).map(f => f.slice(0, -5));
+const problems = [];
+
+// A top-level declaration runs on over the lines that are indented.
+const declarations = (text, start) =>
+  [...text.replace(/--.*/g, "").matchAll(new RegExp(`^${start}((?:.*\\n)(?:[ \\t]+.*\\n)*)`, "gm"))];
+
+// ---- types, read into functions that check a value and note what is wrong ----
+
+const wrong = (path, wanted, v) => problems.push(`${path}: should be ${wanted}, but is ${JSON.stringify(v) ?? "missing"}`);
+const plain = {
+  Int: (v, path) => { if (!Number.isInteger(v)) wrong(path, "a whole number", v); },
+  Number: (v, path) => { if (typeof v !== "number") wrong(path, "a number", v); },
+  String: (v, path) => { if (typeof v !== "string") wrong(path, "text", v); },
+  Boolean: (v, path) => { if (typeof v !== "boolean") wrong(path, "true or false", v); },
+};
+
+const reader = (text, names) => {
+  const tokens = text.match(/[A-Za-z_]\w*|::|[{}(),]/g) ?? [];
+  let at = 0;
+  const atom = () => {
+    const t = tokens[at++];
+    if (t === "(") { const inner = type(); at++; return inner; }
+    if (t === "{") {
+      const fields = {};
+      while (tokens[at] !== "}") {
+        if (tokens[at] === ",") at++;
+        const name = tokens[at];
+        at += 2;
+        fields[name] = type();
+      }
+      at++;
+      return record(fields);
+    }
+    return names(t);
+  };
+  const type = () => {
+    const head = tokens[at];
+    const first = atom();
+    if (typeof first === "function" && !first.takes) return first;
+    if (!first.takes) throw new Error(`unknown type ${head}`);
+    return first.takes(atom());
+  };
+  return type();
+};
+
+const record = fields => (v, path) => {
+  if (typeof v !== "object" || v === null || Array.isArray(v)) return wrong(path, "a group of named values", v);
+  for (const [name, check] of Object.entries(fields)) check(v[name], `${path}.${name}`);
+  for (const name of Object.keys(v)) if (!(name in fields)) problems.push(`${path}.${name}: nothing uses this name`);
+};
+
+const list = { takes: check => (v, path) =>
+  Array.isArray(v) ? v.forEach((x, i) => check(x, `${path}[${i}]`)) : wrong(path, "a list", v) };
+
+// `type Name a = ...` of any module.
+const aliases = {};
+for (const m of modules)
+  for (const [, body] of declarations(read(`src/Jelly/${m}.purs`), "type ")) {
+    const [, name, arg, text] = body.match(/^(\w+)(?: (\w+))? =([^]*)/) ?? [];
+    if (name) aliases[name] ??= { arg, text };
+  }
+
+const lookUp = t => {
+  if (plain[t]) return plain[t];
+  if (t === "Array") return list;
+  const alias = aliases[t];
+  if (!alias) throw new Error(`unknown type ${t}`);
+  return alias.arg
+    ? { takes: check => reader(alias.text, u => (u === alias.arg ? check : lookUp(u))) }
+    : reader(alias.text, lookUp);
+};
+
+// ---- the files ----
+
+for (const m of modules) {
+  let js;
+  try { js = read(`src/Jelly/${m}.js`); } catch { continue; }
+  const types = Object.fromEntries(declarations(read(`src/Jelly/${m}.purs`), "foreign import ")
+    .map(([, d]) => [d.match(/^\w+/)[0], d.replace(/^\w+\s*::/, "")]));
+  for (const [, name, file] of js.matchAll(/^import (\w+) from "\.\.\/\.\.\/(data\/\w+\.json)"/gm)) {
+    const data = JSON.parse(read(file));
+    const list = js.match(new RegExp(`export const \\{([^}]*)\\} = ${name};`));
+    const used = list ? list[1].split(",").map(s => s.trim()).filter(Boolean) : [name];
+    const values = list ? data : { [name]: data };
+    for (const n of used)
+      if (types[n]) reader(types[n], lookUp)(values[n], `${file} ${n}`);
+      else problems.push(`${m}.js: ${n} has no type in ${m}.purs`);
+    for (const n of Object.keys(values)) if (!used.includes(n)) problems.push(`${file} ${n}: nothing uses this name`);
+  }
+}
+
+if (problems.length) {
+  console.error("data files:\n  " + problems.join("\n  "));
+  process.exit(1);
+}

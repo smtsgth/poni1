@@ -12,7 +12,7 @@ module Jelly.AI
   -- the teacher
   , teacherWorth
   -- the neural CPU
-  , Brain, Memory, brainOf, newNet, neuralPlan, learn, learnRate, rewardOf, deathReward
+  , Brain, Memory, brainOf, newNet, neuralPlan, learn, rewardOf
   -- the tactics
   , tactical, tacticPlan, classicPlan
   ) where
@@ -24,7 +24,7 @@ import Data.Foldable (maximum, minimum, sum)
 import Data.Int (floor, toNumber)
 import Data.Maybe (Maybe(..), fromMaybe, maybe)
 import Data.Tuple (Tuple(..))
-import Jelly.Config (Traits, buildWorth, deepAim, lookBeam, lookRoots, lostWorth, maxTries, neuralLevel, nextTallFrom, nextTallPenalty, noRating, ordinaryClearPoints, quickPauseMs, sideLinkWorth, spawnTallFrom, spawnTallPenalty, stackLinkWorth, strongLevel, strongTraits, tacticLevel, tacticLooks, tacticMix, tacticNoiseScale, tacticOrdinaryLooks, tallFrom, tallPenalty, teacherLevel, thinkBest, thinkLight, thinkStrong)
+import Jelly.Config (Traits, boardShare, buildWorth, chainWorth, classicBoardShare, clearedWorth, dangerChainWorth, deathReward, deepAim, discount, hiddenUnits, learningExplore, longChain, lookBeam, lookRoots, lostWorth, maxTries, neuralLevel, nextShare, nextTallFrom, nextTallPenalty, noRating, ordinaryClearPoints, popInDangerWorth, quickPauseMs, rewardMax, seedWeight, shortChainCost, shortPopCost, sideLinkWorth, spawnTallFrom, spawnTallPenalty, spreadPenalty, stackLinkWorth, strongLevel, strongLooks, strongTraits, tacticLevel, tacticLooks, tacticMix, tacticNoiseScale, tacticOrdinaryLooks, tallDanger, tallFrom, tallPenalty, teacherBeam, teacherLevel, teacherMix, teacherNextShare, thinkBest, thinkLight, thinkStrong, usualLooks, waysWeight)
 import Jelly.Core (AiPlan, Experience, Grid, Pair, Piece, cols, dxOf, firstRow, garb, nextRand, rows, spawnX, spawnY)
 import Jelly.Net (Net)
 import Jelly.Net as Net
@@ -111,35 +111,6 @@ counter grid cur p =
 -- | A placement judged: the grid left, its value and the chain it made, and the parts of
 -- | the value: what was cleared, the neighbours and the height.
 type Judged = { g :: IGrid, v :: Number, chain :: Int, pops :: Number, links :: Number, low :: Number }
-
--- | A chain worth going for scores its length squared times this, plus `clearedWorth`
--- | for each jelly it clears.
-chainWorth :: Int
-chainWorth = 160
-
-clearedWorth :: Int
-clearedWorth = 4
-
--- | A shorter pop is worth this in danger (or to a CPU that pops whatever it can), and costs
--- | otherwise.
-popInDangerWorth :: Number
-popInDangerWorth = 150.0
-
-shortPopCost :: Number
-shortPopCost = -30.0
-
--- | In danger, each link of a chain is worth this too.
-dangerChainWorth :: Int
-dangerChainWorth = 300
-
--- | Costs each row between the tallest and the shortest column.
-spreadPenalty :: Int
-spreadPenalty = 4
-
--- | How much the board a placement leaves counts beside the best the next pair could do
--- | from it (when the CPU reads ahead).
-classicBoardShare :: Number
-classicBoardShare = 0.5
 
 -- | Place a pair and score the board it leaves. The value rewards chains of 2 or more
 -- | (squared; only those long enough to be aimed at, or to send under 連鎖縛り), pops a
@@ -260,27 +231,6 @@ teacherRate f r
       in
         prior f + seedWeight * f' seedChainAt + waysWeight * f' seedWaysAt + popped
 
--- | A pop counts as worth doing only from a chain of this many (or when in danger);
--- | smaller early pops are penalised by `shortChainCost` per missing link, so the teacher
--- | waits and builds. 6 gave chains of about 6, 8 gives about 7 in 120-second games.
-longChain :: Int
-longChain = 8
-
-shortChainCost :: Number
-shortChainCost = 0.6
-
--- | The tallest column counts as dangerous above this share of the visible rows.
-tallDanger :: Number
-tallDanger = 0.7
-
--- | Reward (x feature 24) for a board where one more jelly could start a long chain.
-seedWeight :: Number
-seedWeight = 3.0
-
--- | Reward (x feature 25) for the number of ways such a chain could be started.
-waysWeight :: Number
-waysWeight = 1.0
-
 -- | What a placement is worth to the teacher once the next pair `nx` is taken into account:
 -- | the rating of the board plus, discounted, the best that `nx` could do from there.
 teacherWorth :: Array Number -> Result -> Pair -> Number
@@ -288,20 +238,11 @@ teacherWorth f r nx
   | at r.g spawnX spawnY >= 0 = teacherRate f r
   | otherwise = teacherRate f r + teacherNextShare * teacherBest r.g nx
 
--- | How much the best the next pair could do counts, against the rating of the board itself.
-teacherNextShare :: Number
-teacherNextShare = 0.6
-
 -- | The best rating over every placement of a pair on a grid.
 teacherBest :: IGrid -> Pair -> Number
 teacherBest g p = foldl (\b m -> case place g m p.a p.b of
   Nothing -> b
   Just r -> max b (teacherRate (features r) r)) lostWorth moves
-
--- | How many of the best-rated placements are also looked into with the next pair
--- | (the rest are not worth the time).
-beam :: Int
-beam = 4
 
 -- | The teacher's choice: the placement worth the most (`teacherWorth`) among those whose
 -- | board it rates best.
@@ -314,8 +255,8 @@ teacherPlan g0 cur nx =
         let
           f = features r
         in snoc acc { m, r, f, v0: teacherRate f r }) [] moves
-    -- the rating that the `beam`-th best placement has: worse ones are left out
-    cut = fromMaybe lostWorth (map _.v0 (sortBy (comparing (negate <<< _.v0)) options !! (beam - 1)))
+    -- the rating that the `teacherBeam`-th best placement has: worse ones are left out
+    cut = fromMaybe lostWorth (map _.v0 (sortBy (comparing (negate <<< _.v0)) options !! (teacherBeam - 1)))
     pick best o
       | o.v0 < cut = best
       | otherwise =
@@ -355,19 +296,6 @@ type Memory = { id :: Int, name :: String, net :: Net, games :: Int, learn :: Bo
 brainOf :: Int -> Memory -> Brain
 brainOf think m = { net: m.net, explore: if m.learn then learningExplore else 0.0, deep: true, think }
 
--- | How often a CPU that is still learning tries a random placement.
-learningExplore :: Number
-learningExplore = 0.03
-
--- | Size of each learning step.
-learnRate :: Number
-learnRate = 0.02
-
--- | How much the teacher's rating of a placement (`teacherRate`) counts, added
--- | to the network's own, when the CPU looks a pair ahead and is set to think hard.
-teacherMix :: Number
-teacherMix = 4.0
-
 -- | How many of the best-looking placements are looked into when thinking ahead: the
 -- | usual setting takes `usualLooks` and adds the teacher's rating, the strong one
 -- | `strongLooks` and the strongest all of them.
@@ -375,42 +303,14 @@ teacherMix = 4.0
 looks :: Int -> Int
 looks think = if think >= thinkBest then length moves else if think >= thinkStrong then strongLooks else usualLooks
 
-usualLooks :: Int
-usualLooks = 4
-
-strongLooks :: Int
-strongLooks = 6
-
--- | Looking ahead, a board's worth and the best board the next pair could make from it
--- | share the future between them.
-boardShare :: Number
-boardShare = 0.5
-
-nextShare :: Number
-nextShare = 0.5
-
--- | How much the future counts for compared with points now.
-discount :: Number
-discount = 0.95
-
 -- | Points scaled so that an ordinary clear is worth about 1, up to `rewardMax`.
 rewardOf :: Int -> Number
 rewardOf pts = min rewardMax (toNumber pts / ordinaryClearPoints)
-
-rewardMax :: Number
-rewardMax = 6.0
 
 -- | The points that draw the choice: under 連鎖縛り a chain too short to send garbage
 -- | counts for nothing, so the CPU would rather build on.
 gain :: Int -> Result -> Number
 gain minChain r = if r.chain >= minChain then rewardOf r.points else 0.0
-
--- | What running out of room is worth.
-deathReward :: Number
-deathReward = -3.0
-
-hiddenUnits :: Int
-hiddenUnits = 16
 
 newNet :: Int -> Net
 newNet seed = Net.init seed nFeatures hiddenUnits

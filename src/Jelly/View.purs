@@ -37,6 +37,7 @@ import Jelly.Dom (Element, appendTo, byId, clear, create, cssNumber, setHidden, 
 import Jelly.Gfx (CanvasEl, Ctx, getContext, newCanvas, setSize)
 import Jelly.Ids as Id
 import Jelly.Logic (Env)
+import Jelly.Look (headerHeight, hugeGarbage, hugeIconsMax, largeGarbage, manyBoards, manyBoardsDpr, minBoardHeight, narrowColumns, pageMargin, pageMaxWidth, previewShare, reserved, stageMargin, widthPerHeight)
 import Jelly.Render (Layers, drawBoard, drawNext, nextKey)
 import Unsafe.Coerce (unsafeCoerce)
 
@@ -69,7 +70,7 @@ boardsHost = byId Id.boards
 
 -- ---- layout (in CSS pixels unless noted) ----
 
--- | What the stylesheet (`index.html`) sets that the board sizes depend on: whether the
+-- | What the stylesheet (`css/style.css`) sets that the board sizes depend on: whether the
 -- | layout is the narrow one, the room the side panel and the gap beside it take, the gap
 -- | between boards, and what a board's padding and the gap before its preview add to its
 -- | width.
@@ -84,56 +85,6 @@ readCss = do
   wellPad <- cssNumber "--well-pad"
   previewGap <- cssNumber "--preview-gap"
   pure { narrow: narrow == 1.0, sidePanelRoom: sideWidth + stageGap, boardGap, wellPadding: 2.0 * wellPad + previewGap }
-
--- | The widest the boards and side panel get together, the margin left and right of the
--- | page and the space around the boards.
-pageMaxWidth :: Number
-pageMaxWidth = 1500.0
-
-pageMargin :: Number
-pageMargin = 32.0
-
-stageMargin :: Number
-stageMargin = 28.0
-
--- | Height kept for the rest of the page, for one or several boards, narrow or wide.
-reserved :: { narrowOne :: Number, narrowMany :: Number, wideOne :: Number, wideMany :: Number }
-reserved = { narrowOne: 300.0, narrowMany: 150.0, wideOne: 230.0, wideMany: 170.0 }
-
--- | Height of the name and garbage rows above each board.
-headerHeight :: { one :: Number, many :: Number }
-headerHeight = { one: 56.0, many: 66.0 }
-
--- | A board with its preview is about `widthPerHeight` of its height wide, plus the
--- | well's padding and the gap (`Css.wellPadding`).
-widthPerHeight :: Number
-widthPerHeight = 0.72
-
-minBoardHeight :: Number
-minBoardHeight = 150.0
-
--- | With this many boards or more, at most `manyBoardsDpr` device pixels are drawn for
--- | each CSS pixel, to keep drawing fast.
-manyBoards :: Int
-manyBoards = 3
-
-manyBoardsDpr :: Number
-manyBoardsDpr = 1.5
-
--- | The next-pair preview, as shares of the board's height.
-previewShare :: { width :: Number, height :: Number }
-previewShare = { width: 0.2, height: 0.54 }
-
--- | Garbage icons: a huge one stands for `hugeGarbage` jellies and a large one for
--- | `largeGarbage`; at most `hugeIconsMax` huge ones are shown.
-hugeGarbage :: Int
-hugeGarbage = 30
-
-largeGarbage :: Int
-largeGarbage = 6
-
-hugeIconsMax :: Int
-hugeIconsMax = 6
 
 -- | Remove every board from the page (before building new ones).
 clearBoards :: Effect Unit
@@ -174,10 +125,6 @@ makeBoard label = do
   keys <- Ref.new { bg: "", pile: "" }
   let layers = { bg, pile, pileEl, keys }
   pure { root, cvEl, nxEl, cv, nx, ctx, nctx, bgEl, bgCv, layers, sc, gar, ov, shown }
-
--- | Columns of boards on a narrow screen with more players than that.
-narrowColumns :: Int
-narrowColumns = 2
 
 -- | Fit the boards to the window and return the sizes to draw at. The boards go in a row
 -- | (two by two on a narrow screen with three or more); each board's height is the largest
@@ -291,4 +238,3 @@ placeSettings paused = do
   host <- byId (if paused then Id.pauseSlot else Id.setupSlot)
   byId Id.settings >>= appendTo host
   showTab (if paused then gameTab else matchTab)
-

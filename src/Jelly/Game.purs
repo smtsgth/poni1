@@ -32,13 +32,13 @@ import FFI.Browser as B
 import FFI.Worker as W
 import Jelly.AI (brainOf, classicPlan, neuralPlan, traits)
 import Jelly.App (App, applyTile, ensurePairs, envOf, firstHuman, modifyBoard, padIdle, relayout, ruleOf, seatsInPlay, weightsOf, withView)
-import Jelly.Backgrounds (tiles)
 import Jelly.Brains (openBrain)
 import Jelly.Config (answeredPauseMs, lookAheadWaitMs, neuralLevel, seedMax)
 import Jelly.Core (Board, Phase(..))
 import Jelly.Dom as D
 import Jelly.Ids as Id
 import Jelly.Logic (Action(..), Ev(..), Step, Thought, input, newBoard, resetBoard, update, Env)
+import Jelly.Look (tiles)
 import Jelly.Music as Music
 import Jelly.Players (Seat(..), assignKeys, boardLabel, cpuLevel, cpuName, playerName)
 import Jelly.Practice (learnFrom, pausePracticeForPlay, rememberGame)

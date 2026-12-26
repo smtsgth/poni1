@@ -1,5 +1,5 @@
 -- | The five songs, and how a song is composed. Nothing is recorded: a song is a set of
--- | numbers and rhythm patterns (tempo, key, instruments, chord progressions; `songs`), and
+-- | numbers and rhythm patterns (tempo, key, instruments, chord progressions; `data/songs.json`), and
 -- | `arrange` turns it into the list of sections that `Jelly.Music` plays.
 -- |
 -- | Pitches are kept as *scale degrees* (0 = the key note, 7 = an octave up) and turned
@@ -36,43 +36,9 @@ type Song =
   , cells :: Array String, cad :: String
   }
 
--- | A progression with one chord per bar.
-p1 :: Array Int -> Array (Array Int)
-p1 = map (\c -> [ c ])
-
-songs :: Array Song
-songs =
-  [ { name: "ぷるぷるマーチ", bpm: 132.0, key: 60, minor: false, len: 330.0, seed: 11, swing: 0.0, modu: 2, leadOct: 1, seventh: false
-    , lead: "marimba", alt: "glockenspiel", altOct: 2, chord: "pizzicato_strings", bass: "acoustic_bass", arp: "glockenspiel", pad: ""
-    , progA: p1 [ 1, 6, 4, 5, 1, 6 ] <> [ [ 4, 5 ], [ 1 ] ], progB: p1 [ 4, 5, 3, 6, 4, 5 ] <> [ [ 2, 5 ], [ 5 ] ], progC: p1 [ 6, 4, 1, 5, 6, 4, 2, 5 ]
-    , bassP: "R.......5.......", comp: "....x.......x...", kick: "x.......x.......", snare: "....x.......x..x", hat: "x.x.x.x.x.x.x.x."
-    , cells: [ "x...x...x...x...", "x.x.x...x.x.x...", "x...x.x.x.......", "x.x.x.x.x...x...", "x..xx...x...x..." ], cad: "x...x...x......."
-    }
-  , { name: "ソーダの泡", bpm: 108.0, key: 65, minor: false, len: 360.0, seed: 23, swing: 0.33, modu: 0, leadOct: 0, seventh: true
-    , lead: "flute", alt: "vibraphone", altOct: 1, chord: "electric_piano_1", bass: "acoustic_bass", arp: "vibraphone", pad: ""
-    , progA: p1 [ 1, 3, 4, 5, 1, 3, 2, 5 ], progB: p1 [ 4, 4, 3, 6, 2, 2, 5, 5 ], progC: p1 [ 6, 2, 5, 1, 6, 2, 4, 5 ]
-    , bassP: "R.....R.5...3...", comp: "x.....x...x.....", kick: "x.........x.....", snare: "....x.......x...", hat: "x.x.x.x.x.x.x.x."
-    , cells: [ "x..x..x...x.....", "x.......x.x.x...", "..x.x...x...x...", "x...x..x....x...", "x.x...x.x......." ], cad: "x...x.x.x......."
-    }
-  , { name: "夜のゼリー工場", bpm: 92.0, key: 57, minor: true, len: 390.0, seed: 37, swing: 0.3, modu: 0, leadOct: 1, seventh: false
-    , lead: "vibraphone", alt: "music_box", altOct: 1, chord: "electric_piano_1", bass: "acoustic_bass", arp: "music_box", pad: "string_ensemble_1"
-    , progA: p1 [ 1, 6, 4, 5, 1, 6, 4, 5 ], progB: p1 [ 4, 7, 3, 6, 2, 5, 1, 5 ], progC: p1 [ 6, 7, 1, 1, 6, 7, 5, 5 ]
-    , bassP: "R...3...5...8...", comp: "..x.....x.x.....", kick: "x.....x...x.....", snare: "....x.......x...", hat: "x.x.x.x.x.x.x.x."
-    , cells: [ "x.....x.x...x...", "x...x...x.......", "..x...x.x.x.x...", "x.......x..x..x." ], cad: "x.......x......."
-    }
-  , { name: "いちごの坂道", bpm: 146.0, key: 62, minor: false, len: 335.0, seed: 41, swing: 0.0, modu: 1, leadOct: 1, seventh: false
-    , lead: "steel_drums", alt: "marimba", altOct: 1, chord: "acoustic_guitar_nylon", bass: "slap_bass_1", arp: "marimba", pad: ""
-    , progA: p1 [ 1, 5, 6, 3, 4, 1, 4, 5 ], progB: p1 [ 4, 5, 6, 1, 2, 4, 5, 5 ], progC: p1 [ 6, 5, 4, 5, 6, 5, 4, 5 ]
-    , bassP: "R..R..R.5..5..8.", comp: "x..x..x.x..x..x.", kick: "x..x..x...x..x..", snare: "....x.......x...", hat: "xxxxxxxxxxxxxxxx"
-    , cells: [ "x.x.x.x.x.x.x...", "x..x..x.x.x.x...", "x.xxx.x.x...x...", "x...x.x.x.x.x.x." ], cad: "x.x.x...x......."
-    }
-  , { name: "連鎖フィーバー", bpm: 164.0, key: 64, minor: true, len: 330.0, seed: 53, swing: 0.0, modu: 2, leadOct: 0, seventh: false
-    , lead: "trumpet", alt: "glockenspiel", altOct: 2, chord: "pizzicato_strings", bass: "slap_bass_1", arp: "glockenspiel", pad: "string_ensemble_1"
-    , progA: p1 [ 1, 7, 6, 7, 1, 7, 6, 5 ], progB: p1 [ 6, 7, 1, 1, 6, 7, 5, 5 ], progC: p1 [ 4, 5, 1, 6, 4, 5, 5, 5 ]
-    , bassP: "R.R.8.R.R.R.8.R.", comp: "x.x.x.x.x.x.x.x.", kick: "x...x...x...x...", snare: "....x.......x...", hat: "x.x.x.x.x.x.x.x."
-    , cells: [ "x.x.x.xxx...x...", "x..x..x.x.x.x.x.", "xxx.x.x.x...x.x.", "x.x...x.x.x.x..." ], cad: "x.x.x.x.x......."
-    }
-  ]
+-- | The songs themselves (`data/songs.json`). In `progA` to `progC`, the chords of the three
+-- | themes, each entry is a bar and holds the chords that share it.
+foreign import songs :: Array Song
 
 -- ---- time and pitch ----
 
@@ -296,7 +262,7 @@ prepare :: Song -> Sec -> Sec
 prepare s x = case x.t of
   Intro -> x { prog = map (\i -> fromMaybe [ 1 ] (s.progA !! i)) (0 .. (introBars - 1)) }
   -- the ending: IV V I I, with the key note held through the last bar
-  Outro -> x { prog = p1 [ 4, 5, 1, 1 ], mel = M.singleton ((introBars - 1) * stepsPerBar) { len: stepsPerBar, d: degreesPerOctave } }
+  Outro -> x { prog = [ [ 4 ], [ 5 ], [ 1 ], [ 1 ] ], mel = M.singleton ((introBars - 1) * stepsPerBar) { len: stepsPerBar, d: degreesPerOctave } }
   PartB -> theme s.progB 2 4 false
   PartC -> theme s.progC 3 4 false
   PartA -> theme s.progA 1 0 (x.n `mod` 2 == 1)

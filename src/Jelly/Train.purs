@@ -22,7 +22,7 @@ import Data.Int (floor, round, toNumber)
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Number (abs)
 import Jelly.AI (Brain, learn, teacherWorth)
-import Jelly.Config (alarmAt, fallMs, neuralLevel, noMinChain, ordinaryTraits, popMs, teacherLevel, thinkLight, thinkStrong)
+import Jelly.Config (alarmAt, battleLimitMs, fallMs, memoryMax, neuralLevel, noMinChain, ordinaryTraits, popMs, replayedSteps, straying, teacherLevel, thinkLight, thinkStrong, valueLimit)
 import Jelly.Core (Board, Experience, Pair, pairFrom, randoms, spawnX, spawnY)
 import Jelly.Logic (Env, Ev(..), newBoard, pairAt, resetBoard, update)
 import Jelly.Net (Net)
@@ -34,10 +34,6 @@ import Jelly.Sim (at, features, moves, place, prior, toI)
 -- | Milliseconds of game time per step. Coarser than on screen, which makes training faster.
 stepMs :: Number
 stepMs = 50.0
-
--- | A battle is called off after this much game time.
-limitMs :: Number
-limitMs = 300000.0
 
 -- | `n` pairs from a seed, the same for every board of a game (so a battle is fair).
 pairsFrom :: Int -> Int -> Array Pair
@@ -51,11 +47,7 @@ battlePairs = 3000
 boardSeedStep :: Int
 boardSeedStep = 977
 
--- | How many remembered steps are learned again with each new one, and the pattern
--- | that picks them.
-replays :: Int
-replays = 3
-
+-- | The fixed pattern that picks the remembered steps to learn again.
 replayStride :: Int
 replayStride = 7
 
@@ -101,7 +93,7 @@ playGame net explore rate players seed = go (newSelfPlay net explore rate player
   go s = if finished s then s else go (tick s)
 
 finished :: SelfPlay -> Boolean
-finished s = s.elapsed >= limitMs || length (filter _.alive s.boards) <= 1
+finished s = s.elapsed >= battleLimitMs || length (filter _.alive s.boards) <= 1
 
 scores :: SelfPlay -> Array Int
 scores s = map _.score s.boards
@@ -142,34 +134,21 @@ pickTarget i s = case kept of
   rivals = filter (\o -> o.idx /= i && o.alive) s.boards
   kept = find (\o -> Just o.idx == map _.target me) rivals
 
--- | Learn from a new step and from `replays` remembered ones (picked by a fixed pattern), then
+-- | Learn from a new step and from `replayedSteps` remembered ones (picked by a fixed pattern), then
 -- | remember the new one (replacing the oldest once `memoryMax` are kept).
 remember :: Experience -> SelfPlay -> SelfPlay
 remember e s = s { net = net, memory = memory, seen = s.seen + 1 }
   where
   old k = s.memory !! ((s.seen * replayStride + k * replayOffset) `mod` max 1 (length s.memory))
-  again = mapMaybe old (1 .. replays)
+  again = mapMaybe old (1 .. replayedSteps)
   net = foldl (\n x -> learn s.rate x n) (learn s.rate e s.net) again
   memory = if length s.memory < memoryMax then snoc s.memory e else fromMaybe s.memory (updateAt (s.seen `mod` memoryMax) e s.memory)
-
--- | How many recent steps are remembered for replay.
-memoryMax :: Int
-memoryMax = 600
 
 -- ---- lessons from the teacher ----
 
 -- | One board that a placement could leave (its features), and what the teacher thinks it is
 -- | worth, counting the best the next pair could do from there.
 type ValueSample = { f :: Array Number, v :: Number }
-
--- | How often the network, playing for examples, strays onto a random placement.
-straying :: Number
-straying = 0.05
-
--- | The teacher's worths are kept within this of zero, the range they normally have (a board
--- | from which every next placement loses would be worth about -600000 and wreck the fit).
-valueLimit :: Number
-valueLimit = 10.0
 
 -- | What the teacher thinks of every placement at every decision of a battle of `ms` that the
 -- | teacher plays (`own` false) or that the network plays (`own` true, with a little

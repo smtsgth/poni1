@@ -40,10 +40,10 @@ import Effect.Ref (Ref)
 import Effect.Ref as Ref
 import FFI.Browser as B
 import FFI.Worker as W
-import Jelly.AI (Memory, learn, learnRate)
+import Jelly.AI (Memory, learn)
 import Jelly.App (App, playsCard, seatsInPlay)
 import Jelly.Brains (builtinId, learnSetting, newBrain, openBrain, saveSlot, setCurrent, slots)
-import Jelly.Config (neuralLevel, seedMax)
+import Jelly.Config (imitatePasses, imitateRate, keptSamples, learnRate, neuralLevel, practiceExplore, practiceRate, reuseEvery, seedMax, teacherMs, trialEvery)
 import Jelly.Core (Experience)
 import Jelly.Dom as D
 import Jelly.Ids as Id
@@ -148,13 +148,6 @@ rememberGame app = do
 
 -- ---- practice against itself ----
 
--- | Exploration (chance of a random placement) and step size while practising.
-practiceExplore :: Number
-practiceExplore = 0.05
-
-practiceRate :: Number
-practiceRate = 0.005
-
 -- | Practice games of `players` CPUs that share the network.
 practice :: App -> Int -> Int -> Effect Unit
 practice app total players = run app
@@ -169,25 +162,6 @@ practice app total players = run app
   }
 
 -- ---- lessons from the teacher ----
-
--- | How hard each game of imitation teaches: passes over its boards and step size.
-imitatePasses :: Int
-imitatePasses = 8
-
-imitateRate :: Number
-imitateRate = 0.005
-
--- | How many of the latest boards (with the teacher's worth of each) are kept to teach from
--- | again; every `reuseEvery`th of them is, with each game.
-keptSamples :: Int
-keptSamples = 12000
-
-reuseEvery :: Int
-reuseEvery = 3
-
--- | How long the teachers play in each game of imitation (ms of game time).
-teacherMs :: Number
-teacherMs = 60000.0
 
 -- | Learn from the chain-building teacher. It starts a new brain whose network adds nothing
 -- | yet, so the rough sense decides at first.
@@ -373,10 +347,6 @@ onPage { app, job } players first = game first
   ticks n sp = if n <= 0 || finished sp then sp else ticks (n - 1) (tick sp)
 
 -- ---- keeping the best ----
-
--- | A trial of the network runs after every this many practice games.
-trialEvery :: Int
-trialEvery = 100
 
 -- | Where the longest chain found while practising the brain `id`, and the slot holding
 -- | the network that made it, are stored.

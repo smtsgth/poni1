@@ -175,7 +175,7 @@ applyTile :: App -> Effect Unit
 applyTile app = do
   g <- Ref.read app.g
   vs <- Ref.read app.views
-  for_ vs \v -> setAttr v.bgEl "data-tile" (tileAt g.theme).code
+  for_ vs \v -> setAttr v.bgEl "data-tile" (tileAt g.theme)
 
 -- | Paint every board for time `now` (called each animation frame).
 draw :: App -> Number -> Effect Unit

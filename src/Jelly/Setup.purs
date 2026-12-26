@@ -21,12 +21,13 @@ import Effect.Ref (Ref)
 import Effect.Ref as Ref
 import FFI.Files as F
 import Jelly.App (App, G, applyTile, draw, seatsInPlay)
-import Jelly.Backgrounds (names, setPage, tiles)
+import Jelly.Backgrounds (names, setPage)
 import Jelly.Brains (brainsList, builtinId, defaultName, deleteSlot, fromFile, learnSetting, nameMax, newBrain, saveLearn, slots)
 import Jelly.Config (Range, Traits, alarmRange, chainCounts, cpuSlots, fallRange, maxMinChain, maxPlayers, neuralLevel, noMinChain, ordinaryTraits, popRange, replaySpeeds, thinkBest, thinkLight, usualLevel, volumeRange, waitRange)
 import Jelly.Dom as D
 import Jelly.Game (build, start, togglePause, watch)
 import Jelly.Ids as Id
+import Jelly.Look (tiles)
 import Jelly.Music as Music
 import Jelly.Players (Seat(..), controlsHelp, cpuName, parseSeat, playerName, seatChoices, seatCode)
 import Jelly.Practice (endPractice, freshId, imitate, keep, offerWeights, practice, progress, renderBrain, useBrain, useNew)

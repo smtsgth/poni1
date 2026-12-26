@@ -2,7 +2,7 @@
   "name": "poni1",
   "version": "1.0.0",
   "scripts": {
-    "build": "spago bundle && spago bundle --module Worker --outfile js/worker.js",
+    "build": "node scripts/check-data.mjs && spago bundle && spago bundle --module Worker --outfile js/worker.js",
     "watch": "spago build --watch"
   },
   "repository": {

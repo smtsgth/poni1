@@ -1,0 +1,26 @@
+// The values of this module: data/rules.json, data/cpu.json. What each means is in Config.purs.
+import rules from "../../data/rules.json" with { type: "json" };
+import cpu from "../../data/cpu.json" with { type: "json" };
+
+export const {
+  groupSize, pointsPerJelly, chainBonus, chainBonusMax, groupBonusMax, colourBonus,
+  colourBonusMax, hardDropPoints, softDropPoints, pointsPerGarbage, garbageDropMax, garbageJitter,
+  maxMinChain, maxPlayers, popMs, popRange, fallMs, fallRange, fallAccel, squashMs, pairStartMs,
+  pairLevelStepMs, pairMinMs, softDropMs, levelEveryMs, levelEveryPoints, maxSpeedLevel, lockMs,
+  softLockMs, lockResets, rankingSize, replayMoveShare, replayBudget, replaySpeeds, chainCounts,
+  defaultVolume, defaultSfxVolume, volumeRange
+} = rules;
+
+export const {
+  cpuSlots, cpuSlotNameMax, tacticLooks, tacticMix, tacticOrdinaryLooks, tacticNoiseScale,
+  quickPauseMs, quickStepMs, usualAim, weakTraits, usualTraits, strongTraits, traitRanges,
+  maxTries, lookAheadWaitMs, answeredPauseMs, waitRange, alarmAt, alarmRange, sideLinkWorth,
+  stackLinkWorth, tallFrom, tallPenalty, spawnTallFrom, spawnTallPenalty, nextTallFrom,
+  nextTallPenalty, deepAim, buildWorth, lookRoots, lookBeam, ordinaryClearPoints, chainWorth,
+  clearedWorth, popInDangerWorth, shortPopCost, dangerChainWorth, spreadPenalty,
+  classicBoardShare, longChain, shortChainCost, tallDanger, seedWeight, waysWeight,
+  teacherNextShare, teacherBeam, usualLooks, strongLooks, teacherMix, boardShare, nextShare,
+  hiddenUnits, discount, rewardMax, deathReward, learningExplore, learnRate, battleLimitMs,
+  replayedSteps, memoryMax, straying, valueLimit, practiceExplore, practiceRate, trialEvery,
+  imitatePasses, imitateRate, keptSamples, reuseEvery, teacherMs
+} = cpu;
