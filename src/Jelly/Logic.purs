@@ -142,14 +142,14 @@ decide env b piece = case b.cpu of
       nx = pairAt env b.qi
       coming = slice (b.qi + 1) (b.qi + 3) env.pairs
       planned quick = hold (env.ask && ahead) (noWait env (heed env b lv (AI.plan quick lv b.grid piece nx coming b.seed)))
-      neuralAhead = lv == neuralLevel && maybe false (\br -> br.deep && br.think > thinkLight) env.brain
+      neuralAhead = lv == neuralLevel && maybe false AI.looksAhead env.brain
       ahead = neuralAhead || (lv <= strongLevel && readsFar tr)
       asks = [ EvThink { idx: b.idx, qi: b.qi, lv, grid: toI b.grid, cur: piece, nx, coming, seed: b.seed } ]
     in
       if AI.tactical env.styles lv then { ai: Just (noWait env (rethink env b lv (AI.goTo tr.delay { x: piece.x, r: piece.r } []))), asks: [] }
       else if not (env.ask && ahead) then { ai: Just (planned env), asks: [] }
       -- (reading far, the quick choice reads one pair)
-      else if neuralAhead then { ai: Just (planned env { brain = map (_ { deep = false }) env.brain }), asks }
+      else if neuralAhead then { ai: Just (planned env { brain = map (_ { think = thinkLight }) env.brain }), asks }
       else { ai: Just (planned env { styles = map (\s -> s { depth = min 1 s.depth }) env.styles }), asks }
 
 -- | With `env.alarm` garbage or more announced, a CPU that holds chains back pops with this
@@ -470,15 +470,15 @@ think env dt b = case b.ai, b.cur, b.cpu of
           p = heed env b lv a
           b0 = b { aim = map (_ { feat = p.feat }) b.aim }
           a0 = p { t = 0.0, presses = p.presses + 1 }
+          -- what a key made of the board; where the pair was in the way, only `tries` goes up
+          press moved tries = quiet case moved of
+            Just b' -> b' { ai = Just a0 }
+            Nothing -> b0 { ai = Just a0 { tries = tries } }
         in
           if c.r /= p.r && p.tries < maxTries then
-            case rotate (turnTowards p.r c.r) b0 of
-              Just b' -> quiet (b' { ai = Just a0 })
-              Nothing -> quiet (b0 { ai = Just a0 { tries = p.tries + 1 } })
+            press (rotate (turnTowards p.r c.r) b0) (p.tries + 1)
           else if c.x /= p.x && p.tries < maxTries then
-            case move (if p.x > c.x then 1 else -1) b0 of
-              Just b' -> quiet (b' { ai = Just a0 })
-              Nothing -> quiet (b0 { ai = Just a0 { tries = maxTries } })
+            press (move (if p.x > c.x then 1 else -1) b0) maxTries
           else if tr.drop == dropAtOnce then hardDrop (b0 { ai = Nothing })
           else quiet (b0 { ai = Nothing, soft = tr.drop == pressDown })
   _, _, _ -> quiet b

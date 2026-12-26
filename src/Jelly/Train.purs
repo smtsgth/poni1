@@ -22,7 +22,7 @@ import Data.Int (floor, round, toNumber)
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Number (abs)
 import Jelly.AI (Brain, learn, teacherWorth)
-import Jelly.Config (alarmAt, battleLimitMs, fallMs, memoryMax, neuralLevel, noMinChain, ordinaryTraits, popMs, replayedSteps, straying, teacherLevel, thinkLight, thinkStrong, valueLimit)
+import Jelly.Config (alarmAt, battleLimitMs, fallMs, memoryMax, neuralLevel, noMinChain, ordinaryTraits, popMs, replayedSteps, straying, teacherLevel, thinkLight, valueLimit)
 import Jelly.Core (Board, Experience, Pair, pairFrom, randoms)
 import Jelly.Logic (Env, Ev(..), newBoard, pairAt, resetBoard, update)
 import Jelly.Net (Net)
@@ -61,7 +61,6 @@ type SelfPlay =
   , pairs :: Array Pair
   , elapsed :: Number
   , explore :: Number
-  , deep :: Boolean
   , rate :: Number
   , memory :: Array Experience -- recent steps, replayed to learn from each more than once
   , seen :: Int
@@ -70,7 +69,7 @@ type SelfPlay =
 -- | `players` neural CPUs (2 to 4), ready to play; `explore` is how often they try an odd move
 -- | and `rate` the size of each learning step.
 newSelfPlay :: Net -> Number -> Number -> Int -> Int -> SelfPlay
-newSelfPlay net explore rate players = newBattle net explore rate false (replicate players neuralLevel)
+newSelfPlay net explore rate players = newBattle net explore rate (replicate players neuralLevel)
 
 -- | The surroundings of a game nobody watches: the original timings and CPUs, nothing drawn, no
 -- | 連鎖縛り and the usual alarm (what is learned here is the same whatever is chosen for play).
@@ -80,17 +79,16 @@ headless pairs players elapsed brain =
   , pop: popMs, drop: fallMs, wait: 0.0, ask: false, minChain: noMinChain, alarm: alarmAt, chains: true, rivals: []
   }
 
--- | What the neural CPUs of a battle play with.
-sharedBrain :: forall r. { net :: Net, explore :: Number, deep :: Boolean | r } -> Brain
-sharedBrain { net, explore, deep } = { net, explore, deep, think: if deep then thinkStrong else thinkLight }
+-- | What the neural CPUs of a battle play with. They do not look ahead, which would take long.
+sharedBrain :: forall r. { net :: Net, explore :: Number | r } -> Brain
+sharedBrain { net, explore } = { net, explore, think: thinkLight }
 
 -- | A battle between CPUs of the given levels (the neural ones share the network).
--- | `deep` lets the neural ones look a pair ahead, as they do when playing for real.
-newBattle :: Net -> Number -> Number -> Boolean -> Array Int -> Int -> SelfPlay
-newBattle net explore rate deep levels seed = { boards, net, pairs, elapsed: 0.0, explore, deep, rate, memory: [], seen: 0 }
+newBattle :: Net -> Number -> Number -> Array Int -> Int -> SelfPlay
+newBattle net explore rate levels seed = { boards, net, pairs, elapsed: 0.0, explore, rate, memory: [], seen: 0 }
   where
   pairs = pairsFrom seed battlePairs
-  env0 = headless pairs (length levels) 0.0 (sharedBrain { net, explore, deep })
+  env0 = headless pairs (length levels) 0.0 (sharedBrain { net, explore })
   boards = mapWithIndex (\i lv -> (resetBoard env0 (newBoard i (Just lv) (seed + boardSeedStep * (i + 1)))).b) levels
 
 -- | Play a whole self-play game and return how it ended.
@@ -164,8 +162,8 @@ collectValues :: Boolean -> Net -> Int -> Number -> Array ValueSample
 collectValues own net seed ms = go start (map (const 0) start.boards) []
   where
   start =
-    if own then newBattle net straying 0.0 false [ neuralLevel, neuralLevel ] seed
-    else newBattle (Net.init 1 1 1) 0.0 0.0 false [ teacherLevel, teacherLevel ] seed
+    if own then newBattle net straying 0.0 [ neuralLevel, neuralLevel ] seed
+    else newBattle (Net.init 1 1 1) 0.0 0.0 [ teacherLevel, teacherLevel ] seed
   -- `seen` has the last pair of each board that was noted
   go s seen out
     | finished s || s.elapsed >= ms = out

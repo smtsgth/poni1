@@ -32,7 +32,7 @@ import Effect.Ref as Ref
 import FFI.Browser as B
 import FFI.Worker as W
 import Jelly.AI (brainOf, classicPlan, neuralPlan, traits)
-import Jelly.App (App, applyTile, cpuNameAt, ensurePairs, envOf, forFirstHuman, loadOwn, modifyBoard, padIdle, randomTheme, relayout, ruleOf, seatsInPlay, stylesOf, weightsOf, withView)
+import Jelly.App (App, applyTile, cpuNameAt, ensurePairs, envOf, forFirstHuman, loadOwn, modifyBoard, padReleased, randomTheme, relayout, ruleOf, seatsInPlay, stylesOf, weightsOf, withView)
 import Jelly.Config (answeredPauseMs, lookAheadWaitMs, neuralLevel, seedMax)
 import Jelly.Core (Board, Phase(..))
 import Jelly.Dom as D
@@ -209,7 +209,7 @@ setOut :: App -> Array Board -> Array BoardView -> Effect Unit
 setOut app bs vs = do
   Ref.write bs app.boards
   Ref.write vs app.views
-  Ref.write (replicate (length bs) padIdle) app.pads
+  Ref.write (replicate (length bs) padReleased) app.pads
   watching <- isJust <$> Ref.read app.watching
   D.bodyClass "multi" (length bs > 1)
   D.bodyClass "watching" watching

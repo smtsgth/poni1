@@ -152,9 +152,10 @@ rememberGame app = do
 
 -- ---- practice against itself ----
 
--- | Practice games of `players` CPUs that share the network, `atOnce` of them side by side.
-practice :: App -> Int -> Int -> Int -> Effect Unit
-practice app atOnce total players = run app
+-- | Practice: `total` games, `atOnce` of them side by side, between `players` CPUs that share the
+-- | network.
+practice :: App -> { total :: Int, atOnce :: Int, players :: Int } -> Effect Unit
+practice app { total, atOnce, players } = run app
   { total
   , atOnce
   , ask: \seed net -> Play { players, explore: practiceExplore, rate: practiceRate, seed, net }
@@ -170,8 +171,8 @@ practice app atOnce total players = run app
 
 -- | Learn from the chain-building teacher. It starts a new brain whose network adds nothing
 -- | yet, so the rough sense decides at first.
-imitate :: App -> Int -> Int -> Effect Unit
-imitate app atOnce total = do
+imitate :: App -> { total :: Int, atOnce :: Int } -> Effect Unit
+imitate app { total, atOnce } = do
   addBrain app \id ->
     let fresh = newBrain id T.imitationWeights
     in fresh { net = fresh.net { w2 = map (const 0.0) fresh.net.w2, b2 = 0.0 } }

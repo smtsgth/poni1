@@ -20,7 +20,7 @@ module Jelly.Dom
   , windowSize, bounds, cssNumber, animate, nowMs, every, after
   , storeGet, storeSet, storeRemove, flagText, isFlagOn
   -- game controllers
-  , Pad, gamepad
+  , Pad, padIdle, gamepad
   ) where
 
 import Prelude
@@ -349,16 +349,19 @@ storeRemove k = void $ try (window >>= localStorage >>= removeItem k)
 
 -- ---- game controllers ----
 
--- | Read controller number `i` (an unplugged one gives all false). Which button does what
+-- | A controller that is not plugged in: nothing is pressed.
+padIdle :: Pad
+padIdle = { ok: false, l: false, r: false, d: false, h: false, rr: false, rl: false }
+
+-- | Read controller number `i` (`padIdle` when it is unplugged). Which button does what
 -- | is set in `Jelly.Keys`.
 gamepad :: Int -> Effect Pad
 gamepad i = do
   pads <- B.gamepads
   pure case pads !! i of
-    Nothing -> none
-    Just p -> either (const none) identity (runExcept (readPad p))
+    Nothing -> padIdle
+    Just p -> either (const padIdle) identity (runExcept (readPad p))
   where
-  none = { ok: false, l: false, r: false, d: false, h: false, rr: false, rl: false }
   readPad p = do
     buttons <- p ! "buttons"
     axes <- p ! "axes"

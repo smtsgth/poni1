@@ -242,10 +242,12 @@ wireTrainer app = do
     m <- Ref.read app.brain
     when (m.id == builtinId) (copyBrain app)
     progress ""
-    join (practice app <$> Ref.read atOnce <*> Ref.read games <*> Ref.read size)
+    job <- { total: _, atOnce: _, players: _ } <$> Ref.read games <*> Ref.read atOnce <*> Ref.read size
+    practice app job
   D.onClickId Id.nnImitate do
     progress ""
-    join (imitate app <$> Ref.read atOnce <*> (min imitateGamesMax <$> Ref.read games))
+    job <- { total: _, atOnce: _ } <$> (min imitateGamesMax <$> Ref.read games) <*> Ref.read atOnce
+    imitate app job
   for_ [ Id.nnStop, Id.nnLiveStop ] \id -> D.onClickId id (endPractice app T.practiceStopped)
   D.onClickId Id.nnReset $ unlessBuiltin app do
     keep app (\m -> (newBrain m.id m.name) { learn = m.learn })

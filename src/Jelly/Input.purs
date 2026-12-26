@@ -15,7 +15,7 @@ import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Tuple (Tuple(..))
 import Effect (Effect)
 import Effect.Ref as Ref
-import Jelly.App (App, forFirstHuman, padIdle, stopSoftDrop)
+import Jelly.App (App, forFirstHuman, padReleased, stopSoftDrop)
 import Jelly.Dom (Pad)
 import Jelly.Dom as D
 import Jelly.Game (doInput, start, togglePause)
@@ -49,7 +49,7 @@ pollPads app dt = do
       when p.ok do
         ps <- Ref.read app.pads
         let
-          prev = fromMaybe padIdle (ps !! i)
+          prev = fromMaybe padReleased (ps !! i)
           -- left/right repeat after a delay, then steadily
           repeat held was r act
             | not held = pure 0.0

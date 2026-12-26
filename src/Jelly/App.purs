@@ -1,7 +1,7 @@
 -- | The running page's state, shared by the game flow, input and screens.
 module Jelly.App
   ( App, Watching, G, newApp
-  , PadSt, padIdle
+  , PadSt, padReleased
   , seatsInPlay, Own, loadOwn, loadSets, cpuNameAt, ruleOf, weightsOf, stylesOf, playsCard, envOf, ensurePairs
   , modifyBoard, stopSoftDrop, forFirstHuman
   , withView, draw, relayout, applyTile, randomTheme
@@ -25,7 +25,7 @@ import Jelly.Backgrounds (tileAt)
 import Jelly.Brains (openBrain)
 import Jelly.Config (Traits, neuralLevel, noMinChain)
 import Jelly.Core (Board, Pair, nColors)
-import Jelly.Dom (Pad, setAttr, setTextId)
+import Jelly.Dom (Pad, padIdle, setAttr, setTextId)
 import Jelly.Ids as Id
 import Jelly.Logic (Action, Env)
 import Jelly.Look (tiles)
@@ -105,12 +105,8 @@ newApp set = do
   watching <- Ref.new Nothing
   pure { g, boards, views, sizes, pairs, pads, music, brain, own, tapes, watching, workers, thinker }
 
-padIdle :: PadSt
-padIdle =
-  { buttons: { ok: false, l: false, r: false, d: false, h: false, rr: false, rl: false }
-  , repL: 0.0
-  , repR: 0.0
-  }
+padReleased :: PadSt
+padReleased = { buttons: padIdle, repL: 0.0, repR: 0.0 }
 
 seatsInPlay :: G -> Array Seat
 seatsInPlay g = map (\i -> fromMaybe (defaultSeat i) (g.seats !! i)) (0 .. (g.players - 1))

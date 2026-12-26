@@ -23,7 +23,7 @@ main = W.onRequest \msg -> W.reply (maybe "" answer (readRequest msg))
 answer :: Request -> String
 answer = case _ of
   Place q ->
-    placed q (neuralPlan q.minChain { net: q.net, explore: q.explore, deep: true, think: q.think } q.grid q.cur q.nx q.seed)
+    placed q (neuralPlan q.minChain { net: q.net, explore: q.explore, think: q.think } q.grid q.cur q.nx q.seed)
   Read q ->
     placed q (classicPlan q.minChain q.traits q.grid q.cur q.nx q.coming q.seed)
   Play q ->

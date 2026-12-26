@@ -12,7 +12,7 @@ module Jelly.AI
   -- the teacher
   , teacherWorth
   -- the neural CPU
-  , Brain, Memory, brainOf, newNet, neuralPlan, learn, rewardOf
+  , Brain, Memory, brainOf, looksAhead, newNet, neuralPlan, learn, rewardOf
   -- the tactics
   , tactical, tacticPlan, classicPlan
   ) where
@@ -293,16 +293,20 @@ teacherPlan g0 cur nx =
 -- Learning (`learn`) is temporal-difference: the network is nudged so that a board's
 -- worth matches the reward it led to plus the discounted worth of the board after it.
 
--- | What the neural CPU plays with: the network, how often it tries a random
--- | placement instead (0 for serious play), and whether it looks one pair ahead.
-type Brain = { net :: Net, explore :: Number, deep :: Boolean, think :: Int }
+-- | What the neural CPU plays with: the network, how often it tries a random placement instead
+-- | (0 for serious play), and how hard it thinks (`thinkLight`, not ahead at all, to `thinkBest`).
+type Brain = { net :: Net, explore :: Number, think :: Int }
+
+-- | Whether it looks at the next pair too.
+looksAhead :: Brain -> Boolean
+looksAhead brain = brain.think > thinkLight
 
 -- | What the neural CPU has learned so far and whether play teaches it more.
 type Memory = { id :: Int, name :: String, net :: Net, games :: Int, learn :: Boolean }
 
 -- | The brain to play a game with: it tries odd moves now and then only while learning.
 brainOf :: Int -> Memory -> Brain
-brainOf think m = { net: m.net, explore: if m.learn then learningExplore else 0.0, deep: true, think }
+brainOf think m = { net: m.net, explore: if m.learn then learningExplore else 0.0, think }
 
 -- | How many of the best-looking placements are looked into when thinking ahead: the
 -- | usual setting takes `usualLooks` and adds the teacher's rating, the strong one
@@ -342,33 +346,32 @@ outcome minChain net r f
   | blocked r.g = deathReward
   | otherwise = gain minChain r + discount * worth net f
 
--- | Choose a placement for the pair `cur` (`nx` follows it). With `deep`, the few
--- | best-looking placements are also tried against every placement of `nx`.
+-- | Choose a placement for the pair `cur` (`nx` follows it). When the brain looks ahead,
+-- | the few best-looking placements are also tried against every placement of `nx`.
 -- | `minChain` is the shortest chain that sends garbage (1 = no 連鎖縛り).
 neuralPlan :: Int -> Brain -> IGrid -> Piece -> Pair -> Int -> AiPlan
 neuralPlan minChain brain g0 cur nx seed
   -- the strongest setting plays the teacher's way (its own rating, two pairs deep) and
   -- leaves the network out; the features of what it chose are kept for learning
-  | brain.deep && brain.think >= thinkBest =
+  | brain.think >= thinkBest =
       let
         p = teacherPlan g0 cur nx
       in p { feat = maybe [] features (place g0 { x: p.x, r: p.r } cur.a cur.b) }
   | otherwise =
   let
     options = placed g0 cur # map \o -> { m: o.m, r: o.r, f: o.f, v: outcome minChain brain.net o.r o.f }
-    -- `ahead` is false for the light setting (and for learning games without `deep`):
-    -- every placement is then judged by `outcome` alone.
-    ahead = brain.deep && brain.think > thinkLight
+    -- without looking ahead every placement is judged by `outcome` alone
+    ahead = looksAhead brain
     candidates = if ahead then take (looks brain.think) (bestFirst _.v options) else options
     -- The score of a candidate once the next pair is taken into account: points now,
     -- plus the future as `boardShare` of this board's worth and `nextShare` of the best board
-    -- the next pair could make from it; with thinking on, the teacher's view of the same two steps.
+    -- the next pair could make from it, and the teacher's view of the same two steps.
     looked o
       | blocked o.r.g = o.v
       | otherwise =
           let after = bestAfterBoth minChain brain.net o.r.g nx
           in gain minChain o.r + discount * (boardShare * worth brain.net o.f + nextShare * after.net)
-            + (if brain.think > thinkLight then teacherMix * (teacherRate o.f o.r + teacherNextShare * after.teacher) else 0.0)
+            + teacherMix * (teacherRate o.f o.r + teacherNextShare * after.teacher)
     scored = if ahead then map (\o -> o { v = looked o }) candidates else candidates
     -- two random numbers from the seed: whether to explore, and which placement to take
     Tuple s1 roll = nextRand seed
