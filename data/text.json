@@ -25,8 +25,7 @@
   "noMusic": "なし",
   "randomBackground": "ゲームごとにランダム",
   "weightsUnused": "「ニューラル・戦術CPUの思考」が「最強（手本）」のあいだ、重みは使われません",
-  "stylesInUse": "いまの設定",
-  "stylesNoSets": "いまの設定（「通常CPU」で枠に保存すると選べます）",
+  "noSets": "（「通常CPU」で保存した枠が、ここに並びます）",
   "noRule": "なし",
   "ruleAlone": "対戦で使うルールです",
   "traits": {
@@ -105,7 +104,6 @@
     "songChoice": "{n}. {name}（{time}）",
     "weightsFor": "{p}のニューラルCPUの重み",
     "weightsOnCard": "学習カードの重み（{name}・{games}試合）",
-    "stylesFor": "{p}の通常CPUの設定",
     "cpuWithSet": "{name}・{set}",
     "ruleChoice": "{n}連鎖以上",
     "ruleNote": "{n}連鎖未満では、おじゃまを送れません（相殺は可）",

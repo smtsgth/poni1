@@ -19,13 +19,13 @@ import Effect.Ref as Ref
 import Jelly.App (App, G, applyTile, draw, seatsInPlay)
 import Jelly.Backgrounds (names, setPage)
 import Jelly.Config (alarmRange, chainCounts, fallRange, maxMinChain, maxPlayers, neuralLevel, noMinChain, popRange, replaySpeeds, thinkBest, thinkLight, volumeRange, waitRange)
-import Jelly.CpuCards (chooseSets, chooseWeights, offerStyles, wireCpus, wireNeural)
+import Jelly.CpuCards (chooseWeights, offerSeats, wireCpus, wireNeural)
 import Jelly.Dom as D
 import Jelly.Game (build, start, togglePause, watch)
 import Jelly.Ids as Id
 import Jelly.Look (tiles)
 import Jelly.Music as Music
-import Jelly.Players (Seat(..), controlsHelp, isOrdinary, parseSeat, playerName, seatChoices, seatCode)
+import Jelly.Players (Seat(..), controlsHelp, parseChoice, playerName)
 import Jelly.Practice (offerWeights, renderBrain)
 import Jelly.Records as Records
 import Jelly.Settings (Settings)
@@ -79,31 +79,27 @@ renderSetup app = do
     D.create "span" [] (playerName i) >>= D.appendTo row
     menus <- D.create "div" [ Tuple "class" "seat" ] ""
     D.appendTo row menus
-    who <- D.create "select" [ Tuple "data-i" (show i), Tuple "aria-label" (playerName i) ] ""
-    D.setOptions who (map (\c -> { value: seatCode c.seat, label: c.label }) seatChoices)
-    D.setValue who (seatCode seat)
-    D.onChange who \v -> for_ (parseSeat v) (setSeat app i)
+    -- (the menus are filled below)
+    who <- D.create "select" [ Tuple "id" (Id.seatMenu i), Tuple "aria-label" (playerName i) ] ""
+    D.onChange who \v -> for_ (parseChoice v) (setSeat app i)
     D.appendTo menus who
-    -- a second menu, filled below, for what the CPU goes by
-    let
-      second id name change = do
-        el <- D.create "select" [ Tuple "id" (id i), Tuple "aria-label" (name (playerName i)) ] ""
-        D.onChange el \v -> change app (mapWithIndex \k old -> if k == i then fromString v else old) *> build app
-        D.appendTo menus el
-    when (seat == Cpu neuralLevel) $ second Id.seatWeights T.weightsFor chooseWeights
-    when (isOrdinary seat) $ second Id.seatStyles T.stylesFor chooseSets
+    when (seat == Cpu neuralLevel) do
+      weights <- D.create "select" [ Tuple "id" (Id.seatWeights i), Tuple "aria-label" (T.weightsFor (playerName i)) ] ""
+      D.onChange weights \v -> chooseWeights app (mapWithIndex \k w -> if k == i then fromString v else w) *> build app
+      D.appendTo menus weights
     D.appendTo host row
   D.setTextId Id.controlsLine (controlsHelp seats)
   renderNotes app
   renderBrain app
   offerWeights app
-  offerStyles app
+  offerSeats app
 
--- | Change who sits at board `i`.
-setSeat :: App -> Int -> Seat -> Effect Unit
-setSeat app i seat = do
+-- | Change who sits at board `i`, and by which kept set of settings an ordinary CPU plays.
+setSeat :: App -> Int -> { seat :: Seat, set :: Maybe Int } -> Effect Unit
+setSeat app i chosen = do
   g <- Ref.read app.g
-  choose app S.seatsChoice (\x -> _ { seats = x }) (fromMaybe g.seats (updateAt i seat g.seats))
+  choose app S.seatsChoice (\x -> _ { seats = x }) (fromMaybe g.seats (updateAt i chosen.seat g.seats))
+  choose app S.seatSetsChoice (\x -> _ { seatSets = x }) (fromMaybe g.seatSets (updateAt i chosen.set g.seatSets))
   renderSetup app
   build app
 

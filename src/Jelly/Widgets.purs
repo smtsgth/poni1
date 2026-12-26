@@ -3,27 +3,24 @@
 module Jelly.Widgets
   ( choose, segment, buttonRow, plainButton
   , Slider, slider, sliderId, setRange, menu
-  , offerKept
   , helpButton, showBubble, hideBubble
   ) where
 
 import Prelude
 
-import Data.Array (cons, find, mapWithIndex, zip)
 import Data.Foldable (for_)
-import Data.Maybe (Maybe, maybe)
+import Data.Maybe (Maybe)
 import Data.Number as Number
 import Data.Number.Format (toString)
 import Data.Traversable (for)
 import Data.Tuple (Tuple(..))
 import Effect (Effect)
 import Effect.Ref as Ref
-import Jelly.App (App, G, seatsInPlay)
+import Jelly.App (App, G)
 import Jelly.Config (Range)
 import Jelly.Dom as D
 import Jelly.Ids as Id
 import Jelly.Look (bubbleGap)
-import Jelly.Players (Seat)
 import Jelly.Settings as S
 import Jelly.Text as T
 
@@ -87,21 +84,6 @@ menu id options current act = do
   D.setOptions el options
   D.setValue el current
   D.onChange el act
-
--- | Fill the menu that each seat of a kind has for things kept by number: the first choice is
--- | to go by what is in use. (`Jelly.Setup` makes the menus; `id` names the one of a seat, and
--- | `now` is what the seats have chosen. One that is no longer kept shows as the first choice.)
-offerKept
-  :: App
-  -> { to :: Seat -> Boolean, id :: Int -> String, now :: G -> Array (Maybe Int), inUse :: String, kept :: Array { id :: Int, label :: String } }
-  -> Effect Unit
-offerKept app o = do
-  g <- Ref.read app.g
-  let options = cons { value: "", label: o.inUse } (map (\k -> { value: show k.id, label: k.label }) o.kept)
-  for_ (zip (seatsInPlay g) (mapWithIndex Tuple (o.now g))) \(Tuple seat (Tuple i chosen)) -> when (o.to seat) do
-    el <- D.byId (o.id i)
-    D.setOptions el options
-    D.setValue el (maybe "" show (chosen >>= \c -> find (_ == c) (map _.id o.kept)))
 
 -- ---- the bubble ----
 

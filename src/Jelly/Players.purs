@@ -10,6 +10,8 @@ module Jelly.Players
   , Keys(..)
   , seatCode
   , parseSeat
+  , seatChoice
+  , parseChoice
   , defaultSeat
   , seatChoices
   , cpuLevel
@@ -26,7 +28,9 @@ import Prelude
 
 import Data.Array (catMaybes, elem, elemIndex, filter, find, length, mapWithIndex, (:), (..), (!!))
 import Data.Foldable (oneOf)
-import Data.Maybe (Maybe(..))
+import Data.Int (fromString)
+import Data.Maybe (Maybe(..), maybe)
+import Data.String (Pattern(..), split)
 import Jelly.Config (neuralLevel, strongLevel, tacticLevel, usualLevel, weakLevel)
 import Jelly.Keys (Controls, arrowKeys, loneKeys, wasdKeys)
 import Jelly.Logic (Action(..))
@@ -46,6 +50,17 @@ seatCode = case _ of
 -- | Read a saved seat code back (Nothing if it is not one of the choices).
 parseSeat :: String -> Maybe Seat
 parseSeat code = map _.seat (find (\c -> seatCode c.seat == code) seatChoices)
+
+-- | A choice in the seat menus: who sits there, and for an ordinary CPU the kept set of
+-- | settings it plays by, if one is chosen ("c2/0").
+seatChoice :: Seat -> Maybe Int -> String
+seatChoice seat set = seatCode seat <> maybe "" (\k -> "/" <> show k) set
+
+parseChoice :: String -> Maybe { seat :: Seat, set :: Maybe Int }
+parseChoice s = case split (Pattern "/") s of
+  [ code ] -> { seat: _, set: Nothing } <$> parseSeat code
+  [ code, k ] -> { seat: _, set: fromString k } <$> parseSeat code
+  _ -> Nothing
 
 -- | The first seat is a person, the others a usual CPU.
 defaultSeat :: Int -> Seat

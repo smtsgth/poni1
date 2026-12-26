@@ -48,7 +48,6 @@ foreign import patterns ::
   , weightsFor :: String
   , weightsOnCard :: String
   , ruleChoice :: String
-  , stylesFor :: String
   , cpuWithSet :: String
   , ruleNote :: String
   , seconds :: String
@@ -220,14 +219,8 @@ weightsFor p = fill patterns.weightsFor [ v "p" p ]
 weightsOnCard :: String -> Int -> String
 weightsOnCard name games = fill patterns.weightsOnCard [ v "name" name, v "games" (show games) ]
 
--- | The menu of kept settings of an ordinary CPU at a seat, its first choice (the settings in
--- | use; the longer one while no set has been saved), and the CPU's name with a set.
-stylesFor :: String -> String
-stylesFor p = fill patterns.stylesFor [ v "p" p ]
-
-foreign import stylesInUse :: String
-
-foreign import stylesNoSets :: String
+-- | In the seat menus, where the kept sets of settings will be; and a CPU's name with one.
+foreign import noSets :: String
 
 cpuWithSet :: String -> String -> String
 cpuWithSet name set = fill patterns.cpuWithSet [ v "name" name, v "set" set ]

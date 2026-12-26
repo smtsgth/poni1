@@ -36,13 +36,13 @@ playersButton n = "np" <> show n
 seats :: String
 seats = "slots"
 
+-- | The menu of who sits at a board.
+seatMenu :: Int -> String
+seatMenu i = "seat" <> show i
+
 -- | The menu of weights for the neural CPU at a seat.
 seatWeights :: Int -> String
 seatWeights i = "weights" <> show i
-
--- | The menu of kept settings for the ordinary CPU at a seat.
-seatStyles :: Int -> String
-seatStyles i = "styles" <> show i
 
 weightsNote :: String
 weightsNote = "weightsnote"

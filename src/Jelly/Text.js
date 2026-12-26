@@ -5,7 +5,7 @@ export const {
   human, weakName, usualName, strongName, neuralName, tacticName, score, helpWatch, helpAlone,
   helpWasd, helpArrows, helpBreak, pause, resume, lost, won, gameOver, congratulations,
   longestChainsBreak, draw, bgmFailed, bgmOff, allSongs, noMusic, randomBackground, weightsUnused,
-  noRule, stylesInUse, stylesNoSets, ruleAlone, traits, helpMark, onName, offName, tacticsOn, tacticsOff, dropStyles, aimAny,
+  noRule, noSets, ruleAlone, traits, helpMark, onName, offName, tacticsOn, tacticsOff, dropStyles, aimAny,
   learnFixed, learnOn, learnOff, builtinWeights, newWeights, imitationWeights, practiceStopped,
   learningReset, deleted, savedAll, noWeightsInFile, practicePointsBreak, practiceInterrupted,
   needsWorker, workerStopped, recordScore, recordChain, recordSent, recordBig, recordGroups,
