@@ -153,8 +153,8 @@ randomBackground = "ゲームごとにランダム"
 weightsFor :: String -> String
 weightsFor p = p <> "のニューラルCPUの重み"
 
-weightsOnCard :: String -> String
-weightsOnCard name = "学習カードの重み（" <> name <> "）"
+weightsOnCard :: String -> Int -> String
+weightsOnCard name games = "学習カードの重み（" <> name <> "・" <> show games <> "試合）"
 
 -- | Under the seats, while the neural CPUs are set to play the teacher's way.
 weightsUnused :: String
