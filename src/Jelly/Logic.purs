@@ -114,28 +114,34 @@ spawn env b =
     else
       let
         Tuple s' _ = nextRand b1.seed
-        -- with `ask`, a CPU that looks ahead first takes the quick choice and the
-        -- looking ahead is left to whoever handles `EvThink`
-        neuralAhead = env.ask && b1.cpu == Just neuralLevel && maybe false (\br -> br.deep && br.think > thinkLight) env.brain
-        -- so does reading more than one pair ahead: the quick choice reads one
-        farAhead = env.ask && maybe false (\lv -> lv <= strongLevel && not (AI.tactical env.styles lv) && readsFar (AI.traits env.styles lv)) b1.cpu
-        lookingAhead = neuralAhead || farAhead
-        brain = if neuralAhead then map (_ { deep = false }) env.brain else env.brain
-        styles = if farAhead then map (\tr -> tr { depth = min 1 tr.depth }) env.styles else env.styles
-        coming = slice (b1.qi + 1) (b1.qi + 3) env.pairs
-        choose lv
-          | AI.tactical env.styles lv =
-              noWait env (rethink env b1 lv (AI.goTo (AI.traits env.styles lv).delay { x: piece.x, r: piece.r } []))
-          | otherwise =
-              hold lookingAhead (noWait env (heed env b1 lv (AI.plan (env { brain = brain, styles = styles }) lv b1.grid piece (pairAt env b1.qi) coming b1.seed)))
-        ai = map choose b1.cpu
-        asks = if lookingAhead then [ EvThink { idx: b.idx, qi: b1.qi, lv: fromMaybe 0 b1.cpu, grid: toI b1.grid, cur: piece, nx: pairAt env b1.qi, coming, seed: b1.seed } ] else []
-        feat = maybe [] _.feat ai
-        learned = lesson b 0.0 (if null feat then Nothing else Just feat)
+        cpu = decide env b1 piece
+        feat = cpu.ai >>= \a -> if null a.feat then Nothing else Just a.feat
       in
-        { b: b1 { phase = Fall, ai = ai, seed = s', aim = if null feat then Nothing else Just { feat, score: b.score } }
-        , evs: learned <> asks
+        { b: b1 { phase = Fall, ai = cpu.ai, seed = s', aim = map { feat: _, score: b.score } feat }
+        , evs: lesson b 0.0 feat <> cpu.asks
         }
+
+-- | Where a CPU wants to put the pair it has just got (nothing for a person). With `env.ask`,
+-- | one that looks further ahead first takes a quick choice, and the looking ahead is left to
+-- | whoever handles the `EvThink` it asks with.
+decide :: Env -> Board -> Piece -> { ai :: Maybe AiPlan, asks :: Array Ev }
+decide env b piece = case b.cpu of
+  Nothing -> { ai: Nothing, asks: [] }
+  Just lv ->
+    let
+      tr = AI.traits env.styles lv
+      nx = pairAt env b.qi
+      coming = slice (b.qi + 1) (b.qi + 3) env.pairs
+      planned quick = hold (env.ask && ahead) (noWait env (heed env b lv (AI.plan quick lv b.grid piece nx coming b.seed)))
+      neuralAhead = lv == neuralLevel && maybe false (\br -> br.deep && br.think > thinkLight) env.brain
+      ahead = neuralAhead || (lv <= strongLevel && readsFar tr)
+      asks = [ EvThink { idx: b.idx, qi: b.qi, lv, grid: toI b.grid, cur: piece, nx, coming, seed: b.seed } ]
+    in
+      if AI.tactical env.styles lv then { ai: Just (noWait env (rethink env b lv (AI.goTo tr.delay { x: piece.x, r: piece.r } []))), asks: [] }
+      else if not (env.ask && ahead) then { ai: Just (planned env), asks: [] }
+      -- (reading far, the quick choice reads one pair)
+      else if neuralAhead then { ai: Just (planned env { brain = map (_ { deep = false }) env.brain }), asks }
+      else { ai: Just (planned env { styles = map (\s -> s { depth = min 1 s.depth }) env.styles }), asks }
 
 -- | With `env.alarm` garbage or more announced, a CPU that holds chains back pops with this
 -- | pair if it can, however short the chain (`AI.counter`). Less than that it lets fall,
@@ -148,7 +154,8 @@ heed env b lv p = case b.cur of
   Just c | b.pending >= env.alarm && holdsBack -> AI.counter b.grid c p
   _ -> p
   where
-  holdsBack = lv == neuralLevel || env.minChain > noMinChain || (AI.traits env.styles lv).aim > usualAim || readsFar (AI.traits env.styles lv)
+  tr = AI.traits env.styles lv
+  holdsBack = lv == neuralLevel || env.minChain > noMinChain || tr.aim > usualAim || readsFar tr
 
 -- | The tactics' plan for the pair in hand, from where it is (`p` is the plan so far).
 rethink :: Env -> Board -> Int -> AiPlan -> AiPlan

@@ -19,7 +19,7 @@ import Effect.Ref as Ref
 import Jelly.App (App, G, applyTile, draw, seatsInPlay)
 import Jelly.Backgrounds (names, setPage)
 import Jelly.Config (alarmRange, chainCounts, fallRange, maxMinChain, maxPlayers, neuralLevel, noMinChain, popRange, replaySpeeds, thinkBest, thinkLight, volumeRange, waitRange)
-import Jelly.CpuCards (chooseWeights, offerStyles, wireCpus, wireNeural)
+import Jelly.CpuCards (chooseSets, chooseWeights, offerStyles, wireCpus, wireNeural)
 import Jelly.Dom as D
 import Jelly.Game (build, start, togglePause, watch)
 import Jelly.Ids as Id
@@ -84,17 +84,14 @@ renderSetup app = do
     D.setValue who (seatCode seat)
     D.onChange who \v -> for_ (parseSeat v) (setSeat app i)
     D.appendTo menus who
-    when (seat == Cpu neuralLevel) do
-      weights <- D.create "select" [ Tuple "id" (Id.seatWeights i), Tuple "aria-label" (T.weightsFor (playerName i)) ] ""
-      D.onChange weights \v -> chooseWeights app (mapWithIndex \k w -> if k == i then fromString v else w) *> build app
-      D.appendTo menus weights
-    when (isOrdinary seat) do
-      set <- D.create "select" [ Tuple "id" (Id.seatStyles i), Tuple "aria-label" (T.stylesFor (playerName i)) ] ""
-      D.onChange set \v -> do
-        now <- Ref.read app.g
-        choose app S.seatSetsChoice (\x -> _ { seatSets = x }) (fromMaybe now.seatSets (updateAt i (fromString v) now.seatSets))
-        build app
-      D.appendTo menus set
+    -- a second menu, filled below, for what the CPU goes by
+    let
+      second id name change = do
+        el <- D.create "select" [ Tuple "id" (id i), Tuple "aria-label" (name (playerName i)) ] ""
+        D.onChange el \v -> change app (mapWithIndex \k old -> if k == i then fromString v else old) *> build app
+        D.appendTo menus el
+    when (seat == Cpu neuralLevel) $ second Id.seatWeights T.weightsFor chooseWeights
+    when (isOrdinary seat) $ second Id.seatStyles T.stylesFor chooseSets
     D.appendTo host row
   D.setTextId Id.controlsLine (controlsHelp seats)
   renderNotes app

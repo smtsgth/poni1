@@ -24,7 +24,7 @@ import Data.FoldableWithIndex (forWithIndex_)
 import Data.Int (floor, toNumber)
 import Data.Maybe (Maybe(..), fromMaybe, isJust, isNothing, maybe)
 import Data.Number (pow)
-import Data.Traversable (for)
+import Data.Traversable (for, traverse)
 import Data.Tuple (Tuple(..))
 import Effect (Effect)
 import Effect.Random (randomInt)
@@ -32,8 +32,7 @@ import Effect.Ref as Ref
 import FFI.Browser as B
 import FFI.Worker as W
 import Jelly.AI (brainOf, classicPlan, neuralPlan, traits)
-import Jelly.App (App, applyTile, ensurePairs, envOf, firstHuman, loadSeatStyles, modifyBoard, padIdle, relayout, ruleOf, seatsInPlay, stylesOf, weightsOf, withView)
-import Jelly.Brains (openBrain)
+import Jelly.App (App, applyTile, cpuNameAt, ensurePairs, envOf, firstHuman, loadOwn, modifyBoard, padIdle, relayout, ruleOf, seatsInPlay, stylesOf, weightsOf, withView)
 import Jelly.Config (answeredPauseMs, lookAheadWaitMs, neuralLevel, seedMax)
 import Jelly.Core (Board, Phase(..))
 import Jelly.Dom as D
@@ -41,7 +40,7 @@ import Jelly.Ids as Id
 import Jelly.Logic (Action(..), Ev(..), Step, Thought, input, newBoard, resetBoard, update, Env)
 import Jelly.Look (resultDelayMs, tiles)
 import Jelly.Music as Music
-import Jelly.Players (Seat(..), assignKeys, boardLabel, cpuLevel, cpuName, isOrdinary, playerName)
+import Jelly.Players (assignKeys, boardLabel, cpuLevel, playerName)
 import Jelly.Practice (learnFrom, pausePracticeForPlay, rememberGame)
 import Jelly.Records (Replay, emptyTotals)
 import Jelly.Records as Records
@@ -185,14 +184,10 @@ build app = do
     seats = seatsInPlay g
     keys = assignKeys seats
     idxs = 0 .. (g.players - 1)
-  chosen <- for (zip seats g.weights) \(Tuple seat w) -> case w of
-    Just id | seat == Cpu neuralLevel -> map (_ { learn = false }) <$> openBrain id
-    _ -> pure Nothing
-  Ref.write chosen app.chosen
-  loadSeatStyles app
+  loadOwn app
   clearBoards
   labels <- for (zip idxs (zip seats keys)) \(Tuple i (Tuple seat k)) -> do
-    name <- cpuNameAt app i (cpuLevel seat)
+    name <- traverse (cpuNameAt app i) (cpuLevel seat)
     pure (boardLabel g.players i name k)
   vs <- for labels makeBoard
   bs <- for (zip idxs seats) \(Tuple i seat) ->
@@ -218,19 +213,6 @@ setOut app bs vs = do
   D.bodyClass "watching" watching
   applyTile app
   relayout app
-
--- | What the CPU of level `lv` at board `i` is called: by its strength, with the name of the kept
--- | settings if its seat has chosen some, or by the name of its weights in the same way
--- | (Nothing: a person).
-cpuNameAt :: App -> Int -> Maybe Int -> Effect (Maybe String)
-cpuNameAt app i lv = do
-  chosen <- Ref.read app.chosen
-  own <- Ref.read app.seatStyles
-  g <- Ref.read app.g
-  for lv \l -> case join (chosen !! i), join (g.seatSets !! i) of
-    Just m, _ -> pure m.name
-    _, Just k | isOrdinary (Cpu l) && isJust (join (own !! i)) -> T.cpuWithSet (cpuName l) <$> S.get (S.slotNameChoice k)
-    _, _ -> pure (cpuName l)
 
 -- ---- flow ----
 
@@ -264,20 +246,25 @@ advance :: App -> Number -> Effect Unit
 advance app dt = do
   g <- Ref.read app.g
   watching <- Ref.read app.watching
-  for_ watching \w -> when (g.running && not g.paused) do
-    for_ (1 .. w.speed) \_ -> replayFrame app dt
-  when (isNothing watching && g.running && not g.paused) do
-    Ref.modify_ (\x -> x { elapsed = x.elapsed + dt }) app.g
-    ensurePairs app
-    n <- length <$> Ref.read app.boards
-    for_ (0 .. (n - 1)) \i -> do
-      env <- envOf app i
-      cur <- Ref.read app.boards
-      for_ (cur !! i) \b -> when b.alive (applyStep app i (update env dt b))
-  -- finished boards keep their particles moving
-  when (not g.running && not g.paused) do
-    env <- envOf app 0
-    Ref.modify_ (map (\b -> if b.alive then b else (update env dt b { phase = Dead }).b)) app.boards
+  unless g.paused case watching of
+    _ | not g.running -> do
+      env <- envOf app 0
+      Ref.modify_ (map (\b -> if b.alive then b else (update env dt b { phase = Dead }).b)) app.boards
+    Just w -> for_ (1 .. w.speed) \_ -> replayFrame app dt
+    Nothing -> do
+      passTime app dt
+      n <- length <$> Ref.read app.boards
+      for_ (0 .. (n - 1)) \i -> do
+        env <- envOf app i
+        -- (the boards before this one may just have sent it something)
+        now <- Ref.read app.boards
+        for_ (now !! i) \b -> when b.alive (applyStep app i (update env dt b))
+
+-- | The clock of the game, live or shown again, and the pairs that will be needed.
+passTime :: App -> Number -> Effect Unit
+passTime app dt = do
+  Ref.modify_ (\x -> x { elapsed = x.elapsed + dt }) app.g
+  ensurePairs app
 
 -- ---- replays ----
 
@@ -302,8 +289,7 @@ replayEnv app replay i = do
 -- | Move the replay on by dt milliseconds.
 replayFrame :: App -> Number -> Effect Unit
 replayFrame app dt = do
-  Ref.modify_ (\x -> x { elapsed = x.elapsed + dt }) app.g
-  ensurePairs app
+  passTime app dt
   now <- floor <<< _.elapsed <$> Ref.read app.g
   Ref.read app.watching >>= traverse_ \w -> do
     forWithIndex_ w.replay.boards \i log -> do
@@ -383,7 +369,7 @@ checkEnd app = do
       keepRecords app (Just w.idx)
       withView app w.idx (_ `banner` T.won)
       modifyBoard app w.idx (_ { phase = Idle, cur = Nothing })
-      name <- cpuNameAt app w.idx w.cpu
+      name <- traverse (cpuNameAt app w.idx) w.cpu
       D.after resultDelayMs $ showPanel $ ResultPanel (T.winner (playerName w.idx))
         (maybe T.congratulations T.cpuWon name
           <> T.longestChains (map (\x -> { player: playerName x.idx, chain: x.maxChain }) bs))

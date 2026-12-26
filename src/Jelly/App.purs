@@ -2,7 +2,7 @@
 module Jelly.App
   ( App, Watching, G, newApp
   , PadSt, padIdle
-  , seatsInPlay, ruleOf, weightsOf, stylesOf, loadSeatStyles, playsCard, envOf, ensurePairs
+  , seatsInPlay, Own, loadOwn, loadSets, cpuNameAt, ruleOf, weightsOf, stylesOf, playsCard, envOf, ensurePairs
   , modifyBoard, stopSoftDrop, firstHuman
   , withView, draw, relayout, applyTile
   ) where
@@ -12,7 +12,7 @@ import Prelude
 import Data.Array (find, length, (!!), (..))
 import Data.Array as Array
 import Data.Foldable (for_)
-import Data.Maybe (Maybe(..), fromMaybe, isNothing)
+import Data.Maybe (Maybe(..), fromMaybe, isNothing, maybe)
 import Data.Traversable (for)
 import Data.Tuple (Tuple(..))
 import Effect (Effect)
@@ -22,17 +22,19 @@ import Effect.Ref as Ref
 import FFI.Worker (Worker)
 import Jelly.AI (Memory, brainOf)
 import Jelly.Backgrounds (tileAt)
-import Jelly.Config (Traits, noMinChain)
+import Jelly.Brains (openBrain)
+import Jelly.Config (Traits, neuralLevel, noMinChain)
 import Jelly.Core (Board, Pair, nColors)
 import Jelly.Dom (Pad, setAttr, setTextId)
 import Jelly.Ids as Id
 import Jelly.Logic (Action, Env)
 import Jelly.Music as Music
-import Jelly.Players (Keys, Seat, defaultSeat)
+import Jelly.Players (Keys, Seat(..), cpuName, defaultSeat, isOrdinary)
 import Jelly.Records (Replay)
 import Jelly.Replay (Cursor, Tape)
 import Jelly.Settings (Choices, Settings)
 import Jelly.Settings as S
+import Jelly.Text as T
 import Jelly.View (BoardView, Sizes, drawView)
 import Jelly.View as View
 import Record (merge)
@@ -57,6 +59,10 @@ type G =
 -- | A replay being shown: where each board stands, and how many times faster it runs.
 type Watching = { replay :: Replay, cursors :: Array Cursor, speed :: Int }
 
+-- | What the seat of a CPU has chosen for it: weights if it is a neural one, a kept set of
+-- | settings if it is an ordinary one (Nothing: it plays by what is in use).
+type Own = { weights :: Maybe Memory, set :: Maybe { name :: String, styles :: Array Traits } }
+
 -- | The state of the running page, all in mutable references (`Ref`) so that event handlers
 -- | and the frame loop share it.
 type App =
@@ -68,8 +74,7 @@ type App =
   , pads :: Ref (Array PadSt)
   , music :: Ref Music.MState
   , brain :: Ref Memory -- the neural CPU's weights on the card: those that learn
-  , chosen :: Ref (Array (Maybe Memory)) -- of each board, the weights its seat has chosen instead
-  , seatStyles :: Ref (Array (Maybe (Array Traits))) -- of each board, how its ordinary CPU plays if its seat has chosen a kept set
+  , own :: Ref (Array Own) -- of each board, what its seat has chosen instead
   , tapes :: Ref (Array Tape) -- what each board of the game has done, for the records
   , watching :: Ref (Maybe Watching) -- the replay being shown, if one is
   , workers :: Ref (Array Worker) -- the practice workers, while they run
@@ -92,13 +97,12 @@ newApp set = do
   pads <- Ref.new []
   music <- Music.newMusic set.bgm
   brain <- Ref.new set.brain
-  chosen <- Ref.new []
-  seatStyles <- Ref.new []
+  own <- Ref.new []
   workers <- Ref.new []
   thinker <- Ref.new Nothing
   tapes <- Ref.new []
   watching <- Ref.new Nothing
-  pure { g, boards, views, sizes, pairs, pads, music, brain, chosen, seatStyles, tapes, watching, workers, thinker, notify: setTextId Id.nowPlaying }
+  pure { g, boards, views, sizes, pairs, pads, music, brain, own, tapes, watching, workers, thinker, notify: setTextId Id.nowPlaying }
 
 padIdle :: PadSt
 padIdle =
@@ -125,14 +129,47 @@ firstHuman app = map _.idx <<< find (\b -> isNothing b.cpu) <$> Ref.read app.boa
 ruleOf :: G -> Int
 ruleOf g = if g.players > 1 then g.minChain else noMinChain
 
+-- | Read what the seats have chosen, for new boards. Chosen weights do not learn.
+loadOwn :: App -> Effect Unit
+loadOwn app = do
+  g <- Ref.read app.g
+  own <- for (Array.zip (seatsInPlay g) g.weights) case _ of
+    Tuple seat (Just id) | seat == Cpu neuralLevel -> openBrain id <#> \m -> { weights: map (_ { learn = false }) m, set: Nothing }
+    _ -> pure { weights: Nothing, set: Nothing }
+  Ref.write own app.own
+  loadSets app
+
+-- | Read the kept sets of settings again (one never saved to counts as none).
+loadSets :: App -> Effect Unit
+loadSets app = do
+  g <- Ref.read app.g
+  sets <- for (Array.zip (seatsInPlay g) g.seatSets) case _ of
+    Tuple seat (Just k) | isOrdinary seat -> S.hasStyles k >>=
+      if _ then Just <$> ({ name: _, styles: _ } <$> S.get (S.slotNameChoice k) <*> S.get (S.stylesChoice k))
+      else pure Nothing
+    _ -> pure Nothing
+  Ref.modify_ (\own -> Array.zipWith (_ { set = _ }) own sets) app.own
+
+ownOf :: App -> Int -> Effect Own
+ownOf app i = fromMaybe { weights: Nothing, set: Nothing } <<< (_ !! i) <$> Ref.read app.own
+
+-- | What the CPU of level `lv` at board `i` is called: by the name of its weights if its seat
+-- | has chosen some, else by its strength, with the name of the kept settings if its seat has
+-- | chosen those.
+cpuNameAt :: App -> Int -> Int -> Effect String
+cpuNameAt app i lv = ownOf app i <#> case _ of
+  { weights: Just m } -> m.name
+  { set: Just s } -> T.cpuWithSet (cpuName lv) s.name
+  _ -> cpuName lv
+
 -- | The weights a neural CPU at board `i` plays with: those its seat has chosen, else those on
 -- | the card. (If they are the same ones, the card has them as they are now, still learning.)
 weightsOf :: App -> Int -> Effect Memory
 weightsOf app i = do
   card <- Ref.read app.brain
-  chosen <- Ref.read app.chosen
-  pure case join (chosen !! i) of
-    Just own | own.id /= card.id -> own
+  own <- ownOf app i
+  pure case own.weights of
+    Just m | m.id /= card.id -> m
     _ -> card
 
 -- | Whether board `i` plays with the weights on the card, which are the ones that learn.
@@ -147,17 +184,8 @@ playsCard app i = do
 stylesOf :: App -> Int -> Effect (Array Traits)
 stylesOf app i = do
   g <- Ref.read app.g
-  own <- Ref.read app.seatStyles
-  pure (fromMaybe g.styles (join (own !! i)))
-
--- | Read the sets that the seats have chosen (one never saved to counts as none).
-loadSeatStyles :: App -> Effect Unit
-loadSeatStyles app = do
-  g <- Ref.read app.g
-  sets <- for g.seatSets case _ of
-    Nothing -> pure Nothing
-    Just k -> S.hasStyles k >>= if _ then Just <$> S.get (S.stylesChoice k) else pure Nothing
-  Ref.write sets app.seatStyles
+  own <- ownOf app i
+  pure (maybe g.styles _.styles own.set)
 
 -- | What board `i` needs to know for one update (`Logic.Env`): the current choices and what
 -- | all boards share. `ask` is on whenever the neural CPU thinks ahead, so that its look-ahead
@@ -169,7 +197,12 @@ envOf app i = do
   m <- weightsOf app i
   styles <- stylesOf app i
   bs <- Ref.read app.boards
-  pure { pairs: fromMaybe [] (ps !! i), players: g.players, elapsed: g.elapsed, brain: Just (brainOf g.think m), styles, quick: g.quick, grid: g.grid, pop: g.pop, drop: g.drop, wait: g.wait, ask: true, minChain: ruleOf g, alarm: g.alarm, chains: g.chains, rivals: Array.filter (\o -> o.idx /= i && o.alive) bs }
+  pure
+    { pairs: fromMaybe [] (ps !! i), players: g.players, elapsed: g.elapsed
+    , brain: Just (brainOf g.think m), styles, minChain: ruleOf g, alarm: g.alarm, chains: g.chains, ask: true
+    , quick: g.quick, grid: g.grid, pop: g.pop, drop: g.drop, wait: g.wait
+    , rivals: Array.filter (\o -> o.idx /= i && o.alive) bs
+    }
 
 -- | Each board draws from a queue of its own (colours picked at random when first needed);
 -- | keep it at least `pairsAhead` beyond where its board is.

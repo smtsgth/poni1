@@ -20,20 +20,19 @@
 -- | slices (`onPage`), and imitation stops with a message.
 module Jelly.Practice
   -- the weights in use
-  ( renderBrain, offerWeights, keep, useBrain, useNew, freshId, learnFrom, rememberGame
+  ( renderBrain, offerWeights, keep, useBrain, addBrain, learnFrom, rememberGame
   -- practice
   , progress, practice, imitate, endPractice, pausePracticeForPlay
   ) where
 
 import Prelude
 
-import Data.Array (any, cons, elem, filter, length, mapMaybe, mapWithIndex, null, takeEnd, zip, (!!), (..))
+import Data.Array (any, elem, filter, length, mapMaybe, null, takeEnd, (!!), (..))
 import Data.Foldable (for_, maximum, traverse_)
 import Data.Int (ceil, fromString, toNumber)
 import Data.Maybe (Maybe(..), fromMaybe, maybe)
 import Data.Number as Number
 import Data.Traversable (for, sequence)
-import Data.Tuple (Tuple(..))
 import Effect (Effect)
 import Effect.Random (randomInt)
 import Effect.Ref (Ref)
@@ -41,7 +40,7 @@ import Effect.Ref as Ref
 import FFI.Browser as B
 import FFI.Worker as W
 import Jelly.AI (Memory, learn)
-import Jelly.App (App, playsCard, seatsInPlay)
+import Jelly.App (App, playsCard)
 import Jelly.Brains (builtinId, learnSetting, newBrain, openBrain, saveSlot, setCurrent, slots)
 import Jelly.Config (imitatePasses, imitateRate, keptSamples, learnRate, maxWorkers, neuralLevel, practiceExplore, practiceRate, reuseEvery, seedMax, teacherMs, trialEvery)
 import Jelly.Core (Experience)
@@ -53,6 +52,7 @@ import Jelly.Players (Seat(..))
 import Jelly.Protocol (Request(..), readLessons, readPlayed, readTried, workerScript, writeRequest)
 import Jelly.Text as T
 import Jelly.Train (SelfPlay, finished, fitValues, newSelfPlay, scores, tick, valueError)
+import Jelly.Widgets (offerKept)
 
 -- ---- the weights in use ----
 
@@ -79,22 +79,19 @@ renderBrain app = do
   for_ [ Id.nnName, Id.nnDelete, Id.nnReset ] \id -> D.setHiddenId id (g.training || fixed)
   for_ [ Id.nnLive, Id.nnStop ] \id -> D.setHiddenId id (not g.training)
 
--- | Offer the saved weights in the menu of each seat that a neural CPU has (`Jelly.Setup` makes
--- | the menus). The first choice there is to go by the card, whatever weights it holds.
+-- | Offer the saved weights in the menu of each seat that a neural CPU has. The first choice
+-- | there is to go by the card, whatever weights it holds.
 offerWeights :: App -> Effect Unit
 offerWeights app = do
   m <- Ref.read app.brain
-  g <- Ref.read app.g
   stored <- slots
-  let
-    known w = any (\s -> Just s.id == w) stored
-    -- the card's own weights may have played more games than were last stored
-    games s = if s.id == m.id then m.games else s.games
-    options = cons { value: "", label: T.weightsOnCard m.name m.games } (map (\s -> { value: show s.id, label: T.slotChoice s.name (games s) }) stored)
-  for_ (zip (seatsInPlay g) (mapWithIndex Tuple g.weights)) \(Tuple seat (Tuple i w)) -> when (seat == Cpu neuralLevel) do
-    sel <- D.byId (Id.seatWeights i)
-    D.setOptions sel options
-    D.setValue sel (if known w then maybe "" show w else "")
+  -- the card's own weights may have played more games than were last stored
+  let games s = if s.id == m.id then m.games else s.games
+  offerKept app
+    { to: (_ == Cpu neuralLevel), id: Id.seatWeights, now: _.weights
+    , inUse: T.weightsOnCard m.name m.games
+    , kept: map (\s -> { id: s.id, label: T.slotChoice s.name (games s) }) stored
+    }
 
 -- | Change the weights in use, save them and show them.
 keep :: App -> (Memory -> Memory) -> Effect Unit
@@ -113,11 +110,15 @@ useBrain app id = do
     renderBrain app
     offerWeights app
 
--- | Save a new brain and switch to it.
-useNew :: App -> Memory -> Effect Unit
-useNew app m = do
+-- | Save a new brain, made for the number it is given, and switch to it. It learns from play
+-- | if that setting is on.
+addBrain :: App -> (Int -> Memory) -> Effect Unit
+addBrain app make = do
+  id <- freshId
+  learn <- learnSetting
+  let m = (make id) { learn = learn }
   saveSlot m
-  setCurrent m.id
+  setCurrent id
   Ref.write m app.brain
   renderBrain app
   offerWeights app
@@ -167,10 +168,9 @@ practice app total players = run app
 -- | yet, so the rough sense decides at first.
 imitate :: App -> Int -> Effect Unit
 imitate app total = do
-  id <- freshId
-  learn <- learnSetting
-  let fresh = newBrain id T.imitationWeights
-  useNew app fresh { learn = learn, net = fresh.net { w2 = map (const 0.0) fresh.net.w2, b2 = 0.0 } }
+  addBrain app \id ->
+    let fresh = newBrain id T.imitationWeights
+    in fresh { net = fresh.net { w2 = map (const 0.0) fresh.net.w2, b2 = 0.0 } }
   seen <- Ref.new []
   began <- D.nowMs
   progress (T.imitationStart total)

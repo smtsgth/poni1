@@ -1,14 +1,14 @@
 -- | The cards of the settings that are about the CPUs: how each strength of the ordinary ones
 -- | plays, with the sets of settings kept for them, and the neural CPU's weights and learning
 -- | (the work itself is in `Jelly.Practice` and `Jelly.Brains`).
-module Jelly.CpuCards (wireCpus, wireNeural, chooseWeights, offerStyles) where
+module Jelly.CpuCards (wireCpus, wireNeural, chooseSets, chooseWeights, offerStyles) where
 
 import Prelude
 
-import Data.Array (cons, elem, filter, filterA, head, length, mapWithIndex, modifyAt, null, (!!), (..))
+import Data.Array (filter, filterA, head, length, modifyAt, null, (!!), (..))
 import Data.Foldable (for_)
 import Data.Int (floor, fromString, round, toNumber)
-import Data.Maybe (Maybe(..), fromMaybe, maybe)
+import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Number (log, log10e, pow)
 import Data.Traversable (for)
 import Data.Tuple (Tuple(..))
@@ -16,17 +16,17 @@ import Effect (Effect)
 import Effect.Ref (Ref)
 import Effect.Ref as Ref
 import FFI.Files as F
-import Jelly.App (App, loadSeatStyles, seatsInPlay)
-import Jelly.Brains (brainsList, builtinId, defaultName, deleteSlot, fromFile, learnSetting, newBrain, saveLearn, slots)
+import Jelly.App (App, loadSets)
+import Jelly.Brains (brainsList, builtinId, defaultName, deleteSlot, fromFile, newBrain, saveLearn, slots)
 import Jelly.Config (Traits, brainNameMax, cpuSlots, gamesPerTen, gamesRange, gamesStart, imitateGamesMax, maxPlayers, ordinaryTraits, practiceSizeMin, usualLevel)
 import Jelly.Dom as D
 import Jelly.Ids as Id
 import Jelly.Look (saidMs)
 import Jelly.Players (cpuName, isOrdinary)
-import Jelly.Practice (endPractice, freshId, imitate, keep, offerWeights, practice, progress, useBrain, useNew)
+import Jelly.Practice (addBrain, endPractice, imitate, keep, offerWeights, practice, progress, useBrain)
 import Jelly.Settings as S
 import Jelly.Text as T
-import Jelly.Widgets (buttonRow, choose, helpButton, hideBubble, plainButton, segment, showBubble, slider, sliderId)
+import Jelly.Widgets (buttonRow, choose, helpButton, hideBubble, offerKept, plainButton, segment, showBubble, slider, sliderId)
 
 -- ---- the ordinary CPUs' card ----
 
@@ -83,7 +83,7 @@ wireCpuSlots app redraw = do
     D.setDisabled loader false
     offerStyles app
     -- seats that play by this set follow at once
-    loadSeatStyles app
+    loadSets app
     done saver T.saved T.save
   D.onClick loader do
     now <- Ref.read app.g
@@ -98,18 +98,16 @@ wireCpuSlots app redraw = do
     for_ buttons \(Tuple k button) -> when (k == now.styleSlot) (D.setText button title)
     offerStyles app
 
--- | Offer the sets that have been saved to in the menu of each seat that an ordinary CPU has
--- | (`Jelly.Setup` makes the menus). The first choice there is the settings in use.
+-- | Offer the sets that have been saved to in the menu of each seat that an ordinary CPU has.
 offerStyles :: App -> Effect Unit
 offerStyles app = do
-  g <- Ref.read app.g
-  kept <- filterA S.hasStyles (0 .. (cpuSlots - 1))
-  sets <- for kept \k -> { value: show k, label: _ } <$> S.get (S.slotNameChoice k)
-  let current = { value: "", label: if null kept then T.stylesNoSets else T.stylesInUse }
-  for_ (mapWithIndex Tuple (seatsInPlay g)) \(Tuple i seat) -> when (isOrdinary seat) do
-    sel <- D.byId (Id.seatStyles i)
-    D.setOptions sel (cons current sets)
-    D.setValue sel (maybe "" show (join (g.seatSets !! i) >>= \k -> if k `elem` kept then Just k else Nothing))
+  sets <- filterA S.hasStyles (0 .. (cpuSlots - 1))
+  kept <- for sets \k -> { id: k, label: _ } <$> S.get (S.slotNameChoice k)
+  offerKept app
+    { to: isOrdinary, id: Id.seatStyles, now: _.seatSets
+    , inUse: if null kept then T.stylesNoSets else T.stylesInUse
+    , kept
+    }
 
 -- | The sliders of one strength, one for each of `Settings.knobs`.
 renderKnobs :: App -> Int -> Effect Unit
@@ -244,10 +242,7 @@ wireSlots app = do
   D.byId Id.nnName >>= \el -> do
     D.setAttr el "maxlength" (show brainNameMax)
     D.onChange el \v -> keep app (_ { name = if v == "" then T.newWeights else v }) *> offerWeights app
-  D.onClickId Id.nnNew do
-    id <- freshId
-    learn <- learnSetting
-    useNew app ((newBrain id (defaultName id)) { learn = learn })
+  D.onClickId Id.nnNew $ addBrain app \id -> newBrain id (defaultName id)
   D.onClickId Id.nnCopy (copyBrain app)
   D.onClickId Id.nnDelete $ unlessBuiltin app do
     m <- Ref.read app.brain
@@ -263,9 +258,7 @@ wireSlots app = do
 copyBrain :: App -> Effect Unit
 copyBrain app = do
   m <- Ref.read app.brain
-  id <- freshId
-  learn <- learnSetting
-  useNew app m { id = id, name = T.copyOf m.name, learn = learn }
+  addBrain app \id -> m { id = id, name = T.copyOf m.name }
 
 -- | The name of the files that keep all the weights.
 backupName :: String
@@ -287,10 +280,8 @@ wireFiles app = do
   D.onClickId Id.nnLoad $ F.pickBrains \found -> case fromFile found of
     [] -> progress T.noWeightsInFile
     brains -> do
-      for_ brains \b -> do
-        id <- freshId
-        learn <- learnSetting
-        useNew app { id, name: if b.name == "" then defaultName id else b.name, net: b.net, games: b.games, learn }
+      for_ brains \b -> addBrain app \id ->
+        { id, name: if b.name == "" then defaultName id else b.name, net: b.net, games: b.games, learn: false }
       progress (T.loadedWeights (length brains))
 
 -- | Hand over a file in the chosen form (`safe`: safetensors, else JSON).
@@ -298,7 +289,13 @@ download :: Ref Boolean -> String -> String -> F.Bytes -> Effect Unit
 download safe name json bytes = Ref.read safe >>=
   if _ then F.downloadBytes (name <> ".safetensors") bytes else F.download (name <> ".json") json
 
--- | Change which weights the seats have chosen (from the next game on).
+-- | Change which kept set of settings, or which weights, the seats have chosen (from the next
+-- | game on).
+chooseSets :: App -> (Array (Maybe Int) -> Array (Maybe Int)) -> Effect Unit
+chooseSets app change = do
+  g <- Ref.read app.g
+  choose app S.seatSetsChoice (\x -> _ { seatSets = x }) (change g.seatSets)
+
 chooseWeights :: App -> (Array (Maybe Int) -> Array (Maybe Int)) -> Effect Unit
 chooseWeights app change = do
   g <- Ref.read app.g
