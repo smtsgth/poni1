@@ -40,8 +40,8 @@ type BoardLog = { name :: String, end :: Int, score :: Int, moves :: Array Move,
 -- | the game took `length` ms.
 type Replay = { id :: Int, length :: Int, minChain :: Int, pop :: Int, drop :: Int, pairs :: String, boards :: Array BoardLog }
 
--- | How a board did in one game. `name` is what a CPU was called ("" for a person). `result` is 1 for a win, -1 for a loss and 0 for
--- | a draw or a game alone.
+-- | How a board did in one game. `name` is what a CPU was called ("" for a person). `result`
+-- | is 1 for a win, -1 for a loss and 0 for a draw or a game alone.
 type Entry =
   { replay :: Int, board :: Int, name :: String, date :: String, players :: Int, result :: Int
   , score :: Int, chain :: Int, sent :: Int, big :: Int, groups :: Int, popped :: Int, clears :: Int, secs :: Int

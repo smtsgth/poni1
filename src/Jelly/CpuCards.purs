@@ -64,7 +64,7 @@ wireCpuSlots app redraw = do
     pure (Tuple k button)
   let
     press on = do
-      for_ buttons \(Tuple k button) -> D.setAttr button "aria-pressed" (show (k == on))
+      for_ buttons \(Tuple k button) -> D.setPressed button (k == on)
       S.get (S.slotNameChoice on) >>= D.setValue name
       -- nothing to call up from a set never saved to
       S.hasStyles on >>= \kept -> D.setDisabled loader (not kept)

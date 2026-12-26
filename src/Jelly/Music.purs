@@ -11,7 +11,7 @@
 -- | answer from an older start is ignored. How loud each part is, how long its notes are
 -- | held and when the parts join are set in `Jelly.SoundMix`.
 module Jelly.Music
-  ( MState
+  ( Player, MState
   , Bgm(..)
   , bgmCode
   , parseBgm
@@ -25,7 +25,7 @@ module Jelly.Music
 
 import Prelude
 
-import Data.Array (filter, foldl, length, take, (!!), (..))
+import Data.Array (filter, length, take, takeWhile, (!!), (..))
 import Data.Foldable (for_)
 import Data.Int (fromString, toNumber)
 import Data.Map as M
@@ -106,8 +106,11 @@ type MState =
   , nextT :: Number
   }
 
-newMusic :: Bgm -> Effect (Ref MState)
-newMusic mode = Ref.new { mode, idx: 0, playing: false, token: 0, secs: [], si: 0, bar: 0, step: 0, nextT: 0.0 }
+-- | A player: its state, and how it says what it is doing.
+type Player = { state :: Ref MState, notify :: String -> Effect Unit }
+
+newMusic :: Bgm -> (String -> Effect Unit) -> Effect Player
+newMusic mode notify = { state: _, notify } <$> Ref.new { mode, idx: 0, playing: false, token: 0, secs: [], si: 0, bar: 0, step: 0, nextT: 0.0 }
 
 -- | The instruments a song needs.
 instsOf :: Song -> Array String
@@ -115,69 +118,66 @@ instsOf s = filter (_ /= "") [ s.lead, s.alt, s.chord, s.bass, s.arp, s.pad ]
 
 -- | Start song `i`: load its instruments first (showing "loading"), then begin shortly after
 -- | and quietly load the next song's instruments in the background.
-play :: Ref MState -> (String -> Effect Unit) -> Int -> Effect Unit
-play ref notify i = do
-  st <- Ref.read ref
+play :: Player -> Int -> Effect Unit
+play { state, notify } i = do
+  st <- Ref.read state
   let tok = st.token + 1
-  Ref.write st { token = tok, playing = false, idx = i } ref
+  Ref.write st { token = tok, playing = false, idx = i } state
   rdy <- A.ready
   case songs !! i of
     Just s | rdy && st.mode /= NoBgm -> do
       notify (T.songLoading s.name)
       A.loadInsts (instsOf s)
         ( do
-            cur <- Ref.read ref
+            cur <- Ref.read state
             when (cur.token == tok) do
               t <- A.now
-              Ref.write cur { playing = true, secs = arrange s, si = 0, bar = 0, step = 0, nextT = t + startDelay } ref
+              Ref.write cur { playing = true, secs = arrange s, si = 0, bar = 0, step = 0, nextT = t + startDelay } state
               notify (T.songPlaying s.name)
-              case songs !! ((i + 1) `mod` length songs) of
-                Just nx -> A.loadInsts (instsOf nx) (pure unit) (pure unit)
-                Nothing -> pure unit
+              for_ (songs !! songAfter i) \next -> A.loadInsts (instsOf next) (pure unit) (pure unit)
         )
         (notify T.bgmFailed)
     _ -> pure unit
 
+-- | The song that follows song `i` when all are played in turn.
+songAfter :: Int -> Int
+songAfter i = (i + 1) `mod` length songs
+
 -- | Stop at once: a new token makes any scheduled "next song" do nothing.
-stop :: Ref MState -> Effect Unit
-stop ref = Ref.modify_ (\st -> st { token = st.token + 1, playing = false }) ref
+stop :: Player -> Effect Unit
+stop { state } = Ref.modify_ (\st -> st { token = st.token + 1, playing = false }) state
 
 -- | Change the mode while the game runs (or before: it then starts when audio is ready).
-setMode :: Ref MState -> (String -> Effect Unit) -> Bgm -> Effect Unit
-setMode ref notify m = do
-  st <- Ref.read ref
-  Ref.write st { mode = m } ref
+setMode :: Player -> Bgm -> Effect Unit
+setMode music m = do
+  st <- Ref.read music.state
+  Ref.write st { mode = m } music.state
   rdy <- A.ready
   case m of
     NoBgm -> do
-      stop ref
-      notify T.bgmOff
-    AllSongs -> when rdy $ play ref notify (if st.playing then st.idx else 0)
-    OneSong i -> when rdy $ play ref notify i
+      stop music
+      music.notify T.bgmOff
+    AllSongs -> when rdy $ play music (if st.playing then st.idx else 0)
+    OneSong i -> when rdy $ play music i
 
 -- | Called when a game starts (after audio is unlocked).
-start :: Ref MState -> (String -> Effect Unit) -> Effect Unit
-start ref notify = do
-  st <- Ref.read ref
-  when (st.mode /= NoBgm && not st.playing) $ setMode ref notify st.mode
+start :: Player -> Effect Unit
+start music = do
+  st <- Ref.read music.state
+  when (st.mode /= NoBgm && not st.playing) $ setMode music st.mode
 
 -- | Schedule notes slightly ahead of the audio clock. Call every `tickMs`.
-tick :: Ref MState -> (String -> Effect Unit) -> Effect Unit
-tick ref notify = do
-  st <- Ref.read ref
-  when st.playing $ case songs !! st.idx of
-    Nothing -> pure unit
-    Just s -> do
-      t <- A.now
-      let sd = 60.0 / s.bpm / toNumber stepsPerBeat
-      loop s sd (t + lookAhead)
+tick :: Player -> Effect Unit
+tick music@{ state } = do
+  st <- Ref.read state
+  when st.playing $ for_ (songs !! st.idx) \s -> do
+    t <- A.now
+    loop s (60.0 / s.bpm / toNumber stepsPerBeat) (t + lookAhead)
   where
   loop s sd horizon = do
-    st <- Ref.read ref
+    st <- Ref.read state
     when (st.playing && st.nextT < horizon) do
-      case st.secs !! st.si of
-        Nothing -> pure unit
-        Just sec -> playStep s sec st.bar st.step st.nextT sd
+      for_ (st.secs !! st.si) \sec -> playStep s sec st.bar st.step st.nextT sd
       let
         step' = st.step + 1
         wrapStep = step' == stepsPerBar
@@ -188,16 +188,16 @@ tick ref notify = do
         st' = st { step = if wrapStep then 0 else step', bar = if wrapBar then 0 else bar', si = si', nextT = st.nextT + sd }
       if si' >= length st.secs then finish st'
       else do
-        Ref.write st' ref
+        Ref.write st' state
         loop s sd horizon
   finish st = do
     let tok = st.token + 1
-    Ref.write st { playing = false, token = tok } ref
+    Ref.write st { playing = false, token = tok } state
     when (st.mode /= NoBgm) do
-      let n = if st.mode == AllSongs then (st.idx + 1) `mod` length songs else st.idx
+      let n = if st.mode == AllSongs then songAfter st.idx else st.idx
       after songGapMs do
-        cur <- Ref.read ref
-        when (cur.token == tok) $ play ref notify n
+        cur <- Ref.read state
+        when (cur.token == tok) $ play music n
 
 -- | Everything that sounds on one step `step` of bar `bar` of a section, at time `t`
 -- | (`sd` = the length of a step in seconds). Layers:
@@ -221,12 +221,13 @@ playStep s x bar step t sd = do
     edge = x.t == Intro || x.t == Outro
     lastBar = x.t == Outro && bar == introBars - 1
     at p = ch p step
-    runLen p = (foldl (\a i -> if a.done then a else if ch p i == '.' then a { n = a.n + 1 } else a { done = true }) { n: 1, done: false } ((step + 1) .. (stepsPerBar - 1))).n
-    runLen' p = if step >= stepsPerBar - 1 then 1 else runLen p
+    onBeat = step `mod` stepsPerBeat == 0
+    -- how many steps the note that begins here is held: the dots after it in the pattern
+    runLen p = 1 + length (takeWhile (\i -> ch p i == '.') (if step + 1 < stepsPerBar then (step + 1) .. (stepsPerBar - 1) else []))
   -- drums
   if lastBar then when (step == 0) (A.drum A.Kick t mix.kick)
   else do
-    when (at s.hat == 'x' && not (brk && step `mod` stepsPerBeat /= 0)) $ A.drum A.Hat t2 (if step `mod` stepsPerBeat /= 0 then mix.softHat else mix.hat)
+    when (at s.hat == 'x' && (onBeat || not brk)) $ A.drum A.Hat t2 (if onBeat then mix.hat else mix.softHat)
     when (not edge && at s.kick == 'x' && not (brk && step `mod` (2 * stepsPerBeat) /= 0)) $ A.drum A.Kick t mix.kick
     when (full && at s.snare == 'x') $ A.drum A.Snare t mix.snare
   -- bass, two octaves below
@@ -240,12 +241,12 @@ playStep s x bar step t sd = do
         '8' -> octave
         '3' -> fromMaybe 4 (cs !! 1) - cs0
         _ -> 0
-    A.note s.bass (base + r + off) t2 (if lastBar then ringOut.bass else toNumber (runLen' s.bassP) * sd * held.bass) (if brk then mix.quietBass else mix.bass) 0.0
+    A.note s.bass (base + r + off) t2 (if lastBar then ringOut.bass else toNumber (runLen s.bassP) * sd * held.bass) (if brk then mix.quietBass else mix.bass) 0.0
   -- chords
   let
     voices = map (\v -> let n = key + v in if n > key + voiceTop then n - octave else n) (if s.seventh then cs else take 3 cs)
   when (not brk && not lastBar && at s.comp == 'x') do
-    let len = min maxChordSteps (runLen' s.comp)
+    let len = min maxChordSteps (runLen s.comp)
     for_ voices \n -> A.note s.chord n t2 (toNumber len * sd * held.chord) (if edge then mix.quietChord else mix.chord) mix.chordPan
   when (s.pad /= "" && step == 0 && (brk || full)) $ for_ voices \n -> A.note s.pad n t (toNumber stepsPerBar * sd) mix.pad mix.padPan
   when (lastBar && step == 0) $ for_ voices \n -> A.note (if s.pad /= "" then s.pad else s.chord) n t ringOut.chord mix.ending 0.0

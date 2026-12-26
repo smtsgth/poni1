@@ -4,7 +4,7 @@ module Jelly.App
   , PadSt, padIdle
   , seatsInPlay, Own, loadOwn, loadSets, cpuNameAt, ruleOf, weightsOf, stylesOf, playsCard, envOf, ensurePairs
   , modifyBoard, stopSoftDrop, forFirstHuman
-  , withView, draw, relayout, applyTile
+  , withView, draw, relayout, applyTile, randomTheme
   ) where
 
 import Prelude
@@ -28,6 +28,7 @@ import Jelly.Core (Board, Pair, nColors)
 import Jelly.Dom (Pad, setAttr, setTextId)
 import Jelly.Ids as Id
 import Jelly.Logic (Action, Env)
+import Jelly.Look (tiles)
 import Jelly.Music as Music
 import Jelly.Players (Keys, Seat(..), cpuName, defaultSeat, isOrdinary)
 import Jelly.Records (Replay)
@@ -72,14 +73,13 @@ type App =
   , sizes :: Ref Sizes
   , pairs :: Ref (Array (Array Pair)) -- of each board, its queue of falling pairs
   , pads :: Ref (Array PadSt)
-  , music :: Ref Music.MState
+  , music :: Music.Player -- it shows what it is doing
   , brain :: Ref Memory -- the neural CPU's weights on the card: those that learn
   , own :: Ref (Array Own) -- of each board, what its seat has chosen instead
   , tapes :: Ref (Array Tape) -- what each board of the game has done, for the records
   , watching :: Ref (Maybe Watching) -- the replay being shown, if one is
   , workers :: Ref (Array Worker) -- the practice workers, while they run
   , thinker :: Ref (Maybe (Maybe Worker)) -- the worker that does a neural CPU's looking ahead: not asked for yet, unavailable, or running
-  , notify :: String -> Effect Unit -- shows what the music is doing
   }
 
 -- | How many pairs are made ready beyond the furthest board, so a CPU can see the next.
@@ -95,14 +95,14 @@ newApp set = do
   sizes <- Ref.new { s: 1.0, h: 1.0, nxw: 1.0, nxh: 1.0 }
   pairs <- Ref.new []
   pads <- Ref.new []
-  music <- Music.newMusic set.bgm
+  music <- Music.newMusic set.bgm (setTextId Id.nowPlaying)
   brain <- Ref.new set.brain
   own <- Ref.new []
   workers <- Ref.new []
   thinker <- Ref.new Nothing
   tapes <- Ref.new []
   watching <- Ref.new Nothing
-  pure { g, boards, views, sizes, pairs, pads, music, brain, own, tapes, watching, workers, thinker, notify: setTextId Id.nowPlaying }
+  pure { g, boards, views, sizes, pairs, pads, music, brain, own, tapes, watching, workers, thinker }
 
 padIdle :: PadSt
 padIdle =
@@ -230,6 +230,10 @@ applyTile app = do
   g <- Ref.read app.g
   vs <- Ref.read app.views
   for_ vs \v -> setAttr v.bg.el "data-tile" (tileAt g.theme)
+
+-- | One of the boards' patterns, picked at random.
+randomTheme :: Effect Int
+randomTheme = randomInt 0 (length tiles - 1)
 
 -- | Paint every board for time `now` (called each animation frame).
 draw :: App -> Number -> Effect Unit

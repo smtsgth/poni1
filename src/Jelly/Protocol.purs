@@ -67,29 +67,22 @@ readRequest msg = case fieldsOf msg of
     minChain <- fromString m
     explore <- Number.fromString e
     seed <- fromString s
-    x <- fromString cx
-    r <- fromString cr
-    a <- fromString ca
-    b <- fromString cb
-    nextA <- fromString na
-    nextB <- fromString nb
+    cur <- pieceOf cx cr ca cb
+    nx <- pairOf na nb
     grid <- traverse fromString (itemsOf g)
     net <- Net.fromBase64 text
-    pure (Place { idx, qi, think, minChain, explore, seed, cur: { x, y: spawnY, r, a, b }, nx: { a: nextA, b: nextB }, grid, net })
+    pure (Place { idx, qi, think, minChain, explore, seed, cur, nx, grid, net })
   [ "C", i, q, m, s, cx, cr, ca, cb, ps, g, tr ] -> do
     idx <- fromString i
     qi <- fromString q
     minChain <- fromString m
     seed <- fromString s
-    x <- fromString cx
-    r <- fromString cr
-    a <- fromString ca
-    b <- fromString cb
+    cur <- pieceOf cx cr ca cb
     colours <- traverse fromString (itemsOf ps)
     grid <- traverse fromString (itemsOf g)
     traits <- traverse Number.fromString (itemsOf tr) >>= traitsFrom
     { head: nx, tail: coming } <- uncons (pairsOf colours)
-    pure (Read { idx, qi, minChain, seed, cur: { x, y: spawnY, r, a, b }, nx, coming, grid, traits })
+    pure (Read { idx, qi, minChain, seed, cur, nx, coming, grid, traits })
   [ "I", s, t, text ] -> do
     seed <- fromString s
     ms <- Number.fromString t
@@ -104,6 +97,13 @@ readRequest msg = case fieldsOf msg of
     net <- Net.fromBase64 text
     pure (Play { players, explore, rate, seed, net })
   _ -> Nothing
+
+pairOf :: String -> String -> Maybe Pair
+pairOf a b = { a: _, b: _ } <$> fromString a <*> fromString b
+
+-- | The pair in hand, which has just come in: its column, turn and colours.
+pieceOf :: String -> String -> String -> String -> Maybe Piece
+pieceOf x r a b = { x: _, y: spawnY, r: _, a: _, b: _ } <$> fromString x <*> fromString r <*> fromString a <*> fromString b
 
 traitNumbers :: Traits -> Array Number
 traitNumbers t =

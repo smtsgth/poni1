@@ -45,7 +45,7 @@ buttonRow host options first act = do
     button <- plainButton name
     D.appendTo host button
     pure (Tuple button x)
-  let press v = for_ buttons \(Tuple button x) -> D.setAttr button "aria-pressed" (show (x == v))
+  let press v = for_ buttons \(Tuple button x) -> D.setPressed button (x == v)
   for_ first press
   for_ buttons \(Tuple button x) -> D.onClick button (press x *> act x)
   pure press

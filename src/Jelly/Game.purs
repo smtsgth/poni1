@@ -32,13 +32,13 @@ import Effect.Ref as Ref
 import FFI.Browser as B
 import FFI.Worker as W
 import Jelly.AI (brainOf, classicPlan, neuralPlan, traits)
-import Jelly.App (App, applyTile, cpuNameAt, ensurePairs, envOf, forFirstHuman, loadOwn, modifyBoard, padIdle, relayout, ruleOf, seatsInPlay, stylesOf, weightsOf, withView)
+import Jelly.App (App, applyTile, cpuNameAt, ensurePairs, envOf, forFirstHuman, loadOwn, modifyBoard, padIdle, randomTheme, relayout, ruleOf, seatsInPlay, stylesOf, weightsOf, withView)
 import Jelly.Config (answeredPauseMs, lookAheadWaitMs, neuralLevel, seedMax)
 import Jelly.Core (Board, Phase(..))
 import Jelly.Dom as D
 import Jelly.Ids as Id
 import Jelly.Logic (Action(..), Ev(..), Step, Thought, input, newBoard, resetBoard, update, Env)
-import Jelly.Look (resultDelayMs, tiles)
+import Jelly.Look (resultDelayMs)
 import Jelly.Music as Music
 import Jelly.Players (assignKeys, boardLabel, cpuLevel, playerName)
 import Jelly.Practice (learnFrom, pausePracticeForPlay, rememberGame)
@@ -230,7 +230,7 @@ start app = do
 begin :: App -> (Int -> Effect Env) -> Effect Unit
 begin app env = do
   g <- Ref.read app.g
-  th <- if g.randomTheme then randomInt 0 (length tiles - 1) else pure g.theme
+  th <- if g.randomTheme then randomTheme else pure g.theme
   Ref.write g { theme = th, running = true, paused = false, elapsed = 0.0 } app.g
   applyTile app
   pausePracticeForPlay app
@@ -238,7 +238,7 @@ begin app env = do
   for_ bs \b -> env b.idx >>= \e -> applyStep app b.idx (resetBoard e b)
   showPanel NoPanel
   D.setTextId Id.pause T.pause
-  Music.start app.music app.notify
+  Music.start app.music
 
 -- | Move every board on by dt milliseconds (not while paused). After the game ends the
 -- | lost boards are still updated so that their particles finish.

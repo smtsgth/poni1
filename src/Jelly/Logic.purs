@@ -42,15 +42,24 @@ import Jelly.Effects (ageParticles, ageTexts, chainText, sparks)
 import Jelly.Sim (toI)
 import Jelly.Tactics as Tactics
 
--- | What a board needs to know about the game around it. `brain` is the neural
--- | CPU's network, if there is one; `quick` means CPUs act without any delay and
--- | `grid` shows the dots on the board. `minChain` is the shortest chain that sends
--- | garbage (連鎖縛り; 1 = every chain does). `alarm` is how much announced garbage
--- | makes a CPU that holds chains back pop what it can (`heed`). `styles` is how the
--- | hand-made CPUs play, in the order of their levels. With `chains` the tactics CPU goes
--- | for long chains, otherwise only for the win. `rivals` are the other boards still
--- | playing, which the tactics look at.
-type Env = { pairs :: Array Pair, players :: Int, elapsed :: Number, brain :: Maybe Brain, styles :: Array Traits, quick :: Boolean, grid :: Boolean, pop :: Number, drop :: Number, wait :: Number, ask :: Boolean, minChain :: Int, alarm :: Int, chains :: Boolean, rivals :: Array Board }
+-- | What a board needs to know about the game around it.
+type Env =
+  { pairs :: Array Pair -- the board's queue
+  , players :: Int
+  , elapsed :: Number -- ms since the game began
+  , brain :: Maybe Brain -- the neural CPU's network, if there is one
+  , styles :: Array Traits -- how the hand-made CPUs play, in the order of their levels
+  , quick :: Boolean -- CPUs act without any delay
+  , grid :: Boolean -- dots on the board
+  , pop :: Number -- ms a cleared jelly takes to vanish
+  , drop :: Number -- ms a jelly takes to fall one row
+  , wait :: Number -- extra ms a CPU waits before moving
+  , ask :: Boolean -- looking further ahead is left to others (see `decide`)
+  , minChain :: Int -- the shortest chain that sends garbage (連鎖縛り; 1 = every chain does)
+  , alarm :: Int -- announced garbage that makes a CPU that holds chains back pop what it can (`heed`)
+  , chains :: Boolean -- the tactics CPU goes for long chains, not only for the win
+  , rivals :: Array Board -- the other boards still playing, which the tactics look at
+  }
 
 -- | A neural CPU's thinking that is done apart from the game (see `Env.ask`): the board
 -- | it is for, its placement counter, the grid, the pair to place, the next pair and the seed.
@@ -292,8 +301,7 @@ popGroups :: Env -> Board -> Array (Array Int) -> Step
 popGroups env b gs =
   let
     chain = b.chain + 1
-    colourOf i = fromMaybe 0 (map _.c (cellIx b.grid i))
-    gained = clearScore chain (map (\gp -> { size: length gp, color: fromMaybe 0 (map colourOf (gp !! 0)) }) gs)
+    gained = clearScore chain (map (\gp -> { size: length gp, color: fromMaybe 0 (map (colourIx b.grid) (gp !! 0)) }) gs)
     first = fromMaybe 0 (gs !! 0 >>= (_ !! 0))
     cleared = clearedBy (colorAt b.grid) gs
     -- garbage earned first cancels garbage on its way here
@@ -349,7 +357,7 @@ finishPop :: Board -> Board
 finishPop b =
   let
     popped = filter (\i -> maybe false _.pop (cellIx b.grid i)) allCells
-    spark k i = sparks (b.seed + k + i * sparkSalt) b.chain (colOf i) (rowOf i) (fromMaybe 0 (map _.c (cellIx b.grid i)))
+    spark k i = sparks (b.seed + k + i * sparkSalt) b.chain (colOf i) (rowOf i) (colourIx b.grid i)
     cleared = map (\m -> if maybe false _.pop m then Nothing else m) b.grid
   in
     b
@@ -479,6 +487,10 @@ think env dt b = case b.ai, b.cur, b.cpu of
 
 setCell :: Int -> Int -> Maybe Cell -> Grid -> Grid
 setCell x y v g = fromMaybe g (updateAt (ix x y) v g)
+
+-- | The colour of a cell that is known to hold a jelly.
+colourIx :: Grid -> Int -> Int
+colourIx g i = maybe 0 _.c (cellIx g i)
 
 childOf :: Piece -> Tuple Int Int
 childOf p = Tuple (p.x + dxOf p.r) (p.y + dyOf p.r)

@@ -12,7 +12,7 @@ module Jelly.Dom
   ( module Exports
   , byId, create, appendTo, clear, setText, setAttr, setDisabled, onClick, setStyle, setHidden, isHidden
   , setValue, setOptions
-  , setTextId, setHiddenId, setPressedId
+  , setPressed, setTextId, setHiddenId, setPressedId
   , bodyClass, bodyAttr
   -- events
   , onClickId, onChange, onInput, onKeyDown, onKeyUp, onHold, onPointerDown, onResize, onPoint, onPress, onHeldSlider, onAnyInput
@@ -62,7 +62,9 @@ import Web.HTML.Window as Win
 import Web.Storage.Storage (getItem, removeItem, setItem)
 import Web.UIEvent.KeyboardEvent as KE
 
--- | One controller read once: `ok` is false when none is connected; the rest say whether each button is held (left, right, down, hard drop, turn right, turn left). Sticks count as the pad directions too.
+-- | One controller read once: `ok` is false when none is connected; the rest say whether each
+-- | button is held (left, right, down, hard drop, turn right, turn left). Sticks count as the
+-- | pad directions too.
 type Pad = { ok :: Boolean, l :: Boolean, r :: Boolean, d :: Boolean, h :: Boolean, rr :: Boolean, rl :: Boolean }
 
 -- ---- elements ----
@@ -133,6 +135,16 @@ setOptions sel opts = do
   clear sel
   for_ opts \o -> create "option" [ Tuple "value" o.value ] o.label >>= appendTo sel
 
+-- | Whether a button looks pressed.
+setPressed :: Element -> Boolean -> Effect Unit
+setPressed el p = setAttr el "aria-pressed" (show p)
+
+-- | Grey an input or a button out, or let it be used again.
+setDisabled :: Element -> Boolean -> Effect Unit
+setDisabled el off = do
+  for_ (HI.fromElement el) (HI.setDisabled off)
+  for_ (HB.fromElement el) (HB.setDisabled off)
+
 -- | The same for the element with an id: its text, whether it is hidden, and whether a
 -- | button looks pressed.
 setTextId :: String -> String -> Effect Unit
@@ -142,7 +154,7 @@ setHiddenId :: String -> Boolean -> Effect Unit
 setHiddenId id h = byId id >>= \el -> setHidden el h
 
 setPressedId :: String -> Boolean -> Effect Unit
-setPressedId id p = byId id >>= \el -> setAttr el "aria-pressed" (show p)
+setPressedId id p = byId id >>= \el -> setPressed el p
 
 -- | Run an action on the body element, if the page has one.
 withBody :: (Element -> Effect Unit) -> Effect Unit
@@ -174,18 +186,12 @@ onWindow ty f = do
   l <- eventListener f
   addEventListener (EventType ty) l false (Win.toEventTarget w)
 
--- | Run something when the element with this id is clicked.
+-- | Run an action when the element, or the one with this id, is clicked.
 onClick :: Element -> Effect Unit -> Effect Unit
 onClick el f = on "click" el (const f)
 
--- | Grey an input out, or let it be used again.
-setDisabled :: Element -> Boolean -> Effect Unit
-setDisabled el off = do
-  for_ (HI.fromElement el) (HI.setDisabled off)
-  for_ (HB.fromElement el) (HB.setDisabled off)
-
 onClickId :: String -> Effect Unit -> Effect Unit
-onClickId id f = byId id >>= \el -> on "click" el (const f)
+onClickId id f = byId id >>= \el -> onClick el f
 
 -- | Run an action with the new value when a select box or input is changed and let go.
 onChange :: Element -> (String -> Effect Unit) -> Effect Unit
@@ -245,7 +251,9 @@ typingInField e = case target e of
     Nothing -> false
   Nothing -> false
 
--- | Run an action with the key code and whether it is a repeat; if it returns true, the browser's own use of the key (scrolling and so on) is stopped. Keys typed in a field are ignored.
+-- | Run an action with the key code and whether it is a repeat; if it returns true, the
+-- | browser's own use of the key (scrolling and so on) is stopped. Keys typed in a field are
+-- | ignored.
 onKeyDown :: (String -> Boolean -> Effect Boolean) -> Effect Unit
 onKeyDown f = onWindow "keydown" \e -> case KE.fromEvent e of
   Just ke | not (typingInField e) -> do
@@ -335,6 +343,10 @@ isFlagOn = (_ == "1")
 storeSet :: String -> String -> Effect Unit
 storeSet k v = void $ try (window >>= localStorage >>= setItem k v)
 
+-- | Forget what is saved under a key.
+storeRemove :: String -> Effect Unit
+storeRemove k = void $ try (window >>= localStorage >>= removeItem k)
+
 -- ---- game controllers ----
 
 -- | Read controller number `i` (an unplugged one gives all false). Which button does what
@@ -362,7 +374,3 @@ gamepad i = do
       , rr: any bt padControls.turnRight
       , rl: any bt padControls.turnLeft
       }
-
-
-storeRemove :: String -> Effect Unit
-storeRemove k = void $ try (window >>= localStorage >>= removeItem k)

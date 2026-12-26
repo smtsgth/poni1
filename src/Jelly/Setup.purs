@@ -14,9 +14,8 @@ import Data.Maybe (Maybe(..), fromMaybe, isJust)
 import Data.Number as Number
 import Data.Tuple (Tuple(..))
 import Effect (Effect)
-import Effect.Random (randomInt)
 import Effect.Ref as Ref
-import Jelly.App (App, G, applyTile, draw, seatsInPlay)
+import Jelly.App (App, G, applyTile, draw, randomTheme, seatsInPlay)
 import Jelly.Backgrounds (names, setPage)
 import Jelly.Config (alarmRange, chainCounts, fallRange, maxMinChain, maxPlayers, neuralLevel, noMinChain, popRange, replaySpeeds, thinkBest, thinkLight, volumeRange, waitRange)
 import Jelly.CpuCards (chooseWeights, offerSeats, wireCpus, wireNeural)
@@ -80,13 +79,14 @@ renderSetup app = do
     menus <- D.create "div" [ Tuple "class" "seat" ] ""
     D.appendTo row menus
     -- (the menus are filled below)
-    who <- D.create "select" [ Tuple "id" (Id.seatMenu i), Tuple "aria-label" (playerName i) ] ""
-    D.onChange who \v -> for_ (parseChoice v) (setSeat app i)
-    D.appendTo menus who
-    when (seat == Cpu neuralLevel) do
-      weights <- D.create "select" [ Tuple "id" (Id.seatWeights i), Tuple "aria-label" (T.weightsFor (playerName i)) ] ""
-      D.onChange weights \v -> chooseWeights app (mapWithIndex \k w -> if k == i then fromString v else w) *> build app
-      D.appendTo menus weights
+    let
+      select id label change = do
+        el <- D.create "select" [ Tuple "id" id, Tuple "aria-label" label ] ""
+        D.onChange el change
+        D.appendTo menus el
+    select (Id.seatMenu i) (playerName i) \v -> for_ (parseChoice v) (setSeat app i)
+    when (seat == Cpu neuralLevel) $ select (Id.seatWeights i) (T.weightsFor (playerName i)) \v ->
+      chooseWeights app (mapWithIndex \k w -> if k == i then fromString v else w) *> build app
     D.appendTo host row
   D.setTextId Id.controlsLine (controlsHelp seats)
   renderNotes app
@@ -157,6 +157,7 @@ wireRecords app = do
       D.setHiddenId Id.speedBox false
       pressSpeed w.speed
 
+-- | The best games of people or of CPUs by one measure, and the totals of all their games.
 renderRanking :: App -> Records.Who -> Records.Category -> Effect Unit
 renderRanking app who c = do
   records <- Records.load who
@@ -173,14 +174,19 @@ renderRanking app who c = do
     D.create "li" [ Tuple "class" "empty" ] why >>= D.appendTo list
   for_ (mapWithIndex Tuple best) \(Tuple i e) -> do
     row <- D.create "li" [] ""
-    for_ ([ show (i + 1), c.say (c.value e) ] <> (if who == Records.Cpus then [ e.name ] else []) <> [ T.match e, e.date ]) \text -> D.create "span" [] text >>= D.appendTo row
+    let name = if who == Records.Cpus then [ e.name ] else []
+    for_ ([ show (i + 1), c.say (c.value e) ] <> name <> [ T.match e, e.date ]) \text ->
+      D.create "span" [] text >>= D.appendTo row
     kept <- Records.hasReplay e.replay
     button <- plainButton (if kept then T.watch else T.noReplay)
     D.setDisabled button (not kept)
     D.onClick button (Records.loadReplay e.replay >>= traverse_ (watch app))
     D.appendTo row button
     D.appendTo list row
-  let t = records.totals
+  renderTotals records.totals
+
+renderTotals :: Records.Totals -> Effect Unit
+renderTotals t = do
   totals <- D.byId Id.recordTotals
   D.clear totals
   let
@@ -228,7 +234,7 @@ wireBackgrounds app g = do
           Ref.modify_ (_ { theme = t, randomTheme = false }) app.g
           S.saveTheme t
         Nothing -> do
-          t <- randomInt 0 (length tiles - 1)
+          t <- randomTheme
           Ref.modify_ (_ { theme = t }) app.g
           choose app S.randomThemeChoice (\x -> _ { randomTheme = x }) true
       applyTile app
@@ -251,7 +257,7 @@ wireSound app set = do
     \v -> do
       let m = Music.parseBgm v
       S.save S.bgmChoice m
-      Music.setMode app.music app.notify m
+      Music.setMode app.music m
   volume Id.volume S.volumeChoice set.volume A.setVolume
   volume Id.sfxVolume S.sfxVolumeChoice set.sfxVolume A.setSfxVolume
   -- moving the effects slider plays a beep, so that the level can be heard

@@ -75,7 +75,14 @@ newSelfPlay net explore rate players = newBattle net explore rate false (replica
 -- | The surroundings of a game nobody watches: the original timings and CPUs, nothing drawn, no
 -- | 連鎖縛り and the usual alarm (what is learned here is the same whatever is chosen for play).
 headless :: Array Pair -> Int -> Number -> Brain -> Env
-headless pairs players elapsed brain = { pairs, players, elapsed, brain: Just brain, styles: ordinaryTraits, quick: false, grid: false, pop: popMs, drop: fallMs, wait: 0.0, ask: false, minChain: noMinChain, alarm: alarmAt, chains: true, rivals: [] }
+headless pairs players elapsed brain =
+  { pairs, players, elapsed, brain: Just brain, styles: ordinaryTraits, quick: false, grid: false
+  , pop: popMs, drop: fallMs, wait: 0.0, ask: false, minChain: noMinChain, alarm: alarmAt, chains: true, rivals: []
+  }
+
+-- | What the neural CPUs of a battle play with.
+sharedBrain :: forall r. { net :: Net, explore :: Number, deep :: Boolean | r } -> Brain
+sharedBrain { net, explore, deep } = { net, explore, deep, think: if deep then thinkStrong else thinkLight }
 
 -- | A battle between CPUs of the given levels (the neural ones share the network).
 -- | `deep` lets the neural ones look a pair ahead, as they do when playing for real.
@@ -83,7 +90,7 @@ newBattle :: Net -> Number -> Number -> Boolean -> Array Int -> Int -> SelfPlay
 newBattle net explore rate deep levels seed = { boards, net, pairs, elapsed: 0.0, explore, deep, rate, memory: [], seen: 0 }
   where
   pairs = pairsFrom seed battlePairs
-  env0 = headless pairs (length levels) 0.0 { net, explore, deep, think: if deep then thinkStrong else thinkLight }
+  env0 = headless pairs (length levels) 0.0 (sharedBrain { net, explore, deep })
   boards = mapWithIndex (\i lv -> (resetBoard env0 (newBoard i (Just lv) (seed + boardSeedStep * (i + 1)))).b) levels
 
 -- | Play a whole self-play game and return how it ended.
@@ -108,7 +115,7 @@ stepBoard :: SelfPlay -> Int -> SelfPlay
 stepBoard s i = case s.boards !! i of
   Just b | b.alive ->
     let
-      env = headless s.pairs (length s.boards) s.elapsed { net: s.net, explore: s.explore, deep: s.deep, think: if s.deep then thinkStrong else thinkLight }
+      env = headless s.pairs (length s.boards) s.elapsed (sharedBrain s)
       st = update env stepMs b
     in
       foldl (react i) (s { boards = map (\o -> if o.idx == i then st.b else o) s.boards }) st.evs

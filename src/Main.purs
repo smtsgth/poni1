@@ -59,8 +59,8 @@ main = do
     relayout app
     g <- Ref.read app.g
     setPageLater g.page
-  Music.setMode app.music app.notify set.bgm
-  D.every Music.tickMs (Music.tick app.music app.notify)
+  Music.setMode app.music set.bgm
+  D.every Music.tickMs (Music.tick app.music)
   build app
   renderSetup app
   updSide app

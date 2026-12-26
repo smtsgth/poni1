@@ -43,11 +43,10 @@ newTape name =
 observe :: Int -> Array Ev -> Board -> Tape -> Tape
 observe now evs b t0 =
   let
-    t1 = foldl event t0 evs
-    -- a new pair has appeared
-    t2 = if b.qi == t1.qi then t1 else spawned t1
+    t = foldl event t0 evs
   in
-    t2
+    -- (another count: a new pair has appeared)
+    if b.qi == t.qi then t else spawned t
   where
   event t = case _ of
     EvLock p -> t { log = t.log { moves = snoc t.log.moves { t: now, x: p.x, y: p.y, r: p.r, score: b.score } } }

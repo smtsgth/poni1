@@ -106,11 +106,14 @@ keep app f = do
 useBrain :: App -> Int -> Effect Unit
 useBrain app id = do
   loaded <- openBrain id
-  for_ loaded \m -> do
-    setCurrent id
-    Ref.write m app.brain
-    renderBrain app
-    offerWeights app
+  for_ loaded (putOnCard app)
+
+putOnCard :: App -> Memory -> Effect Unit
+putOnCard app m = do
+  setCurrent m.id
+  Ref.write m app.brain
+  renderBrain app
+  offerWeights app
 
 -- | Save a new brain, made for the number it is given, and switch to it. It learns from play
 -- | if that setting is on.
@@ -120,10 +123,7 @@ addBrain app make = do
   learn <- learnSetting
   let m = (make id) { learn = learn }
   saveSlot m
-  setCurrent id
-  Ref.write m app.brain
-  renderBrain app
-  offerWeights app
+  putOnCard app m
 
 -- | The next unused slot number.
 freshId :: Effect Int
