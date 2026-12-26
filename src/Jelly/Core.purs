@@ -11,7 +11,7 @@ module Jelly.Core where
 import Prelude
 
 import Control.Monad.ST (run, while)
-import Data.Array (concat, concatMap, filter, length, mapMaybe, nub, replicate, (!!), (..))
+import Data.Array (concat, concatMap, filter, length, mapMaybe, nub, replicate, (!!), (..), range)
 import Data.Unfoldable (unfoldr)
 import Data.Array.ST as STA
 import Data.Foldable (for_, sum)
@@ -64,6 +64,13 @@ type Grid = Array (Maybe Cell)
 
 -- | The two colours of a pair: `a` is the one the player steers (the pivot), `b` the other.
 type Pair = { a :: Int, b :: Int }
+
+-- | Pairs as a plain list of colours, two for each, and back again.
+coloursOf :: Array Pair -> Array Int
+coloursOf = concatMap (\p -> [ p.a, p.b ])
+
+pairsOf :: Array Int -> Array Pair
+pairsOf cs = mapMaybe (\i -> { a: _, b: _ } <$> cs !! (2 * i) <*> cs !! (2 * i + 1)) (range 0 (length cs / 2 - 1))
 
 -- | Draws the second colour of a pair out of the same random number as the first.
 secondColourMix :: Number

@@ -36,7 +36,7 @@ import Data.Maybe (Maybe(..), fromMaybe, isJust, isNothing, maybe)
 import Data.Tuple (Tuple(..), fst, snd)
 import Jelly.AI (Brain, deathReward, rewardOf)
 import Jelly.AI as AI
-import Jelly.Config (Traits, dropAtOnce, fallAccel, fallMs, garbageDropMax, garbageJitter, hardDropPoints, levelEveryMs, levelEveryPoints, lockMs, lockResets, lookAheadWaitMs, maxSpeedLevel, maxTries, neuralLevel, noMinChain, pairLevelStepMs, pairMinMs, pairStartMs, pressDown, softDropMs, softDropPoints, softLockMs, squashMs, thinkLight, usualAim, strongLevel)
+import Jelly.Config (Traits, dropAtOnce, fallAccel, fallMs, garbageDropMax, garbageJitter, hardDropPoints, levelEveryMs, levelEveryPoints, lockMs, lockResets, lookAheadWaitMs, maxSpeedLevel, maxTries, neuralLevel, noMinChain, pairLevelStepMs, pairMinMs, pairStartMs, pressDown, softDropMs, softDropPoints, softLockMs, squashMs, thinkLight, usualAim, strongLevel, readsFar)
 import Jelly.Core (AiPlan, Board, Cell, Experience, Grid, Pair, Phase(..), Piece, allCells, byColumns, cellAt, cellIx, clearScore, clearedBy, colOf, colorAt, cols, dxOf, dyOf, emptyGrid, findGroups, garb, garbageFor, ix, newCell, nextRand, randoms, rowOf, rows, spawnX, spawnY, turns)
 import Jelly.Effects (ageParticles, ageTexts, chainText, sparks)
 import Jelly.Sim (toI)
@@ -118,7 +118,7 @@ spawn env b =
         -- looking ahead is left to whoever handles `EvThink`
         neuralAhead = env.ask && b1.cpu == Just neuralLevel && maybe false (\br -> br.deep && br.think > thinkLight) env.brain
         -- so does reading more than one pair ahead: the quick choice reads one
-        farAhead = env.ask && maybe false (\lv -> lv <= strongLevel && not (AI.tactical env.styles lv) && (AI.traits env.styles lv).depth > 1) b1.cpu
+        farAhead = env.ask && maybe false (\lv -> lv <= strongLevel && not (AI.tactical env.styles lv) && readsFar (AI.traits env.styles lv)) b1.cpu
         lookingAhead = neuralAhead || farAhead
         brain = if neuralAhead then map (_ { deep = false }) env.brain else env.brain
         styles = if farAhead then map (\tr -> tr { depth = min 1 tr.depth }) env.styles else env.styles
@@ -148,7 +148,7 @@ heed env b lv p = case b.cur of
   Just c | b.pending >= env.alarm && holdsBack -> AI.counter b.grid c p
   _ -> p
   where
-  holdsBack = lv == neuralLevel || env.minChain > noMinChain || (AI.traits env.styles lv).aim > usualAim || (AI.traits env.styles lv).depth > 1
+  holdsBack = lv == neuralLevel || env.minChain > noMinChain || (AI.traits env.styles lv).aim > usualAim || readsFar (AI.traits env.styles lv)
 
 -- | The tactics' plan for the pair in hand, from where it is (`p` is the plan so far).
 rethink :: Env -> Board -> Int -> AiPlan -> AiPlan

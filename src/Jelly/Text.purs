@@ -396,9 +396,6 @@ orLonger n = show n <> "以上の"
 replaySpeed :: Int -> String
 replaySpeed n = "×" <> show n
 
-replayName :: Int -> String -> String
-replayName i name = "P" <> show i <> " " <> name
-
 replayEnd :: String
 replayEnd = "おわり"
 

@@ -7,7 +7,7 @@
 module Jelly.Preset (games, weights, tacticsForChains, tacticsForWins, tacticWeights) where
 
 import Prelude (negate)
-import FFI.Floats (floats)
+import FFI.Loops (floats)
 
 -- | The games of learning shown for them.
 games :: Int

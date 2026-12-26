@@ -18,13 +18,13 @@ import Prelude
 
 import Control.Monad.ST (ST, run, while)
 import Data.Function.Uncurried (runFn7)
-import Data.Array (all, concatMap, filter, foldl, length, mapWithIndex, modifyAt, nub, replicate, unsafeIndex, updateAt, (!!), (..))
+import Data.Array (all, filter, foldl, length, modifyAt, replicate, unsafeIndex, updateAt, (!!), (..))
 import Data.Array.ST as STA
 import Data.Array.ST.Partial as STP
 import Data.Foldable (for_, maximum, sum)
 import Data.Int (round, toNumber)
 import Data.Maybe (Maybe(..), fromMaybe)
-import FFI.Seed (longestChainBy)
+import FFI.Loops (dropsBy)
 import Jelly.Config (groupSize, nextTallFrom, nextTallPenalty, sideLinkWorth, spawnTallFrom, spawnTallPenalty, stackLinkWorth, tallFrom, tallPenalty)
 import Jelly.Core (Cell, Grid, byColumns, clearScore, clearedBy, colOf, cols, dxOf, firstRow, garb, ix, nColors, rowOf, rows, spawnX, spawnY, turns, visibleRows)
 import Partial.Unsafe (unsafePartial)
@@ -177,46 +177,15 @@ place g0 m a b = map runChains placed
         in
           if y1 < 0 || y2 < 0 then Nothing else Just (set cx y2 b (set m.x y1 a g0))
 
--- | What one more jelly could set off on grid `g`, whose same-colour groups are
--- | `groups`: the longest chain that any single jelly dropped on top of a column
--- | would make, and in how many of the (colour, column) cases a chain of two or
--- | more follows. Only drops that join a group up to `groupSize` or more are played out,
--- | and only colours that already sit beside the landing spot can do that.
-potential :: IGrid -> Array (Array Int) -> { best :: Int, ways :: Int }
-potential g groups = foldl tally { best: 0, ways: 0 } (concatMap drops (0 .. (cols - 1)))
-  where
-  -- the group each cell belongs to, -1 for none, and how big each group is
-  ids :: Array Int
-  ids = run do
-    arr <- STA.unsafeThaw (replicate (cols * rows) (-1))
-    for_ (mapWithIndex (\k cells -> { k, cells }) groups) \gp -> for_ gp.cells \i -> void (STA.poke i gp.k arr)
-    STA.unsafeFreeze arr
-  sizes = map length groups
-  -- a neighbouring cell's group when it holds colour c, else -1
-  groupOf c x y
-    | x >= 0 && x < cols && y < rows && at g x y == c = unsafePartial (unsafeIndex ids (ix x y))
-    | otherwise = -1
-  sizeOf k = if k < 0 then 0 else unsafePartial (unsafeIndex sizes k)
-  drops x =
-    let
-      y = colTop g x
-      beside = [ at g (x - 1) y, at g (x + 1) y, at g x (y + 1) ]
-    in
-      if y < firstRow then [] else map (chainFrom x y) (nub (filter (\c -> c >= 0 && c < nColors) beside))
-  -- the chain made by a jelly of colour c landing at (x, y)
-  chainFrom x y c =
-    let
-      a = groupOf c (x - 1) y
-      b = groupOf c (x + 1) y
-      d = groupOf c x (y + 1)
-      total = 1 + sizeOf a + (if b /= a then sizeOf b else 0) + (if d /= a && d /= b then sizeOf d else 0)
-    in
-      if total >= groupSize then (runChains (set x y c g)).chain else 0
-  tally t n = { best: max t.best n, ways: if n >= 2 then t.ways + 1 else t.ways }
+-- | What one more jelly could set off on a grid: the longest chain that any single jelly
+-- | dropped on top of a column would make, and in how many of the (colour, column) cases a
+-- | chain of two or more follows.
+potential :: IGrid -> { best :: Int, ways :: Int }
+potential = runFn7 dropsBy cols rows firstRow nColors garb groupSize
 
 -- | The longest chain one more jelly could start on a grid.
 longestSeed :: IGrid -> Int
-longestSeed = runFn7 longestChainBy cols rows firstRow nColors garb groupSize
+longestSeed = _.best <<< potential
 
 -- ---- measuring the board that is left ----
 
@@ -315,7 +284,7 @@ features { g, groups, chain, cleared } =
   where
   groupSizes = map length groups
   -- what one more jelly could set off
-  pot = potential g groups
+  pot = potential g
   hs = heights g
   h x = fromMaybe 0 (hs !! x)
   abs' v = if v < 0 then -v else v

@@ -14,7 +14,7 @@ module Jelly.Protocol
 
 import Prelude
 
-import Data.Array (concatMap, length, mapMaybe, uncons)
+import Data.Array (length, mapMaybe, uncons)
 import Data.Int (fromString, round, toNumber)
 import Data.Maybe (Maybe(..))
 import Data.Number as Number
@@ -22,7 +22,7 @@ import Data.String (Pattern(..), joinWith, split)
 import Data.Traversable (traverse)
 import FFI.Worker (pack, unpack)
 import Jelly.Config (Traits)
-import Jelly.Core (Pair, Piece, spawnY)
+import Jelly.Core (Pair, Piece, coloursOf, pairsOf, spawnY)
 import Jelly.Net (Net)
 import Jelly.Net as Net
 import Jelly.Train (ValueSample)
@@ -52,7 +52,7 @@ writeRequest = case _ of
     ]
   Read q -> fields
     [ "C", show q.idx, show q.qi, show q.minChain, show q.seed, show q.cur.x, show q.cur.r, show q.cur.a, show q.cur.b
-    , list (concatMap (\p -> [ p.a, p.b ]) ([ q.nx ] <> q.coming)), list q.grid, list (traitNumbers q.traits)
+    , list (coloursOf ([ q.nx ] <> q.coming)), list q.grid, list (traitNumbers q.traits)
     ]
   Play q -> fields [ show q.players, show q.explore, show q.rate, show q.seed, Net.toBase64 q.net ]
   Collect q -> fields [ "I", show q.seed, show q.ms, Net.toBase64 q.net ]
@@ -104,13 +104,6 @@ readRequest msg = case fieldsOf msg of
     net <- Net.fromBase64 text
     pure (Play { players, explore, rate, seed, net })
   _ -> Nothing
-
-pairsOf :: Array Int -> Array Pair
-pairsOf cs = case uncons cs of
-  Just { head: a, tail } -> case uncons tail of
-    Just { head: b, tail: rest } -> [ { a, b } ] <> pairsOf rest
-    Nothing -> []
-  Nothing -> []
 
 traitNumbers :: Traits -> Array Number
 traitNumbers t =

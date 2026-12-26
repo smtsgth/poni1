@@ -173,7 +173,7 @@ P で一時停止。スマホでは画面下のボタン（盤面タップで回
 | `src/Jelly/Dom.purs` | ページ部品・入力・タイマー・保存の道具（web-dom / web-html などを使用） |
 | `src/FFI/WebAudio.*` `src/FFI/Browser.*` | Web Audio とゲームパッド・Canvas の画像化・CSS の値の読み取りへの1行ずつの窓口 |
 | `src/FFI/Files.*` `src/FFI/Worker.*` | 重みの JSON・safetensors の読み書き（ファイルの保存と選択）、Web Worker の窓口 |
-| `src/FFI/Floats.*` `src/FFI/Seed.*` | 何度も繰り返す計算（戦術CPUのネットワーク、1個足したら何連鎖になるか）を速くするための JavaScript |
+| `src/FFI/Loops.*` | 何度も繰り返す計算（戦術CPUのネットワーク、1個足したら何連鎖になるか）を速くするための JavaScript |
 | **できあがり** | |
 | `js/app.js` `js/worker.js` | ビルド結果（`index.html` が `app.js` を、練習時に `worker.js` を読み込む） |
 | `sounds/*.js` | BGM 用の楽器サンプル |

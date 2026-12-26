@@ -1,6 +1,29 @@
-// The chain sizes are small and fixed, so plain loops over one scratch board do.
+export const floats = text => Array.from(new Float32Array(Uint8Array.from(atob(text), c => c.charCodeAt(0)).buffer));
 
-export const longestChainBy = (cols, rows, firstRow, colours, garbage, groupSize, grid) => {
+// One layer: `inputs` to `out` units, weights at `w[at]` (all of one input's together), offsets after them.
+const layer = (w, at, inputs, out) => {
+  const offsets = at + inputs.length * out;
+  const sums = w.slice(offsets, offsets + out);
+  for (let i = 0; i < inputs.length; i++) {
+    const x = inputs[i];
+    if (x !== 0) for (let j = 0, k = at + i * out; j < out; j++, k++) sums[j] += x * w[k];
+  }
+  return sums.map(s => (s > 0 ? s : 0.02 * s));
+};
+
+export const layers = w => hidden1 => hidden2 => inputs => {
+  const first = layer(w, 0, inputs, hidden1);
+  const at = (inputs.length + 1) * hidden1;
+  const second = layer(w, at, first, hidden2);
+  const out = at + (hidden1 + 1) * hidden2;
+  let sum = w[out + hidden2];
+  for (let k = 0; k < hidden2; k++) sum += second[k] * w[out + k];
+  return sum;
+};
+
+// Every jelly that could be dropped on top of a column: the longest chain one of them sets
+// off (`best`), and how many of them set off two links or more (`ways`).
+export const dropsBy = (cols, rows, firstRow, colours, garbage, groupSize, grid) => {
   const size = cols * rows;
   const g = new Int8Array(size), seen = new Uint8Array(size), pop = new Uint8Array(size);
   const group = new Int16Array(size);
@@ -49,7 +72,7 @@ export const longestChainBy = (cols, rows, firstRow, colours, garbage, groupSize
       }
     }
   };
-  let best = 0;
+  let best = 0, ways = 0;
   for (let x = 0; x < cols; x++) {
     let y = rows - 1;
     while (y >= 0 && grid[x + y * cols] >= 0) y--;
@@ -62,8 +85,10 @@ export const longestChainBy = (cols, rows, firstRow, colours, garbage, groupSize
       g[at] = c;
       seen.fill(0);
       if (flood(at) < groupSize) continue;
-      best = Math.max(best, chains());
+      const n = chains();
+      best = Math.max(best, n);
+      if (n >= 2) ways++;
     }
   }
-  return best;
+  return { best, ways };
 };

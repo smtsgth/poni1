@@ -214,9 +214,6 @@ tacticNoiseScale = 20.0
 thinkLight :: Int
 thinkLight = 0
 
-thinkUsual :: Int
-thinkUsual = 1
-
 thinkStrong :: Int
 thinkStrong = 2
 
@@ -248,6 +245,10 @@ type Traits =
   , danger :: Int -- from this height of the middle column it pops whatever it can (0: never by height)
   , tactics :: Int -- 1: it decides with the tactics' eyes instead of `aim`, `links`, `low` and `danger`
   }
+
+-- | Whether such a CPU reads more than one pair ahead (and so goes for long chains).
+readsFar :: Traits -> Boolean
+readsFar t = t.depth > 1
 
 -- | A pair that is in place falls by itself, falls with the down key held, or drops at once.
 letFall :: Int

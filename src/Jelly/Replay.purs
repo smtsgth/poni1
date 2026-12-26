@@ -8,14 +8,14 @@ module Jelly.Replay
 
 import Prelude
 
-import Data.Array (all, find, length, mapWithIndex, modifyAt, range, snoc, (!!))
+import Data.Array (all, find, length, modifyAt, range, snoc, (!!))
 import Data.Foldable (foldl)
 import Data.Int (floor, fromString, toNumber)
 import Data.Maybe (Maybe(..), fromMaybe, isNothing, maybe)
 import Data.String (joinWith)
 import Data.String.CodeUnits (singleton, toCharArray)
 import Jelly.Config (chainCounts, replayMoveShare)
-import Jelly.Core (Board, Grid, Pair, Phase(..), newCell, spawnX, spawnY)
+import Jelly.Core (Board, Grid, Pair, Phase(..), coloursOf, newCell, pairsOf, spawnX, spawnY)
 import Jelly.Logic (Env, Ev(..), Step, lock, update)
 import Jelly.Records (BoardLog)
 
@@ -65,14 +65,12 @@ observe now evs b t0 =
     in
       t' { qi = b.qi, turn = 0, clears = t'.clears + (if cleared then 1 else 0) }
   -- the chain that has just ended goes into the count of its length
-  counted t =
-    if t.chain <= 0 then t
-    else t { chain = 0, chains = fromMaybe t.chains (modifyAt (min t.chain chainCounts - 1) (_ + 1) t.chains) }
+  counted t = t { chain = 0, chains = finalChains t }
   noted t =
     if not t.garbage then t
     else t { garbage = false, log = t.log { patches = snoc t.log.patches { k: length t.log.moves, cells: writeGrid b.grid } } }
 
--- | The chains counted by length, with one still running when the game ended.
+-- | The chains counted by length, with the one now running (if any) counted in.
 finalChains :: Tape -> Array Int
 finalChains t =
   if t.chain <= 0 then t.chains
@@ -85,12 +83,10 @@ readGrid :: String -> Grid
 readGrid = map (\ch -> map newCell (fromString (singleton ch))) <<< toCharArray
 
 writePairs :: Array Pair -> String
-writePairs = joinWith "" <<< map (\p -> show p.a <> show p.b)
+writePairs = joinWith "" <<< map show <<< coloursOf
 
 readPairs :: String -> Array Pair
-readPairs s = go (map (fromMaybe 0 <<< fromString <<< singleton) (toCharArray s))
-  where
-  go cs = mapWithIndex (\i _ -> { a: fromMaybe 0 (cs !! (2 * i)), b: fromMaybe 0 (cs !! (2 * i + 1)) }) (range 1 (length cs / 2))
+readPairs = pairsOf <<< map (fromMaybe 0 <<< fromString <<< singleton) <<< toCharArray
 
 -- ---- playing again ----
 
