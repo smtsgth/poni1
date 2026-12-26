@@ -11,8 +11,9 @@ import Prelude
 
 import Data.Array (find, length, (!!), (..))
 import Data.Array as Array
-import Data.Foldable (for_, maximum)
+import Data.Foldable (for_)
 import Data.Maybe (Maybe(..), fromMaybe, isNothing)
+import Data.Traversable (for)
 import Data.Tuple (Tuple(..))
 import Effect (Effect)
 import Effect.Random (randomInt)
@@ -62,7 +63,7 @@ type App =
   , boards :: Ref (Array Board)
   , views :: Ref (Array BoardView) -- the boards' page elements
   , sizes :: Ref Sizes
-  , pairs :: Ref (Array Pair) -- the shared queue of falling pairs
+  , pairs :: Ref (Array (Array Pair)) -- of each board, its queue of falling pairs
   , pads :: Ref (Array PadSt)
   , music :: Ref Music.MState
   , brain :: Ref Memory -- the neural CPU's weights on the card: those that learn
@@ -147,20 +148,23 @@ envOf app i = do
   ps <- Ref.read app.pairs
   m <- weightsOf app i
   bs <- Ref.read app.boards
-  pure { pairs: ps, players: g.players, elapsed: g.elapsed, brain: Just (brainOf g.think m), styles: g.styles, quick: g.quick, grid: g.grid, pop: g.pop, drop: g.drop, wait: g.wait, ask: true, minChain: ruleOf g, alarm: g.alarm, chains: g.chains, rivals: Array.filter (\o -> o.idx /= i && o.alive) bs }
+  pure { pairs: fromMaybe [] (ps !! i), players: g.players, elapsed: g.elapsed, brain: Just (brainOf g.think m), styles: g.styles, quick: g.quick, grid: g.grid, pop: g.pop, drop: g.drop, wait: g.wait, ask: true, minChain: ruleOf g, alarm: g.alarm, chains: g.chains, rivals: Array.filter (\o -> o.idx /= i && o.alive) bs }
 
--- | Every board draws from the same queue of pairs (colours picked at random when first
--- | needed); keep it at least `pairsAhead` beyond the furthest board.
+-- | Each board draws from a queue of its own (colours picked at random when first needed);
+-- | keep it at least `pairsAhead` beyond where its board is.
 ensurePairs :: App -> Effect Unit
 ensurePairs app = do
   bs <- Ref.read app.boards
   ps <- Ref.read app.pairs
-  let need = fromMaybe 0 (maximum (map _.qi bs)) + pairsAhead
-  when (length ps < need) do
-    a <- randomInt 0 (nColors - 1)
-    b <- randomInt 0 (nColors - 1)
-    Ref.write (Array.snoc ps { a, b }) app.pairs
-    ensurePairs app
+  queues <- for bs \b -> extend (b.qi + pairsAhead) (fromMaybe [] (ps !! b.idx))
+  Ref.write queues app.pairs
+  where
+  extend need queue
+    | length queue >= need = pure queue
+    | otherwise = do
+        a <- randomInt 0 (nColors - 1)
+        b <- randomInt 0 (nColors - 1)
+        extend need (Array.snoc queue { a, b })
 
 -- | Run an action on the screen part of board `i`, if it exists.
 withView :: App -> Int -> (BoardView -> Effect Unit) -> Effect Unit

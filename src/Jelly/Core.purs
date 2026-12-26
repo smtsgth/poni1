@@ -112,7 +112,7 @@ type Experience = { feat :: Array Number, reward :: Number, next :: Maybe (Array
 type Aim = { feat :: Array Number, score :: Int }
 
 -- | Everything about one player's board. `cpu` is the CPU's level, or Nothing for a
--- | person. `qi` counts the pairs taken (it indexes the shared queue). `score`, `chain` (now)
+-- | person. `qi` counts the pairs taken (it indexes its queue). `score`, `chain` (now)
 -- | and `maxChain` (best). `acc` is time collected towards the next row of fall, `lockT`
 -- | how long the pair has rested and `lockMoves` how often a move has delayed locking.
 -- | `soft` is the down key. `popT` how long the popping has gone on. `pending` is garbage

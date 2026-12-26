@@ -44,7 +44,7 @@ import Jelly.Players (Seat(..), assignKeys, boardLabel, cpuLevel, cpuName, playe
 import Jelly.Practice (learnFrom, pausePracticeForPlay, rememberGame)
 import Jelly.Records (Replay, emptyTotals)
 import Jelly.Records as Records
-import Jelly.Replay (finalBoard, finalChains, finalLog, newCursor, newTape, observe, readPairs, step, writePairs)
+import Jelly.Replay (finalBoard, finalChains, finalLog, newCursor, newTape, observe, readQueue, step, writeQueues)
 import Jelly.Protocol (Placed, Request(..), readPlaced, workerScript, writeRequest)
 import Jelly.Settings as S
 import Jelly.Sound as A
@@ -224,8 +224,8 @@ cpuNameAt app i lv = do
 
 -- ---- flow ----
 
--- | Begin a game: new boards, a random background if chosen, the shared sequence of pairs
--- | (every board draws the same pairs in the same order, so a battle is fair), then music.
+-- | Begin a game: new boards, a random background if chosen, a queue of pairs for each
+-- | board, then music.
 start :: App -> Effect Unit
 start app = do
   A.init
@@ -266,7 +266,7 @@ advance app dt = do
 
 -- ---- replays ----
 
--- | Show a kept game: boards of its own, its queue of pairs, and no one at the keys.
+-- | Show a kept game: boards of its own, their queues of pairs, and no one at the keys.
 watch :: App -> Replay -> Effect Unit
 watch app replay = do
   A.init
@@ -278,7 +278,7 @@ watch app replay = do
   Ref.write vs app.views
   Ref.write (replicate (length logs) padIdle) app.pads
   Ref.write [] app.tapes
-  Ref.write (readPairs replay.pairs) app.pairs
+  Ref.write (map (\(Tuple i _) -> readQueue i replay.pairs) logs) app.pairs
   Ref.write (Just { replay, cursors: map (const newCursor) logs, speed: 1 }) app.watching
   th <- if g.randomTheme then randomInt 0 (length tiles - 1) else pure g.theme
   Ref.write g { theme = th, running = true, paused = false, elapsed = 0.0 } app.g
@@ -341,7 +341,7 @@ keepRecords app winner = do
       }
     counted = foldl (\sum (Tuple _ t) -> zipWith (+) sum (finalChains t)) emptyTotals.chains people
   unless (null people) $ Records.add (map entry people) counted
-    { id: 0, length: floor g.elapsed, minChain: ruleOf g, pop: floor g.pop, drop: floor g.drop, pairs: writePairs pairs, boards: zipWith finalLog bs tapes }
+    { id: 0, length: floor g.elapsed, minChain: ruleOf g, pop: floor g.pop, drop: floor g.drop, pairs: writeQueues pairs, boards: zipWith finalLog bs tapes }
 
 -- | How a game stands: still going, a lone player's game over, a winner, or a draw.
 data Outcome = Going | SoloOver Board | Winner Board | Draw

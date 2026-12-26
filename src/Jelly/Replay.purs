@@ -3,7 +3,7 @@
 module Jelly.Replay
   ( Tape, newTape, observe, finalChains
   , Cursor, newCursor, step, finalLog, finalBoard
-  , writePairs, readPairs
+  , writeQueues, readQueue
   ) where
 
 import Prelude
@@ -12,7 +12,7 @@ import Data.Array (all, find, length, modifyAt, range, snoc, (!!))
 import Data.Foldable (foldl)
 import Data.Int (floor, fromString, toNumber)
 import Data.Maybe (Maybe(..), fromMaybe, isNothing, maybe)
-import Data.String (joinWith)
+import Data.String (Pattern(..), joinWith, split)
 import Data.String.CodeUnits (singleton, toCharArray)
 import Jelly.Config (chainCounts, replayMoveShare)
 import Jelly.Core (Board, Grid, Pair, Phase(..), coloursOf, newCell, pairsOf, spawnX, spawnY)
@@ -87,6 +87,18 @@ writePairs = joinWith "" <<< map show <<< coloursOf
 
 readPairs :: String -> Array Pair
 readPairs = pairsOf <<< map (fromMaybe 0 <<< fromString <<< singleton) <<< toCharArray
+
+-- | The boards' queues of pairs as text, a comma between boards.
+writeQueues :: Array (Array Pair) -> String
+writeQueues = joinWith "," <<< map writePairs
+
+-- | The queue of board `i`. An older replay holds one queue, which every board drew from.
+readQueue :: Int -> String -> Array Pair
+readQueue i s =
+  let
+    queues = split (Pattern ",") s
+  in
+    readPairs (fromMaybe s (queues !! i))
 
 -- ---- playing again ----
 

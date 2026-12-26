@@ -36,7 +36,8 @@ type Patch = { k :: Int, cells :: String }
 -- | what it had at the finish. A patch with `k` = -1 is the grid at the finish.
 type BoardLog = { name :: String, end :: Int, score :: Int, moves :: Array Move, patches :: Array Patch }
 
--- | `pairs` is the game's queue of pairs, two colour numbers each; the game took `length` ms.
+-- | `pairs` holds each board's queue of pairs, two colour numbers each (`Jelly.Replay`);
+-- | the game took `length` ms.
 type Replay = { id :: Int, length :: Int, minChain :: Int, pop :: Int, drop :: Int, pairs :: String, boards :: Array BoardLog }
 
 -- | How a person's board did in one game. `result` is 1 for a win, -1 for a loss and 0 for
