@@ -22,12 +22,12 @@ body[data-page]{--ink:#2a1638;--panel:#fff8e6;color-scheme:light;background-atta
 [data-tile=note]{background:url("../images/tiles/note.svg") 0 0/40px 40px,#e8e1ff}
 [data-tile=scale]{background:radial-gradient(circle at 50% 0,transparent 17px,#9fdcf2 18px 20px,transparent 21px) 0 0/40px 40px,radial-gradient(circle at 0 50%,transparent 17px,#9fdcf2 18px 20px,transparent 21px) 0 0/40px 40px,#dff4fb}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "M PLUS Rounded 1c",system-ui,sans-serif;overflow-x:clip;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:12px 12px 24px;-webkit-user-select:none;user-select:none}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Zen Maru Gothic",system-ui,sans-serif;overflow-x:clip;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:12px 12px 24px;-webkit-user-select:none;user-select:none}
 
 .stage{position:relative;display:flex;gap:var(--stage-gap);padding:4px;max-width:100%}
 #boards{display:grid;gap:var(--board-gap);justify-content:center;align-content:start}
 .pl{display:flex;flex-direction:column;gap:4px}
-.ph{display:flex;justify-content:space-between;align-items:baseline;gap:6px;background:var(--panel);border-radius:12px;padding:2px 10px;font-size:13px;font-weight:800;white-space:nowrap;overflow:hidden}
+.ph{display:flex;justify-content:space-between;align-items:baseline;gap:6px;background:var(--panel);border-radius:12px;padding:2px 10px;font-size:13px;font-weight:900;white-space:nowrap;overflow:hidden}
 .ph .nm{overflow:hidden;text-overflow:ellipsis}
 .ph .sc{flex-shrink:0;font:18px "Mochiy Pop One",sans-serif;font-variant-numeric:tabular-nums}
 .gar{height:22px;display:flex;gap:3px;align-items:center;justify-content:center}
@@ -46,15 +46,15 @@ body:not(.multi) .gar{display:none}
 .side{display:flex;flex-direction:column;gap:10px;width:var(--side-w);flex-shrink:0}
 .main{position:relative;min-width:min(440px,calc(100vw - 48px));min-height:540px;display:flex;justify-content:center}
 .box{background:var(--panel);border-radius:16px;padding:8px 10px;text-align:center}
-.box b{display:block;font-size:13px;font-weight:800;opacity:.7}
+.box b{display:block;font-size:13px;font-weight:900;opacity:.7}
 .box span{font:22px/1.2 "Mochiy Pop One",sans-serif;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 body.multi .solo{display:none}
 .box label+label,.box #now+label{margin-top:8px}
-.box label{display:block;font-size:13px;font-weight:800;text-align:start}
-select,input[type=range]{width:100%;font:500 16px "M PLUS Rounded 1c",sans-serif;min-height:40px;border-radius:10px;border:2px solid var(--well);background:#fff;color:#2a1638;margin-top:2px}
+.box label{display:block;font-size:13px;font-weight:900;text-align:start}
+select,input[type=range]{width:100%;font:500 16px "Zen Maru Gothic",sans-serif;min-height:40px;border-radius:10px;border:2px solid var(--well);background:#fff;color:#2a1638;margin-top:2px}
 #nnlivetxt{font-size:12px;margin:4px 0;overflow-wrap:anywhere}
 #now{font-size:13px;margin-top:4px;opacity:.8;overflow-wrap:anywhere}
-.side button,.ovb button{font:800 15px "M PLUS Rounded 1c",sans-serif;border:0;border-radius:14px;min-height:44px;background:#7fe3ee;color:#2a1638;cursor:pointer;padding:0 16px}
+.side button,.ovb button{font:900 15px "Zen Maru Gothic",sans-serif;border:0;border-radius:14px;min-height:44px;background:#7fe3ee;color:#2a1638;cursor:pointer;padding:0 16px}
 .side button,.box button{box-shadow:0 3px 0 #3fb4c4}
 button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 .ov{position:absolute;inset:0;display:flex;background:repeating-linear-gradient(135deg,rgba(255,252,240,.97) 0 26px,rgba(255,236,244,.97) 26px 52px);color:#2a1638;border-radius:18px;padding:16px;z-index:5;overflow:auto;box-shadow:inset 0 0 0 6px #fff}
@@ -68,12 +68,12 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-o
 #np button[aria-pressed=true]{background:#ffd23f;color:#2a1638;border-color:#2a1638;box-shadow:0 4px 0 #2a1638}
 .slot span{color:#2a1638}
 #slots{display:flex;flex-direction:column;gap:6px;width:100%}
-.slot{display:grid;grid-template-columns:3em 1fr;align-items:center;gap:8px;font-weight:800}
+.slot{display:grid;grid-template-columns:3em 1fr;align-items:center;gap:8px;font-weight:900}
 .seat{display:flex;flex-wrap:wrap;gap:4px 6px}
 .seat select{flex:1 1 150px}
 .seat select+select{font-size:13px}
 #ctl{font-size:13px;opacity:.85}
-.rule{display:flex;flex-direction:column;align-items:center;gap:2px;font-weight:800}
+.rule{display:flex;flex-direction:column;align-items:center;gap:2px;font-weight:900}
 .rule label{white-space:nowrap;display:flex;align-items:center;gap:8px}
 .rule input{width:min(180px,40vw);min-height:34px;margin:0}
 .rule b{min-width:5.5em;text-align:start}
@@ -85,12 +85,12 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-o
   .seat select+select{min-height:32px}
 }
 .nnbox{display:flex;flex-direction:column;align-items:center;gap:6px;width:100%;background:rgba(255,255,255,.6);border-radius:14px;padding:8px 10px;font-size:13px}
-.nnbox button{font:800 13px "M PLUS Rounded 1c",sans-serif;border-radius:14px;cursor:pointer;min-height:36px!important;font-size:13px!important;padding:0 12px!important;background:#fff!important;color:#2a1638!important;border:2px solid #ffc2d3!important}
+.nnbox button{font:900 13px "Zen Maru Gothic",sans-serif;border-radius:14px;cursor:pointer;min-height:36px!important;font-size:13px!important;padding:0 12px!important;background:#fff!important;color:#2a1638!important;border:2px solid #ffc2d3!important}
 .nnbox button[aria-pressed=true]{background:#ffd23f!important;border-color:#2a1638!important}
 .nnbox button[hidden]{display:none}
-.nncount{display:block;width:100%;font-size:13px;font-weight:800;margin-top:6px;text-align:center}
+.nncount{display:block;width:100%;font-size:13px;font-weight:900;margin-top:6px;text-align:center}
 .nncount input{display:block;width:90%;margin:4px auto 0}
-.nnbox input:not([type=range]){width:8em;min-height:36px;font:500 14px "M PLUS Rounded 1c",sans-serif;border-radius:10px;border:2px solid var(--well);padding:0 8px}
+.nnbox input:not([type=range]){width:8em;min-height:36px;font:500 14px "Zen Maru Gothic",sans-serif;border-radius:10px;border:2px solid var(--well);padding:0 8px}
 #cpuknobs{display:grid;grid-template-columns:repeat(auto-fit,minmax(174px,1fr));gap:8px 14px;width:100%;margin-top:2px}
 #cpuslots{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:3px;width:100%}
 @media(max-width:759px){
@@ -98,15 +98,15 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-o
 }
 .cpuhead{align-items:center;column-gap:24px}
 .nnbox #cpuslots button{min-height:30px!important;padding:0 2px!important;font-size:11px!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.slotname{display:flex;align-items:center;gap:6px;font-weight:800}
+.slotname{display:flex;align-items:center;gap:6px;font-weight:900}
 .slotname input{min-height:30px!important}
 .cpuhead button{min-height:30px!important}
 .cpuhead button:disabled{opacity:.4}
 #panel2 .nnbox{gap:4px}
 #panel2 p{font-size:11px;min-height:0}
-.knob{text-align:center;white-space:nowrap;font-weight:800}
+.knob{text-align:center;white-space:nowrap;font-weight:900}
 .pick{display:flex;gap:4px;justify-content:center;margin:2px 0}
-.nnbox .pick button{flex:1;min-width:0!important;min-height:24px!important;padding:0 8px!important}
+.nnbox .pick button{flex:1 0 auto;min-width:0!important;min-height:24px!important;padding:0 8px!important}
 .knob input:disabled{opacity:.35}
 .knob .set{display:flex;align-items:center;justify-content:center;gap:8px;min-height:28px}
 .knob b{min-width:3em}
@@ -150,7 +150,7 @@ body:has(#ov:not([hidden]) #setup:not([hidden])) .pad,body:has(#pov:not([hidden]
 #paused #tab0,#paused #tab5{display:none}
 #panel5{height:100%;min-height:0;gap:4px}
 #reclist{flex:1;min-height:80px;overflow:auto;width:100%;max-width:640px;margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:3px}
-#reclist li{display:grid;grid-template-columns:2.6em 1fr auto auto auto;gap:8px;align-items:center;background:#fff;color:#2a1638;border-radius:10px;padding:2px 8px;font-size:13px;font-weight:800}
+#reclist li{display:grid;grid-template-columns:2.6em 1fr auto auto auto;gap:8px;align-items:center;background:#fff;color:#2a1638;border-radius:10px;padding:2px 8px;font-size:13px;font-weight:900}
 #reclist.named li{grid-template-columns:2.6em 7em 1fr auto auto auto}
 #reclist li.empty{display:block;margin:auto;padding:24px 28px;border:3px dashed #ffc2d3;border-radius:18px;font-size:17px;line-height:1.7;text-align:center;white-space:pre-line}
 #rectotals:empty{display:none}
