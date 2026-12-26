@@ -15,9 +15,9 @@ module Jelly.Dom
   , setTextId, setHiddenId, setPressedId
   , bodyClass, bodyAttr
   -- events
-  , onClickId, onChange, onInput, onKeyDown, onKeyUp, onHold, onPointerDown, onResize
+  , onClickId, onChange, onInput, onKeyDown, onKeyUp, onHold, onPointerDown, onResize, onPoint, onAnyInput
   -- window, timing, storage
-  , windowSize, cssNumber, animate, nowMs, every, after
+  , windowSize, bounds, cssNumber, animate, nowMs, every, after
   , storeGet, storeSet, storeRemove, flagText, isFlagOn
   -- game controllers
   , Pad, gamepad
@@ -39,7 +39,7 @@ import Effect.Exception (try)
 import Effect.Now (now)
 import Effect.Timer as Timer
 import FFI.Browser as B
-import Foreign (readBoolean, readNumber, unsafeToForeign)
+import Foreign (readBoolean, readNumber, readString, unsafeToForeign)
 import Foreign.Index (readProp, (!))
 import Jelly.Keys (padControls, stickAxis, stickThreshold)
 import Web.DOM.DOMTokenList as DTL
@@ -199,6 +199,23 @@ onInput el f = on "input" el \_ -> getValue el >>= f
 onResize :: Effect Unit -> Effect Unit
 onResize f = onWindow "resize" (const f)
 
+-- | Run `enter` when the element is pointed at, reached with the keyboard or pressed, and
+-- | `leave` when that ends.
+onPoint :: Element -> Effect Unit -> Effect Unit -> Effect Unit
+onPoint el enter leave = do
+  for_ [ "focus", "click" ] \ty -> on ty el (const enter)
+  on "blur" el (const leave)
+  -- a finger "leaves" as soon as it is lifted, so only the mouse counts here
+  on "pointerenter" el \e -> when (byMouse e) enter
+  on "pointerleave" el \e -> when (byMouse e) leave
+  where
+  byMouse e = runExcept (readProp "pointerType" (unsafeToForeign e) >>= readString) == Right "mouse"
+
+-- | Run an action whenever a key, a button or the wheel is used anywhere, or the window changes
+-- | size.
+onAnyInput :: Effect Unit -> Effect Unit
+onAnyInput f = for_ [ "pointerdown", "keydown", "wheel", "resize" ] \ty -> onWindow ty (const f)
+
 -- | Whether the event comes from a select box or input, where keys belong to the field and not to the game.
 typingInField :: Event -> Boolean
 typingInField e = case target e of
@@ -247,6 +264,10 @@ windowSize = do
   h <- innerHeight win
   let dpr = either (const dprMin) identity (runExcept (readProp "devicePixelRatio" (unsafeToForeign win) >>= readNumber))
   pure { w: toNumber w, h: toNumber h, dpr: min dprMax (max dprMin dpr) }
+
+-- | Where an element is in the window, and its size (CSS pixels).
+bounds :: Element -> Effect { left :: Number, top :: Number, width :: Number, height :: Number }
+bounds el = El.getBoundingClientRect el <#> \{ left, top, width, height } -> { left, top, width, height }
 
 -- | A number that the page's stylesheet sets as a custom property, such as
 -- | `--side-w: 176px` (0 when there is none).

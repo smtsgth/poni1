@@ -329,6 +329,7 @@ wireCpus app = do
     Ref.write lv shown
     renderKnobs app lv
   renderKnobs app usualLevel
+  D.onAnyInput hideBubble
   wireCpuSlots app (Ref.read shown >>= renderKnobs app)
   D.onClickId Id.cpuReset do
     lv <- Ref.read shown
@@ -400,27 +401,31 @@ renderKnobs app lv = do
   D.setTextId Id.cpuReset (T.resetCpu (cpuName lv))
   showReset app lv
 
--- | One setting of the card: its name, what sets it and a word about it.
+-- | One setting of the card: its name, a button that explains it and what sets it.
 knobRow :: App -> Int -> Traits -> Traits -> S.Knob -> Effect D.Element
 knobRow app lv tr usual knob = do
-  -- not a label: a click on the text would press the first button in it
-  row <- D.create (if knob.kind == S.Slide then "label" else "div") [ Tuple "class" "knob" ] (knob.words.name <> " ")
-  hint <- D.create "small" [] knob.words.hint
-  let add part = D.appendTo row part
+  row <- D.create "div" [ Tuple "class" "knob" ] ""
+  title <- D.create "div" [] knob.words.name
+  helpButton knob.words >>= D.appendTo title
+  -- what it is set to, and its buttons; the slider is below
+  middle <- D.create "div" [ Tuple "class" "set" ] ""
+  D.appendTo row title
+  D.appendTo row middle
   let move x = setStyle app lv (knob.set x)
+  let
+    withSlider = do
+      value <- D.create "b" [] ""
+      el <- D.create "input" [ Tuple "type" "range", Tuple "aria-label" knob.words.name ] ""
+      D.appendTo middle value
+      D.appendTo row el
+      pure { value, el }
   case knob.kind of
-    S.Pick options -> do
-      pick <- choices options (knob.get tr) move
-      add pick
+    S.Pick options -> choices options (knob.get tr) move >>= D.appendTo middle
     S.Slide -> do
-      value <- D.create "b" [] ""
-      el <- D.create "input" [ Tuple "type" "range" ] ""
+      { value, el } <- withSlider
       slider el value { range: knob.range, start: knob.get tr, say: knob.say, move }
-      add value
-      add el
     S.Optional off -> do
-      value <- D.create "b" [] ""
-      el <- D.create "input" [ Tuple "type" "range" ] ""
+      { value, el } <- withSlider
       let isOff = knob.get tr == off
       -- the slider keeps its place while the setting is off, to be taken up again
       kept <- Ref.new (if isOff then knob.get usual else knob.get tr)
@@ -435,11 +440,41 @@ knobRow app lv tr usual knob = do
         move (if on then x else off)
         shown on
         when on $ D.setText value (knob.say x)
-      add value
-      add pick
-      add el
-  add hint
+      D.appendTo middle pick
   pure row
+
+-- | A "?" that shows what something is for in a bubble beside it.
+helpButton :: T.Words -> Effect D.Element
+helpButton words = do
+  button <- D.create "button" [ Tuple "type" "button", Tuple "class" "help", Tuple "aria-label" (T.explain words) ] T.helpMark
+  D.onPoint button (showBubble button words.hint) hideBubble
+  pure button
+
+-- | The bubble is one element of the page, moved to whatever it is about: above it, or below
+-- | where there is no room, and inside the window.
+showBubble :: D.Element -> String -> Effect Unit
+showBubble about text = do
+  bubble <- D.byId Id.bubble
+  D.setText bubble text
+  D.setHidden bubble false
+  a <- D.bounds about
+  size <- D.bounds bubble
+  win <- D.windowSize
+  let
+    middle = a.left + a.width / 2.0
+    left = max bubbleGap (min (win.w - size.width - bubbleGap) (middle - size.width / 2.0))
+    above = a.top - size.height - bubbleGap
+    fits = above >= bubbleGap
+    px n = toString n <> "px"
+  D.setAttr bubble "class" (if fits then "above" else "below")
+  D.setStyle bubble ("left:" <> px left <> ";top:" <> px (if fits then above else a.top + a.height + bubbleGap) <> ";--tip:" <> px (middle - left))
+
+hideBubble :: Effect Unit
+hideBubble = D.setHiddenId Id.bubble true
+
+-- | The room between the bubble and what it is about, and at the window's edges (CSS pixels).
+bubbleGap :: Number
+bubbleGap = 8.0
 
 -- | Buttons side by side, one pressed, as `segment` has them.
 choices :: forall a. Eq a => Array (Tuple String a) -> a -> (a -> Effect Unit) -> Effect D.Element

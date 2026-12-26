@@ -42,6 +42,7 @@
     "danger": { "name": "あぶないと感じる高さ", "hint": "×の列がこの高さになると、短い連鎖でも消します" },
     "tactics": { "name": "戦術の目", "hint": "両方の盤面を読んで決めます。「あり」では、狙う連鎖と各強さは使いません" }
   },
+  "helpMark": "？",
   "onName": "有効",
   "offName": "無効",
   "tacticsOn": "あり",
@@ -105,6 +106,7 @@
     "millis": "{n}ms",
     "percent": "{n}%",
     "alarmFrom": "{n}個以上",
+    "explain": "{name}の説明：{hint}",
     "cpuSlotName": "枠{n}",
     "rowsHigh": "{n}段",
     "resetCpu": "「{name}」を初期値に戻す",

@@ -219,6 +219,10 @@ cpuLoad = "cpuload"
 cpuKnobs :: String
 cpuKnobs = "cpuknobs"
 
+-- | The bubble that explains a setting.
+bubble :: String
+bubble = "bubble"
+
 cpuReset :: String
 cpuReset = "cpureset"
 

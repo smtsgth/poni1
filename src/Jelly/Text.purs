@@ -53,6 +53,7 @@ foreign import patterns ::
   , millis :: String
   , percent :: String
   , alarmFrom :: String
+  , explain :: String
   , cpuSlotName :: String
   , rowsHigh :: String
   , resetCpu :: String
@@ -245,7 +246,7 @@ alarmFrom n = fill patterns.alarmFrom [ v "n" (show n) ]
 
 -- ---- the ordinary CPUs' card ----
 
--- | What can be set about them: the name of each slider, and what it does.
+-- | What can be set about them: the name of each setting, and what it does (in a bubble).
 type Words = { name :: String, hint :: String }
 
 foreign import traits ::
@@ -253,6 +254,12 @@ foreign import traits ::
   , nextChain :: Words, nextLinks :: Words, nextLow :: Words
   , aim :: Words, links :: Words, low :: Words, danger :: Words, tactics :: Words
   }
+
+-- | The button that explains a slider, and what is read out for it.
+foreign import helpMark :: String
+
+explain :: Words -> String
+explain w = fill patterns.explain [ v "name" w.name, v "hint" w.hint ]
 
 -- | What a set of the ordinary CPUs' settings is called until it is given a name.
 cpuSlotName :: Int -> String
