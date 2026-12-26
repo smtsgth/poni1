@@ -27,7 +27,7 @@ module Jelly.Paintings (Piece, Painting, pictures, paint) where
 
 import Prelude
 
-import Data.Array (drop, filter, foldl, length, mapWithIndex, range, zip, (!!))
+import Data.Array (drop, elem, filter, foldl, length, mapWithIndex, range, zip, (!!))
 import Data.Array.NonEmpty as NE
 import Data.Foldable (for_, traverse_)
 import Data.Int (floor, toNumber)
@@ -101,11 +101,10 @@ joined :: Array String -> Array String -> (Int -> Read) -> Int -> Read
 joined ps signs next at = next at >>= more
   where
   more l = case ps !! l.at of
-    Just sign | sign `isIn` signs -> do
+    Just sign | sign `elem` signs -> do
       r <- next (l.at + 1)
       more { e: Sum sign l.e r.e, at: r.at }
     _ -> Just l
-  isIn x xs = length (filter (_ == x) xs) > 0
 
 factorFrom :: Array String -> Int -> Read
 factorFrom ps at = ps !! at >>= case _ of

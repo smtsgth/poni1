@@ -18,7 +18,7 @@ import Prelude
 
 import Control.Monad.ST (ST, run, while)
 import Data.Function.Uncurried (runFn7)
-import Data.Array (all, filter, foldl, length, modifyAt, replicate, unsafeIndex, updateAt, (!!), (..))
+import Data.Array (all, filter, foldl, length, modifyAt, replicate, updateAt, (!!), (..))
 import Data.Array.ST as STA
 import Data.Array.ST.Partial as STP
 import Data.Foldable (for_, maximum, sum)
@@ -26,7 +26,7 @@ import Data.Int (round, toNumber)
 import Data.Maybe (Maybe(..), fromMaybe)
 import FFI.Loops (dropsBy)
 import Jelly.Config (groupSize, nextTallFrom, nextTallPenalty, priorMax, priorMin, priorScale, sideLinkWorth, spawnTallFrom, spawnTallPenalty, stackLinkWorth, tallFrom, tallPenalty, threeBonus, unevenPenalty)
-import Jelly.Core (Cell, Grid, byColumns, clearScore, clearedBy, colOf, cols, dxOf, firstRow, garb, ix, nColors, rowOf, rows, spawnX, spawnY, turns, visibleRows)
+import Jelly.Core (Cell, Grid, byColumns, clearScore, clearedBy, colOf, cols, dxOf, firstRow, garb, ix, nColors, rowOf, rows, spawnX, spawnY, sure, turns, visibleRows)
 import Partial.Unsafe (unsafePartial)
 
 -- ---- placing a pair ----
@@ -91,7 +91,7 @@ collapse g = byColumns (-1) column
     in replicate (rows - length vals) (-1) <> vals
 
 -- | Groups of same-coloured (non-garbage) cells in the visible rows, any size, as
--- | lists of cell indexes. Does what `Core.colourGroups` does, on a plain grid, without
+-- | lists of cell indexes. Does what `Core.findGroups` does, on a plain grid, without
 -- | bounds checks: this runs for every placement the CPU considers.
 groupsOf :: IGrid -> Array (Array Int)
 groupsOf g = run do
@@ -128,7 +128,7 @@ groupsOf g = run do
   STA.unsafeFreeze res
   where
   colourAt :: Int -> Int
-  colourAt i = unsafePartial (unsafeIndex g i)
+  colourAt = sure g
 
   seenAt :: forall h. STA.STArray h Boolean -> Int -> ST h Boolean
   seenAt seen i = unsafePartial (STP.peek i seen)

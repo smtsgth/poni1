@@ -34,7 +34,7 @@ import Effect (Effect)
 import Effect.Ref (Ref)
 import Effect.Ref as Ref
 import Jelly.Dom (after)
-import Jelly.Songs (Part(..), Sec, Song, arrange, ch, chordAt, chordSemis, degreesPerOctave, fdiv, introBars, octave, scaleOf, semi, songSeconds, songs, stepsPerBar, stepsPerBeat)
+import Jelly.Songs (Part(..), Sec, Song, arrange, ch, chordAt, chordSemis, degreesPerOctave, introBars, octave, scaleOf, semi, songSeconds, songs, stepsPerBar, stepsPerBeat)
 import Jelly.Sound as A
 import Jelly.SoundMix (arpFrom, arpOrder, doubleEvery, held, maxChordSteps, mix, ringOut, songGapMs, voiceTop)
 import Jelly.Text as T
@@ -262,7 +262,7 @@ playStep s x bar step t sd = do
     Just m -> do
       let
         sc = scaleOf s.minor
-        lead7 = s.minor && deg == dominant && (m.d - degreesPerOctave * fdiv m.d degreesPerOctave) == leadingTone
+        lead7 = s.minor && deg == dominant && m.d `mod` degreesPerOctave == leadingTone
         semis = semi sc m.d + (if lead7 then 1 else 0)
         dur = toNumber m.len * sd * held.melody
       if brk then A.note s.alt (key + octave * s.altOct + semis) t2 dur mix.solo 0.0

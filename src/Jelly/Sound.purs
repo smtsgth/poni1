@@ -109,6 +109,10 @@ releaseTail = 0.05
 noiseSeconds :: Number
 noiseSeconds = 0.4
 
+-- | How loud a gain is: what `W.createGain` makes.
+volumeOf :: W.Node -> W.Param
+volumeOf = W.param "gain"
+
 withGraph :: (Graph -> Effect Unit) -> Effect Unit
 withGraph f = Ref.read state >>= \s -> for_ s.graph f
 
@@ -127,11 +131,9 @@ init = quiet do
     Just g -> pure g
     Nothing -> do
       ac <- W.newContext
-      sfx <- W.createGain ac
-      W.setValue (W.param "gain" sfx) s.sfxVol
+      sfx <- bus ac s.sfxVol
       W.connect sfx (W.destination ac)
-      out <- W.createGain ac
-      W.setValue (W.param "gain" out) s.vol
+      out <- bus ac s.vol
       comp <- W.createCompressor ac
       W.setValue (W.param "threshold" comp) compThreshold
       W.setValue (W.param "ratio" comp) compRatio
@@ -141,6 +143,11 @@ init = quiet do
       Ref.modify_ (_ { graph = Just g }) state
       pure g
   W.resumeCtx g.ac
+  where
+  bus ac loud = do
+    gain <- W.createGain ac
+    W.setValue (volumeOf gain) loud
+    pure gain
 
 -- | Whether `init` has run.
 ready :: Effect Boolean
@@ -159,13 +166,13 @@ resume = quiet $ withGraph (W.resumeCtx <<< _.ac)
 setVolume :: Number -> Effect Unit
 setVolume v = do
   Ref.modify_ (_ { vol = v }) state
-  withGraph \g -> W.setValue (W.param "gain" g.out) v
+  withGraph \g -> W.setValue (volumeOf g.out) v
 
 -- | The loudness of the sound effects (the music has its own, `setVolume`).
 setSfxVolume :: Number -> Effect Unit
 setSfxVolume v = do
   Ref.modify_ (_ { sfxVol = v }) state
-  withGraph \g -> W.setValue (W.param "gain" g.sfx) v
+  withGraph \g -> W.setValue (volumeOf g.sfx) v
 
 -- ---- sound effects ----
 
@@ -196,8 +203,8 @@ tone g bus t x = do
 fading :: Graph -> W.Node -> Number -> Number -> Number -> Effect W.Node
 fading g bus t vol decay = do
   gain <- W.createGain g.ac
-  W.setValueAtTime (W.param "gain" gain) vol t
-  W.expRamp (W.param "gain" gain) silence (t + decay)
+  W.setValueAtTime (volumeOf gain) vol t
+  W.expRamp (volumeOf gain) silence (t + decay)
   W.connect gain bus
   pure gain
 
@@ -249,11 +256,11 @@ note name m t dur vel pan = do
           W.setValue (W.param "playbackRate" src) (pow 2.0 (toNumber (m - base) / semitonesPerOctave))
           gn <- W.createGain g.ac
           let
-            rel = (instrument name).rel
-            lv = vel * (instrument name).lv
-          W.setValueAtTime (W.param "gain" gn) lv t
-          W.setValueAtTime (W.param "gain" gn) lv (t + dur)
-          W.linearRamp (W.param "gain" gn) 0.0 (t + dur + rel)
+            { rel, lv: loud } = instrument name
+            lv = vel * loud
+          W.setValueAtTime (volumeOf gn) lv t
+          W.setValueAtTime (volumeOf gn) lv (t + dur)
+          W.linearRamp (volumeOf gn) 0.0 (t + dur + rel)
           W.connect src gn
           if pan /= 0.0 then do
             p <- W.createPanner g.ac

@@ -1,7 +1,8 @@
 -- | The backgrounds. The board has tiled patterns (`tiles`): stylesheet rules on
 -- | `[data-tile=code]`, so changing them costs nothing, with only the grid dots painted over
--- | them. The page has pictures (`data/paintings.json`, painted by `Jelly.Paintings`). Painting one is slow, so it is painted
--- | once, at the size of the window, into a still image that lies behind everything.
+-- | them. The page has pictures (`data/paintings.json`, painted by `Jelly.Paintings`). Painting
+-- | one is slow, so it is painted once, at the size of the window, into a still image that lies
+-- | behind everything.
 module Jelly.Backgrounds
   ( tileAt
   , names, setPage, setPageLater

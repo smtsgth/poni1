@@ -1,4 +1,6 @@
 :root{color-scheme:light dark;--bg:light-dark(#ffd23f,#241a3a);--ink:light-dark(#2a1638,#fff4d6);--case:#ff5d8f;--well:#1b2142;--panel:light-dark(#fff8e6,#332654);--acc:#2fd3e0}
+/* A button that is chosen, dark lettering, the edge of a button that is not chosen, and the two typefaces. */
+:root{--picked:#ffd23f;--dark:#2a1638;--edge:#ffc2d3;--title:"Mochiy Pop One",sans-serif;--text:"Zen Maru Gothic",sans-serif}
 /* The sizes that Jelly.View also reads to size the boards: set them here only. */
 :root{--side-w:176px;--stage-gap:14px;--board-gap:12px;--well-pad:6px;--preview-gap:8px;--narrow:0}
 @media(max-width:759px){
@@ -29,7 +31,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Zen Maru Got
 .pl{display:flex;flex-direction:column;gap:4px}
 .ph{display:flex;justify-content:space-between;align-items:baseline;gap:6px;background:var(--panel);border-radius:12px;padding:2px 10px;font-size:13px;font-weight:900;white-space:nowrap;overflow:hidden}
 .ph .nm{overflow:hidden;text-overflow:ellipsis}
-.ph .sc{flex-shrink:0;font:18px "Mochiy Pop One",sans-serif;font-variant-numeric:tabular-nums}
+.ph .sc{flex-shrink:0;font:18px var(--title);font-variant-numeric:tabular-nums}
 .gar{height:22px;display:flex;gap:3px;align-items:center;justify-content:center}
 .gar i{display:block;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#c3c6d6 55%,#6f7388)}
 .gar .g1{width:11px;height:11px}
@@ -41,32 +43,32 @@ body:not(.multi) .gar{display:none}
 .cv{display:block;position:relative;touch-action:none}
 .bgl{position:absolute;left:var(--well-pad);top:var(--well-pad)}
 .nx{display:block;background:var(--panel);border-radius:12px}
-.bov{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:28px "Mochiy Pop One",sans-serif;color:#fff;background:rgba(16,20,44,.55);text-shadow:0 3px 0 #1b2142}
+.bov{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:28px var(--title);color:#fff;background:rgba(16,20,44,.55);text-shadow:0 3px 0 #1b2142}
 .bov[hidden]{display:none}
 .side{display:flex;flex-direction:column;gap:10px;width:var(--side-w);flex-shrink:0}
 .main{position:relative;min-width:min(440px,calc(100vw - 48px));min-height:540px;display:flex;justify-content:center}
 .box{background:var(--panel);border-radius:16px;padding:8px 10px;text-align:center}
 .box b{display:block;font-size:13px;font-weight:900;opacity:.7}
-.box span{font:22px/1.2 "Mochiy Pop One",sans-serif;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.box span{font:22px/1.2 var(--title);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 body.multi .solo{display:none}
 .box label+label,.box #now+label{margin-top:8px}
 .box label{display:block;font-size:13px;font-weight:900;text-align:start}
-select,input[type=range]{width:100%;font:500 16px "Zen Maru Gothic",sans-serif;min-height:40px;border-radius:10px;border:2px solid var(--well);background:#fff;color:#2a1638;margin-top:2px}
+select,input[type=range]{width:100%;font:500 16px var(--text);min-height:40px;border-radius:10px;border:2px solid var(--well);background:#fff;color:var(--dark);margin-top:2px}
 #nnlivetxt{font-size:12px;margin:4px 0;overflow-wrap:anywhere}
 #now{font-size:13px;margin-top:4px;opacity:.8;overflow-wrap:anywhere}
-.side button,.ovb button{font:900 15px "Zen Maru Gothic",sans-serif;border:0;border-radius:14px;min-height:44px;background:#7fe3ee;color:#2a1638;cursor:pointer;padding:0 16px}
+.side button,.ovb button{font:900 15px var(--text);border:0;border-radius:14px;min-height:44px;background:#7fe3ee;color:var(--dark);cursor:pointer;padding:0 16px}
 .side button,.box button{box-shadow:0 3px 0 #3fb4c4}
 button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
-.ov{position:absolute;inset:0;display:flex;background:repeating-linear-gradient(135deg,rgba(255,252,240,.97) 0 26px,rgba(255,236,244,.97) 26px 52px);color:#2a1638;border-radius:18px;padding:16px;z-index:5;overflow:auto;box-shadow:inset 0 0 0 6px #fff}
+.ov{position:absolute;inset:0;display:flex;background:repeating-linear-gradient(135deg,rgba(255,252,240,.97) 0 26px,rgba(255,236,244,.97) 26px 52px);color:var(--dark);border-radius:18px;padding:16px;z-index:5;overflow:auto;box-shadow:inset 0 0 0 6px #fff}
 .ov[hidden],.ovb[hidden]{display:none}
 .ovb{margin:auto;display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center;max-width:460px}
-.ovb h2{font:34px/1.1 "Mochiy Pop One",sans-serif;margin:0;color:#ff5d8f;text-shadow:0 3px 0 #fff,0 5px 0 rgba(42,22,56,.15)}
+.ovb h2{font:34px/1.1 var(--title);margin:0;color:#ff5d8f;text-shadow:0 3px 0 #fff,0 5px 0 rgba(42,22,56,.15)}
 .ovb p{margin:0;font-size:14px;line-height:1.7}
-.big{font:22px "Mochiy Pop One",sans-serif!important;padding:10px 30px!important;border-radius:999px!important;background:#ffd23f!important;color:#2a1638!important;box-shadow:0 5px 0 #c99a00}
+.ovb .big{font:22px var(--title);padding:10px 30px;border-radius:999px;background:var(--picked);color:var(--dark);box-shadow:0 5px 0 #c99a00}
 #np{display:flex;gap:8px}
-#np button{width:56px;height:56px;font:22px "Mochiy Pop One",sans-serif;border-radius:16px;background:#fff;color:#2a1638;border:3px solid #ffc2d3;box-shadow:0 4px 0 #ffc2d3}
-#np button[aria-pressed=true]{background:#ffd23f;color:#2a1638;border-color:#2a1638;box-shadow:0 4px 0 #2a1638}
-.slot span{color:#2a1638}
+#np button{width:56px;height:56px;font:22px var(--title);border-radius:16px;background:#fff;color:var(--dark);border:3px solid var(--edge);box-shadow:0 4px 0 var(--edge)}
+#np button[aria-pressed=true]{background:var(--picked);color:var(--dark);border-color:var(--dark);box-shadow:0 4px 0 var(--dark)}
+.slot span{color:var(--dark)}
 #slots{display:flex;flex-direction:column;gap:6px;width:100%}
 .slot{display:grid;grid-template-columns:3em 1fr;align-items:center;gap:8px;font-weight:900}
 .seat{display:flex;flex-wrap:wrap;gap:4px 6px}
@@ -85,28 +87,28 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-o
   .seat select+select{min-height:32px}
 }
 .nnbox{display:flex;flex-direction:column;align-items:center;gap:6px;width:100%;background:rgba(255,255,255,.6);border-radius:14px;padding:8px 10px;font-size:13px}
-.nnbox button{font:900 13px "Zen Maru Gothic",sans-serif;border-radius:14px;cursor:pointer;min-height:36px!important;font-size:13px!important;padding:0 12px!important;background:#fff!important;color:#2a1638!important;border:2px solid #ffc2d3!important}
-.nnbox button[aria-pressed=true]{background:#ffd23f!important;border-color:#2a1638!important}
+.nnbox button{font:900 13px var(--text);border-radius:14px;cursor:pointer;min-height:36px;padding:0 12px;background:#fff;color:var(--dark);border:2px solid var(--edge)}
+.nnbox button[aria-pressed=true]{background:var(--picked);border-color:var(--dark)}
 .nnbox button[hidden]{display:none}
 .nncount{display:block;width:100%;font-size:13px;font-weight:900;margin-top:6px;text-align:center}
 .nncount input{display:block;width:90%;margin:4px auto 0}
-.nnbox input:not([type=range]){width:8em;min-height:36px;font:500 14px "Zen Maru Gothic",sans-serif;border-radius:10px;border:2px solid var(--well);padding:0 8px}
+.nnbox input:not([type=range]){width:8em;min-height:36px;font:500 14px var(--text);border-radius:10px;border:2px solid var(--well);padding:0 8px}
 #cpuknobs{display:grid;grid-template-columns:repeat(auto-fit,minmax(174px,1fr));gap:8px 14px;width:100%;margin-top:2px}
 #cpuslots{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:3px;width:100%}
 @media(max-width:759px){
   #cpuslots{grid-template-columns:repeat(5,minmax(0,1fr))}
 }
 .cpuhead{align-items:center;column-gap:24px}
-.nnbox #cpuslots button{min-height:30px!important;padding:0 2px!important;font-size:11px!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nnbox #cpuslots button{min-height:30px;padding:0 2px;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .slotname{display:flex;align-items:center;gap:6px;font-weight:900}
-.slotname input{min-height:30px!important}
-.cpuhead button{min-height:30px!important}
+.nnbox .slotname input{min-height:30px}
+.cpuhead button{min-height:30px}
 .cpuhead button:disabled{opacity:.4}
 #panel2 .nnbox{gap:4px}
 #panel2 p{font-size:11px;min-height:0}
 .knob{text-align:center;white-space:nowrap;font-weight:900}
 .pick{display:flex;gap:4px;justify-content:center;margin:2px 0}
-.nnbox .pick button{flex:1 0 auto;min-width:0!important;min-height:24px!important;padding:0 8px!important}
+.nnbox .pick button{flex:1 0 auto;min-width:0;min-height:24px;padding:0 8px}
 .knob input:disabled{opacity:.35}
 .knob .set{display:flex;align-items:center;justify-content:center;gap:8px;min-height:28px}
 .knob b{min-width:3em}
@@ -114,30 +116,30 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-o
 @media(max-width:759px){
   #cpuknobs{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 10px}
   .knob{font-size:11px}
-  .nnbox .pick button{padding:0 2px!important;font-size:12px!important}
+  .nnbox .pick button{padding:0 2px;font-size:12px}
   .knob .set{gap:4px}
 }
-.nnbox .help{min-height:20px!important;width:20px;padding:0!important;margin-left:4px;border-radius:50%;font-size:11px!important;line-height:1;position:relative;vertical-align:1px;cursor:help}
+.nnbox .help{min-height:20px;width:20px;padding:0;margin-left:4px;border-radius:50%;font-size:11px;line-height:1;position:relative;vertical-align:1px;cursor:help}
 .help::after{content:"";position:absolute;inset:-7px}
-#bubble{position:fixed;left:0;top:0;z-index:20;width:max-content;max-width:min(260px,calc(100vw - 16px));padding:8px 12px;border-radius:12px;background:#2a1638;color:#fff8e6;font-size:13px;font-weight:500;line-height:1.5;box-shadow:0 4px 12px rgba(42,22,56,.35);pointer-events:none}
+#bubble{position:fixed;left:0;top:0;z-index:20;width:max-content;max-width:min(260px,calc(100vw - 16px));padding:8px 12px;border-radius:12px;background:var(--dark);color:#fff8e6;font-size:13px;font-weight:500;line-height:1.5;box-shadow:0 4px 12px rgba(42,22,56,.35);pointer-events:none}
 #bubble::after{content:"";position:absolute;left:var(--tip);border:7px solid transparent;transform:translateX(-50%)}
-#bubble.above::after{top:100%;border-top-color:#2a1638}
-#bubble.below::after{bottom:100%;border-bottom-color:#2a1638}
+#bubble.above::after{top:100%;border-top-color:var(--dark)}
+#bubble.below::after{bottom:100%;border-bottom-color:var(--dark)}
 #bubble[hidden]{display:none}
 .nnbox select{width:auto;min-height:36px;font-size:13px;margin:0}
 .nnbox p{min-height:1.4em}
 .row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
 .pad{display:grid;grid-template-columns:repeat(5,minmax(0,64px));gap:8px;margin-top:16px;justify-content:center;width:100%}
-.pad button{height:58px;border:0;border-radius:18px;background:var(--panel);color:var(--ink);font:32px "Mochiy Pop One",sans-serif;box-shadow:0 5px 0 rgba(0,0,0,.25);touch-action:none;cursor:pointer}
+.pad button{height:58px;border:0;border-radius:18px;background:var(--panel);color:var(--ink);font:32px var(--title);box-shadow:0 5px 0 rgba(0,0,0,.25);touch-action:none;cursor:pointer}
 .seg{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}
 .seg button{padding:0 4px}
-.seg button[aria-pressed=true]{background:#ffd23f;color:#2a1638}
+.seg button[aria-pressed=true]{background:var(--picked);color:var(--dark)}
 .pad button:active{transform:translateY(3px);box-shadow:0 2px 0 rgba(0,0,0,.25)}
 /* The settings: tabs, one shown at a time, so that the setup and pause screens fit the window. */
-.stage:has(#ov:not([hidden]) #setup:not([hidden])) .side,.stage:has(#pov:not([hidden])) .side{display:none}
-.stage:has(#ov:not([hidden]) #setup:not([hidden])) #boards,.stage:has(#pov:not([hidden])) #boards{position:absolute;visibility:hidden}
-.stage:has(#ov:not([hidden]) #setup:not([hidden])) .main,.stage:has(#pov:not([hidden])) .main{width:min(880px,calc(100vw - 32px));height:calc(100vh - 44px);height:calc(100dvh - 44px);min-height:420px}
-body:has(#ov:not([hidden]) #setup:not([hidden])) .pad,body:has(#pov:not([hidden])) .pad,body.watching .pad{display:none}
+.stage:has(#ov:not([hidden]) #setup:not([hidden]),#pov:not([hidden])) .side{display:none}
+.stage:has(#ov:not([hidden]) #setup:not([hidden]),#pov:not([hidden])) #boards{position:absolute;visibility:hidden}
+.stage:has(#ov:not([hidden]) #setup:not([hidden]),#pov:not([hidden])) .main{width:min(880px,calc(100vw - 32px));height:calc(100vh - 44px);height:calc(100dvh - 44px);min-height:420px}
+body:has(#ov:not([hidden]) #setup:not([hidden]),#pov:not([hidden])) .pad,body.watching .pad{display:none}
 #setup,#paused{width:100%;max-width:840px;height:100%;margin:0 auto;gap:8px}
 #paused h2{font-size:24px}
 #setup h2{font-size:36px;display:flex;align-items:center;justify-content:center;gap:10px}
@@ -145,23 +147,23 @@ body:has(#ov:not([hidden]) #setup:not([hidden])) .pad,body:has(#pov:not([hidden]
 .slot-settings{flex:1;min-height:0;width:100%;display:flex}
 #settings{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
 .tabs{display:flex;flex-wrap:wrap;gap:4px;justify-content:center}
-.ovb .tabs button{min-height:36px;padding:0 12px;font-size:13px;border-radius:999px;background:#fff;border:2px solid #ffc2d3}
-.ovb .tabs button[aria-pressed=true]{background:#ffd23f;border-color:#2a1638}
+.ovb .tabs button{min-height:36px;padding:0 12px;font-size:13px;border-radius:999px;background:#fff;border:2px solid var(--edge)}
+.ovb .tabs button[aria-pressed=true]{background:var(--picked);border-color:var(--dark)}
 #paused #tab0,#paused #tab5{display:none}
 #panel5{height:100%;min-height:0;gap:4px}
 #reclist{flex:1;min-height:80px;overflow:auto;width:100%;max-width:640px;margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:3px}
-#reclist li{display:grid;grid-template-columns:2.6em 1fr auto auto auto;gap:8px;align-items:center;background:#fff;color:#2a1638;border-radius:10px;padding:2px 8px;font-size:13px;font-weight:900}
+#reclist li{display:grid;grid-template-columns:2.6em 1fr auto auto auto;gap:8px;align-items:center;background:#fff;color:var(--dark);border-radius:10px;padding:2px 8px;font-size:13px;font-weight:900}
 #reclist.named li{grid-template-columns:2.6em 7em 1fr auto auto auto}
-#reclist li.empty{display:block;margin:auto;padding:24px 28px;border:3px dashed #ffc2d3;border-radius:18px;font-size:17px;line-height:1.7;text-align:center;white-space:pre-line}
+#reclist li.empty{display:block;margin:auto;padding:24px 28px;border:3px dashed var(--edge);border-radius:18px;font-size:17px;line-height:1.7;text-align:center;white-space:pre-line}
 #rectotals:empty{display:none}
-.ovb #reclist button,.ovb #reccats button,.ovb #recwho button{min-height:30px;padding:0 10px;font-size:12px;box-shadow:none}
-.ovb #reccats button,.ovb #recwho button{background:#fff;border:2px solid #ffc2d3}
-.ovb #reccats button[aria-pressed=true],.ovb #recwho button[aria-pressed=true]{background:#ffd23f;border-color:#2a1638}
+.ovb :is(#reclist,#reccats,#recwho) button{min-height:30px;padding:0 10px;font-size:12px;box-shadow:none}
+.ovb :is(#reccats,#recwho) button{background:#fff;border:2px solid var(--edge)}
+.ovb :is(#reccats,#recwho) button[aria-pressed=true]{background:var(--picked);border-color:var(--dark)}
 #reccats,#recwho{gap:4px}
 #panel5 p{font-size:12px;line-height:1.5}
 #speeds{gap:4px;margin-top:4px}
 .side #speeds button{min-width:44px;padding:0 6px}
-.side #speeds button[aria-pressed=true]{background:#ffd23f}
+.side #speeds button[aria-pressed=true]{background:var(--picked)}
 .panels{flex:1;min-height:0;overflow:auto;padding:2px}
 .panel{display:flex;flex-direction:column;align-items:center;gap:8px;min-height:100%}
 .panel[hidden]{display:none}
@@ -169,12 +171,12 @@ body:has(#ov:not([hidden]) #setup:not([hidden])) .pad,body:has(#pov:not([hidden]
 #slots{max-width:460px}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;width:100%;align-items:start}
 .stack{display:flex;flex-direction:column;gap:10px}
-#settings .box{color:#2a1638;--panel:#fff;box-shadow:0 2px 0 rgba(0,0,0,.12)}
+#settings .box{color:var(--dark);--panel:#fff;box-shadow:0 2px 0 rgba(0,0,0,.12)}
 #panel4 .credit{margin-top:auto}
 .credit{font-size:13px;opacity:.7;margin-top:12px;text-align:center;max-width:640px}
 .credit a{color:inherit}
 @media(max-width:759px){
-  .stage:has(#ov:not([hidden]) #setup:not([hidden])) .main,.stage:has(#pov:not([hidden])) .main{height:calc(100dvh - 60px)}
+  .stage:has(#ov:not([hidden]) #setup:not([hidden]),#pov:not([hidden])) .main{height:calc(100dvh - 60px)}
   .stage{flex-direction:column;padding:10px;gap:10px}
   .side{width:100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
   #paused h2{font-size:20px}

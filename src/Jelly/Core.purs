@@ -11,7 +11,7 @@ module Jelly.Core where
 import Prelude
 
 import Control.Monad.ST (run, while)
-import Data.Array (concat, concatMap, filter, foldl, length, mapMaybe, nub, replicate, sortBy, (!!), (..), range)
+import Data.Array (concat, concatMap, filter, foldl, length, mapMaybe, nub, replicate, sortBy, unsafeIndex, (!!), (..), range)
 import Data.Unfoldable (unfoldr)
 import Data.Array.ST as STA
 import Data.Foldable (for_, sum)
@@ -19,6 +19,7 @@ import Data.Int (floor, toNumber)
 import Data.Int.Bits ((.&.))
 import Data.Maybe (Maybe(..), fromMaybe, maybe)
 import Data.Tuple (Tuple(..))
+import Partial.Unsafe (unsafePartial)
 import Jelly.Config (chainBonus, chainBonusMax, colourBonus, colourBonusMax, groupBonusMax, groupSize, pointsPerGarbage, pointsPerJelly)
 
 -- | Columns of the board.
@@ -81,6 +82,10 @@ bestFirst value = sortBy (comparing (negate <<< value))
 -- | The highest by a measure (the first of equals); Nothing from an empty list.
 bestBy :: forall a. (a -> Number) -> Array a -> Maybe a
 bestBy value = foldl (\best x -> if maybe true (\b -> value x > value b) best then Just x else best) Nothing
+
+-- | Element `i`, which the caller knows to be there: for loops that run many thousand times.
+sure :: forall a. Array a -> Int -> a
+sure xs i = unsafePartial (unsafeIndex xs i)
 
 -- ---- random numbers ----
 
@@ -190,7 +195,7 @@ inside x y = x >= 0 && x < cols && y >= 0 && y < rows
 -- | The jelly at column x, row y (Nothing if empty or outside the board).
 cellAt :: Grid -> Int -> Int -> Maybe Cell
 cellAt g x y
-  | inside x y = fromMaybe Nothing (g !! ix x y)
+  | inside x y = cellIx g (ix x y)
   | otherwise = Nothing
 
 -- | The cell at a cell index.
@@ -284,11 +289,7 @@ regions top member joined = run do
 
 -- | Groups of `groupSize` or more same-coloured (non-garbage) cells in the visible rows.
 findGroups :: (Int -> Int -> Int) -> Array (Array Int)
-findGroups = filter (\g -> length g >= groupSize) <<< colourGroups
-
--- | Groups of any size of same-coloured (non-garbage) cells in the visible rows.
-colourGroups :: (Int -> Int -> Int) -> Array (Array Int)
-colourGroups col = regions firstRow member joined
+findGroups col = filter (\g -> length g >= groupSize) (regions firstRow member joined)
   where
   member x y = let c = col x y in c >= 0 && c /= garb
   joined x y qx qy = col qx qy == col x y

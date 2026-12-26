@@ -238,7 +238,6 @@ wireBackgrounds app g = do
           Ref.modify_ (_ { theme = t }) app.g
           choose app S.randomThemeChoice (\x -> _ { randomTheme = x }) true
       applyTile app
-  D.bodyAttr "data-page" "on"
   setPage g.page
   menu Id.pageBackground (mapWithIndex (\i n -> { value: show i, label: n }) names) (show g.page) \v ->
     for_ (fromString v) \i -> do

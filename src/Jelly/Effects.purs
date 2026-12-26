@@ -49,6 +49,7 @@ sparks seed chain col row c = orbs <> stars <> rings
   nOrbs = min orbsMax chain
   nStars = if chain >= starsFrom then min starsMax (chain - 1) else 0
   swirl = if chain >= curveFrom then orbLook.swirl * toNumber level else 0.0
+  -- an orb at rest where the jelly was
   base = { x, y, vx: 0.0, vy: 0.0, l: 1.0, r: 0.0, c, k: sparkOrb, w: 0.0, d: 0.0, life: 0.0 }
   orbs = map orb (0 .. (nOrbs - 1))
   orb k =
@@ -58,7 +59,7 @@ sparks seed chain col row c = orbs <> stars <> rings
     in
       base
         { vx = cos a * v, vy = sin a * v, r = (orbLook.size + r (k * 3 + 2) * orbLook.sizeSpread) / designCell
-        , k = sparkOrb, w = if k `mod` 2 == 0 then swirl else negate swirl
+        , w = if k `mod` 2 == 0 then swirl else negate swirl
         , d = if chain >= wavesFrom then toNumber (k `mod` waves) * orbLook.waveGap else 0.0
         , life = orbLook.life + r (k * 3 + 2) * orbLook.lifeSpread + orbLook.lifePerLevel * toNumber level
         }
@@ -70,10 +71,10 @@ sparks seed chain col row c = orbs <> stars <> rings
     in
       base
         { vx = cos a * v, vy = sin a * v - starLook.lift / designCell, r = (starLook.size + r (3 * nOrbs + k + 8) * starLook.sizeSpread) / designCell
-        , k = sparkStar, w = starLook.spin, d = 0.0, life = starLook.life + starLook.lifePerLevel * toNumber level
+        , k = sparkStar, w = starLook.spin, life = starLook.life + starLook.lifePerLevel * toNumber level
         }
   rings =
-    if chain >= curveFrom then [ base { vx = 0.0, vy = 0.0, r = ringLook.size, k = sparkRing, w = 0.0, d = 0.0, life = ringLook.life } ]
+    if chain >= curveFrom then [ base { r = ringLook.size, k = sparkRing, life = ringLook.life } ]
     else []
 
 -- | The word shown over column x, row y for chain number `chain` (2 or more).

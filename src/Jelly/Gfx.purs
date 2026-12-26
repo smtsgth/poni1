@@ -81,7 +81,8 @@ type Stop = { o :: Number, c :: String }
 getContext :: CanvasEl -> Effect Ctx
 getContext = G.getContext2D
 
--- | Set a canvas to w by h pixels. Setting a size blanks the canvas, so a size that is already right is left alone.
+-- | Set a canvas to w by h pixels. Setting a size blanks the canvas, so a size that is already
+-- | right is left alone.
 setSize :: CanvasEl -> Int -> Int -> Effect Unit
 setSize cv w h = do
   ow <- G.getCanvasWidth cv
@@ -137,7 +138,8 @@ lineTo = G.lineTo
 quadTo :: Ctx -> Number -> Number -> Number -> Number -> Effect Unit
 quadTo c cpx cpy x y = G.quadraticCurveTo c { cpx, cpy, x, y }
 
--- | Draw a circle arc: centre (x, y), radius, from angle `start` to `end` in radians (a negative radius is taken as 0).
+-- | Draw a circle arc: centre (x, y), radius, from angle `start` to `end` in radians (a negative
+-- | radius is taken as 0).
 arc :: Ctx -> Number -> Number -> Number -> Number -> Number -> Effect Unit
 arc c x y r start end = G.arc c { x, y, radius: max 0.0 r, start, end, useCounterClockwise: false }
 
@@ -155,7 +157,6 @@ ellipse c x y rx ry rot = when (rx > 0.0 && ry > 0.0) do
 -- | Rounded rectangle path made of four corner arcs.
 roundRect :: Ctx -> Number -> Number -> Number -> Number -> Number -> Effect Unit
 roundRect c x y w h r0 = do
-  let r = max 0.0 (min r0 (min w h / 2.0))
   G.moveTo c (x + r) y
   G.lineTo c (x + w - r) y
   corner (x + w - r) (y + r) (-pi / 2.0) 0.0
@@ -167,7 +168,8 @@ roundRect c x y w h r0 = do
   corner (x + r) (y + r) pi (pi * 1.5)
   G.closePath c
   where
-  corner cx cy a b = G.arc c { x: cx, y: cy, radius: max 0.0 (min r0 (min w h / 2.0)), start: a, end: b, useCounterClockwise: false }
+  r = max 0.0 (min r0 (min w h / 2.0))
+  corner cx cy a b = G.arc c { x: cx, y: cy, radius: r, start: a, end: b, useCounterClockwise: false }
 
 -- | Paint the inside of the current outline with the fill style.
 fill :: Ctx -> Effect Unit
@@ -205,14 +207,16 @@ clearRect c x y width height = G.clearRect c { x, y, width, height }
 clamp01 :: Number -> Number
 clamp01 = max 0.0 <<< min 1.0
 
--- | Use a straight colour gradient as the fill style: it runs from (x0, y0) to (x1, y1) through the stops.
+-- | Use a straight colour gradient as the fill style: it runs from (x0, y0) to (x1, y1) through
+-- | the stops.
 linearFill :: Ctx -> Number -> Number -> Number -> Number -> Array Stop -> Effect Unit
 linearFill c x0 y0 x1 y1 stops = do
   g <- G.createLinearGradient c { x0, y0, x1, y1 }
   for_ stops \s -> G.addColorStop g (clamp01 s.o) s.c
   G.setGradientFillStyle c g
 
--- | Use a round colour gradient as the fill style: from the circle (x0, y0, r0) to the circle (x1, y1, r1) through the stops.
+-- | Use a round colour gradient as the fill style: from the circle (x0, y0, r0) to the circle
+-- | (x1, y1, r1) through the stops.
 radialFill :: Ctx -> Number -> Number -> Number -> Number -> Number -> Number -> Array Stop -> Effect Unit
 radialFill c x0 y0 r0 x1 y1 r1 stops = do
   g <- G.createRadialGradient c { x0, y0, r0, x1, y1, r1 }

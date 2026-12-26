@@ -9,7 +9,7 @@ module Jelly.Net (Net, init, forward, train, addChange, widen, toBase64, fromBas
 
 import Prelude
 
-import Data.Array (concatMap, head, length, mapWithIndex, replicate, slice, unsafeIndex, zipWith, (!!), (..))
+import Data.Array (concatMap, head, length, mapWithIndex, replicate, slice, zipWith, (!!), (..))
 import Data.Foldable (sum)
 import Data.Int (round)
 import Data.Maybe (Maybe(..), fromMaybe)
@@ -18,8 +18,7 @@ import Data.String (Pattern(..), split)
 import Data.Traversable (traverse)
 import FFI.Files as F
 import Jelly.Config (weightSpread, errorLimit)
-import Jelly.Core (randoms)
-import Partial.Unsafe (unsafePartial)
+import Jelly.Core (randoms, sure)
 
 -- | `inp` inputs, `hid` hidden units and their weights.
 type Net = F.Weights
@@ -29,12 +28,10 @@ init :: Int -> Int -> Int -> Net
 init seed inp hid =
   { inp, hid
   , w1: map (\r -> (r - 0.5) * weightSpread) (randoms seed (inp * hid))
-  , b1: replicateN hid 0.0
+  , b1: replicate hid 0.0
   , w2: map (\r -> (r - 0.5) * weightSpread) (randoms (seed + 1) hid)
   , b2: 0.0
   }
-  where
-  replicateN n v = map (const v) (0 .. (n - 1))
 
 dot :: Array Number -> Array Number -> Number
 dot a b = sum (zipWith (*) a b)
@@ -48,7 +45,7 @@ rowDot n x j = go 0 0.0
   where
   base = j * n.inp
   -- indexes are in range by construction, so skip the bounds checks
-  go k acc = if k >= n.inp then acc else go (k + 1) (acc + unsafePartial (unsafeIndex n.w1 (base + k)) * unsafePartial (unsafeIndex x k))
+  go k acc = if k >= n.inp then acc else go (k + 1) (acc + sure n.w1 (base + k) * sure x k)
 
 hidden :: Net -> Array Number -> Array Number
 hidden n x = mapWithIndex (\j b -> tanh (b + rowDot n x j)) n.b1
@@ -63,7 +60,7 @@ forward n x = n.b2 + go 0 0.0
   -- same order of additions as summing `hidden` against `w2`, without the intermediate array
   go j acc
     | j >= n.hid = acc
-    | otherwise = go (j + 1) (acc + unsafePartial (unsafeIndex n.w2 j) * tanh (unsafePartial (unsafeIndex n.b1 j) + rowDot n x j))
+    | otherwise = go (j + 1) (acc + sure n.w2 j * tanh (sure n.b1 j + rowDot n x j))
 
 -- | Apply to `now` the change that training made from `before` to `after`.
 -- | Parallel practice games each start from some earlier network; adding their
@@ -100,7 +97,7 @@ train lr n x target =
     dz = zipWith (\w hj -> err * w * (1.0 - hj * hj)) n.w2 h
   in
     n
-      { w1 = mapWithIndex (\i w -> w - lr * unsafePartial (unsafeIndex dz (i / n.inp)) * unsafePartial (unsafeIndex x (i `mod` n.inp))) n.w1
+      { w1 = mapWithIndex (\i w -> w - lr * sure dz (i / n.inp) * sure x (i `mod` n.inp)) n.w1
       , b1 = zipWith (\b d -> b - lr * d) n.b1 dz
       , w2 = zipWith (\w hj -> w - lr * err * hj) n.w2 h
       , b2 = n.b2 - lr * err

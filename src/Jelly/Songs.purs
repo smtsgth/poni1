@@ -11,16 +11,17 @@ module Jelly.Songs
   ( Song, songs, songSeconds
   , Part(..), Sec, MNote, arrange, introBars
   , stepsPerBar, stepsPerBeat, ch
-  , scaleOf, semi, chordSemis, chordAt, fdiv, degreesPerOctave, octave
+  , scaleOf, semi, chordSemis, chordAt, degreesPerOctave, octave
   ) where
 
 import Prelude
 
-import Data.Array (filter, foldl, length, mapWithIndex, snoc, (!!), (..))
+import Data.Array (drop, filter, foldl, length, mapWithIndex, snoc, zipWith, (!!), (..))
 import Data.Int (floor, round, toNumber)
 import Data.Map as M
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.String.CodeUnits (charAt)
+import Data.Ord (abs)
 import Data.Tuple (Tuple(..))
 import Jelly.Core (nextRand)
 
@@ -104,13 +105,9 @@ foreign import lastDegrees :: { a :: Int, b :: Int, c :: Int }
 scaleOf :: Boolean -> Array Int
 scaleOf minor = if minor then [ 0, 2, 3, 5, 7, 8, 10 ] else [ 0, 2, 4, 5, 7, 9, 11 ]
 
--- | Division that rounds down (also for negative numbers).
-fdiv :: Int -> Int -> Int
-fdiv a b = floor (toNumber a / toNumber b)
-
--- | Semitones above the key for scale degree `d` (any integer).
+-- | Semitones above the key for scale degree `d` (any integer: `/` and `mod` round down).
 semi :: Array Int -> Int -> Int
-semi sc d = fromMaybe 0 (sc !! (d - degreesPerOctave * fdiv d degreesPerOctave)) + octave * fdiv d degreesPerOctave
+semi sc d = fromMaybe 0 (sc !! (d `mod` degreesPerOctave)) + octave * (d / degreesPerOctave)
 
 -- | The notes of chord `deg` (1-7) in semitones: root, third, fifth (and seventh). In a
 -- | minor key the chord on the fifth gets a raised third, as in the usual cadence.
@@ -143,7 +140,7 @@ cellEv cell =
   let
     on = filter (\i -> ch cell i == 'x') (0 .. (stepsPerBar - 1))
   in
-    map (\k -> let s = fromMaybe 0 (on !! k) in Tuple s (min maxNoteSteps (fromMaybe stepsPerBar (on !! (k + 1)) - s))) (0 .. (length on - 1))
+    zipWith (\start next -> Tuple start (min maxNoteSteps (next - start))) on (drop 1 on <> [ stepsPerBar ])
   where
   -- a note rings on to the next one, but no longer than half a bar
   maxNoteSteps = stepsPerBar / 2
@@ -167,9 +164,7 @@ near v ts =
     octaves = map (_ * degreesPerOctave) [ -2, -1, 0, 1, 2 ]
     cands = filter (\c -> c >= lowestDegree && c <= highestDegree) (foldl (\a t -> a <> map (_ + t) octaves) [] ts)
   in
-    foldl (\b c -> if absI (c - v) < absI (b - v) then c else b) (fromMaybe v (cands !! 0)) cands
-  where
-  absI n = if n < 0 then -n else n
+    foldl (\b c -> if abs (c - v) < abs (b - v) then c else b) (fromMaybe v (cands !! 0)) cands
 
 clampD :: Int -> Int
 clampD v
@@ -206,14 +201,11 @@ genMelody s prog seed endDeg alt =
             if bar == 7 && i == nEv - 1 then
               let nd = near st.d [ endDeg ] in add st step (max len (stepsPerBar / 2)) nd
             else if bar < 2 || bar >= 6 then
-              if strong then
-                let Tuple j s' = pick 0 leaps st.seed
-                    nd = near (st.d + j) ts
-                in add (st { seed = s', motif = if bar < 2 then snoc st.motif nd else st.motif }) step len nd
-              else
-                let Tuple j s' = pick 0 steps st.seed
-                    nd = clampD (st.d + j)
-                in add (st { seed = s', motif = if bar < 2 then snoc st.motif nd else st.motif }) step len nd
+              let
+                Tuple j s' = pick 0 (if strong then leaps else steps) st.seed
+                nd = if strong then near (st.d + j) ts else clampD (st.d + j)
+              in
+                add (st { seed = s', motif = if bar < 2 then snoc st.motif nd else st.motif }) step len nd
             else if bar < 4 then
               let
                 base = clampD (fromMaybe 0 (st.motif !! st.k) + st.shift)
@@ -225,7 +217,7 @@ genMelody s prog seed endDeg alt =
           where
           add stt stp ln nd = stt { d = nd, notes = M.insert (bar * stepsPerBar + stp) { len: ln, d: nd } stt.notes }
       in
-        foldl doEv st2 (map (\i -> Tuple i (fromMaybe (Tuple 0 stepsPerBeat) (evs !! i))) (0 .. (nEv - 1)))
+        foldl doEv st2 (mapWithIndex Tuple evs)
     final = foldl doBar { seed: s4, d: d0, motif: [], shift: 0, k: 0, notes: M.empty } (0 .. (themeBars - 1))
   in
     final.notes

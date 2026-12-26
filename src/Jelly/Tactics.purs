@@ -15,7 +15,7 @@ module Jelly.Tactics
 
 import Prelude
 
-import Data.Array (concatMap, filter, find, foldl, length, range, snoc, take, unsafeIndex, (!!))
+import Data.Array (concatMap, filter, find, foldl, length, range, snoc, take, (!!))
 import Data.Int (toNumber)
 import Data.Int.Bits (complement, shl, zshr, (.&.), (.|.))
 import Data.Maybe (Maybe(..), fromMaybe, maybe)
@@ -24,8 +24,7 @@ import Data.Ord (abs)
 import Data.Tuple (Tuple(..))
 import FFI.Loops (layers)
 import Jelly.Config (chainBonus, chainBonusMax, colourBonus, colourBonusMax, groupBonusMax, groupSize, maxPresses, maxTries, pointsPerGarbage, pointsPerJelly)
-import Jelly.Core (Pair, bestBy, bestFirst, cols, dxOf, dyOf, garb, nColors, nextRand, rows, spawnX, spawnY, turnTowards, turned, turns)
-import Partial.Unsafe (unsafePartial)
+import Jelly.Core (Pair, bestBy, bestFirst, cols, dxOf, dyOf, garb, nColors, nextRand, rows, spawnX, spawnY, sure, turnTowards, turned, turns)
 
 -- ---- planes of cells ----
 
@@ -651,15 +650,10 @@ hidden1 = 64
 hidden2 :: Int
 hidden2 = 32
 
--- | Element `i`, which the caller knows to be there: the loops below run thousands of times
--- | for one choice.
-at :: Array Number -> Int -> Number
-at xs i = unsafePartial (unsafeIndex xs i)
-
 -- | `acc` plus `xs[from + k * step] * ys[k]` for every `k` below `n`.
 dot :: Array Number -> Int -> Int -> Array Number -> Int -> Int -> Number -> Number
 dot xs from step ys n k acc =
-  if k >= n then acc else dot xs from step ys n (k + 1) (acc + at xs (from + k * step) * at ys k)
+  if k >= n then acc else dot xs from step ys n (k + 1) (acc + sure xs (from + k * step) * sure ys k)
 
 -- | The log odds of winning from a place, by the network with weights `w`.
 netRate :: Array Number -> Array Number -> Number
