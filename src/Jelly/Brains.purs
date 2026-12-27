@@ -18,7 +18,7 @@
 -- | reads those. Networks with fewer inputs than this game uses are widened (`Net.widen`).
 module Jelly.Brains
   ( Slot, slots, brainsList
-  , builtinId, defaultName, newBrain, fromFile
+  , builtinId, nextId, defaultName, newBrain, fromFile
   , loadBrain, openBrain, saveSlot, deleteSlot, setCurrent
   , learnSetting, saveLearn
   ) where
@@ -28,7 +28,7 @@ import Prelude
 import Data.Array (catMaybes, cons, elem, filter, head, mapMaybe, sort)
 import Data.Foldable (maximum)
 import Data.Int (fromString)
-import Data.Maybe (Maybe(..), fromMaybe)
+import Data.Maybe (Maybe(..), fromMaybe, maybe)
 import Data.String (Pattern(..), joinWith, split)
 import Data.String.CodeUnits (take)
 import Data.Traversable (for)
@@ -104,6 +104,10 @@ ids = (sort <<< mapMaybe fromString <<< split (Pattern ",")) <$> storeGet idsKey
 -- | Store the list of brain numbers.
 writeIds :: Array Int -> Effect Unit
 writeIds = storeSet idsKey <<< joinWith "," <<< map show
+
+-- | A number no brain has yet.
+nextId :: Effect Int
+nextId = maybe firstId (_ + 1) <<< maximum <$> ids
 
 -- | A brain by its number: the built-in one, or one kept in storage.
 loadSlot :: Int -> Effect (Maybe F.Brain)

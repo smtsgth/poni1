@@ -27,13 +27,13 @@ module Jelly.Practice
 
 import Prelude
 
-import Data.Array (any, cons, elem, filter, find, length, mapMaybe, mapWithIndex, null, takeEnd, (!!), (..))
-import Data.Foldable (for_, maximum, traverse_)
+import Data.Array (any, cons, elem, filter, find, length, mapMaybe, null, takeEnd, (!!), (..))
+import Data.Foldable (for_, traverse_)
+import Data.FoldableWithIndex (forWithIndex_)
 import Data.Int (ceil, fromString, toNumber)
 import Data.Maybe (Maybe(..), fromMaybe, maybe)
 import Data.Number as Number
 import Data.Traversable (for, sequence)
-import Data.Tuple (Tuple(..))
 import Effect (Effect)
 import Effect.Random (randomInt)
 import Effect.Ref (Ref)
@@ -42,7 +42,7 @@ import FFI.Browser as B
 import FFI.Worker as W
 import Jelly.AI (Memory, learn)
 import Jelly.App (App, playsCard, seatsInPlay)
-import Jelly.Brains (builtinId, learnSetting, newBrain, openBrain, saveSlot, setCurrent, slots)
+import Jelly.Brains (builtinId, learnSetting, newBrain, nextId, openBrain, saveSlot, setCurrent, slots)
 import Jelly.Config (imitatePasses, imitateRate, keptSamples, learnRate, neuralLevel, practiceExplore, practiceRate, reuseEvery, seedMax, teacherMs, trialEvery)
 import Jelly.Core (Experience)
 import Jelly.Dom as D
@@ -91,7 +91,7 @@ offerWeights app = do
     games s = if s.id == m.id then m.games else s.games
     options = cons { value: "", label: T.weightsOnCard m.name m.games }
       (map (\s -> { value: show s.id, label: T.slotChoice s.name (games s) }) stored)
-  for_ (mapWithIndex Tuple (seatsInPlay g)) \(Tuple i seat) -> when (seat == Cpu neuralLevel) do
+  forWithIndex_ (seatsInPlay g) \i seat -> when (seat == Cpu neuralLevel) do
     menu <- D.byId (Id.seatWeights i)
     D.setOptions menu options
     D.setValue menu (maybe "" (show <<< _.id) (find (\s -> join (g.weights !! i) == Just s.id) stored))
@@ -120,17 +120,11 @@ putOnCard app m = do
 -- | if that setting is on.
 addBrain :: App -> (Int -> Memory) -> Effect Unit
 addBrain app make = do
-  id <- freshId
+  id <- nextId
   learn <- learnSetting
   let m = (make id) { learn = learn }
   saveSlot m
   putOnCard app m
-
--- | The next unused slot number.
-freshId :: Effect Int
-freshId = do
-  all' <- slots
-  pure (1 + fromMaybe 0 (maximum (map _.id all')))
 
 -- | The weights on the card learn from the play of board `i`, if it plays with them and the
 -- | setting is on: one step of temporal-difference learning (`AI.learn`) from each placement's
@@ -382,7 +376,7 @@ watchBest { app, count, onGame } = W.spawn workerScript >>= traverse_ \w -> do
       Ref.write chain best
       D.storeSet (bestChainKey cur.id) (show chain)
       kept <- D.storeGet (bestSlotKey cur.id) ""
-      id <- maybe freshId pure (fromString kept)
+      id <- maybe nextId pure (fromString kept)
       D.storeSet (bestSlotKey cur.id) (show id)
       now <- Ref.read app.brain
       tried <- Ref.read trying

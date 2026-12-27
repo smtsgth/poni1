@@ -9,6 +9,7 @@ import Prelude
 
 import Data.Array (elem, filter, length, mapWithIndex, null, updateAt, zip, (!!), (..))
 import Data.Foldable (for_, traverse_)
+import Data.FoldableWithIndex (forWithIndex_)
 import Data.Int (fromString, round)
 import Data.Maybe (Maybe(..), fromMaybe, isJust)
 import Data.Number as Number
@@ -167,7 +168,7 @@ renderRanking app who c = do
         | who == Records.People = T.noRecords
         | otherwise = T.noCpuRecords
     D.create "li" [ Tuple "class" "empty" ] why >>= D.appendTo list
-  for_ (mapWithIndex Tuple best) \(Tuple i e) -> do
+  forWithIndex_ best \i e -> do
     row <- D.create "li" [] ""
     let name = if who == Records.Cpus then [ e.name ] else []
     for_ ([ show (i + 1), c.say (c.value e) ] <> name <> [ T.match e, e.date ]) \text ->

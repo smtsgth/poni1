@@ -29,7 +29,7 @@ import Data.Array (filter, length, take, takeWhile, (!!), (..))
 import Data.Foldable (for_)
 import Data.Int (fromString, toNumber)
 import Data.Map as M
-import Data.Maybe (Maybe(..), fromMaybe)
+import Data.Maybe (Maybe(..), fromMaybe, maybe)
 import Effect (Effect)
 import Effect.Ref (Ref)
 import Effect.Ref as Ref
@@ -178,18 +178,16 @@ tick music@{ state } = do
     st <- Ref.read state
     when (st.playing && st.nextT < horizon) do
       for_ (st.secs !! st.si) \sec -> playStep s sec st.bar st.step st.nextT sd
-      let
-        step' = st.step + 1
-        wrapStep = step' == stepsPerBar
-        bar' = if wrapStep then st.bar + 1 else st.bar
-        secBars = fromMaybe introBars (map _.bars (st.secs !! st.si))
-        wrapBar = wrapStep && bar' >= secBars
-        si' = if wrapBar then st.si + 1 else st.si
-        st' = st { step = if wrapStep then 0 else step', bar = if wrapBar then 0 else bar', si = si', nextT = st.nextT + sd }
-      if si' >= length st.secs then finish st'
+      let next = (onwards st) { nextT = st.nextT + sd }
+      if next.si >= length st.secs then finish next
       else do
-        Ref.write st' state
+        Ref.write next state
         loop s sd horizon
+  -- the next step: in this bar, else in the next bar, else in the next section
+  onwards st
+    | st.step + 1 < stepsPerBar = st { step = st.step + 1 }
+    | st.bar + 1 < maybe introBars _.bars (st.secs !! st.si) = st { step = 0, bar = st.bar + 1 }
+    | otherwise = st { step = 0, bar = 0, si = st.si + 1 }
   finish st = do
     let tok = st.token + 1
     Ref.write st { playing = false, token = tok } state
@@ -210,64 +208,71 @@ tick music@{ state } = do
 -- | `swing` delays every other eighth a little; the very last bar rings out as one chord.
 playStep :: Song -> Sec -> Int -> Int -> Number -> Number -> Effect Unit
 playStep s x bar step t sd = do
-  let
-    key = s.key + x.tr
-    deg = chordAt x.prog bar step
-    cs = chordSemis s deg
-    cs0 = fromMaybe 0 (cs !! 0)
-    t2 = t + (if step `mod` stepsPerBeat == stepsPerBeat / 2 then s.swing * sd else 0.0)
-    full = x.t == PartA || x.t == PartB
-    brk = x.t == PartC
-    edge = x.t == Intro || x.t == Outro
-    lastBar = x.t == Outro && bar == introBars - 1
-    at p = ch p step
-    onBeat = step `mod` stepsPerBeat == 0
-    -- how many steps the note that begins here is held: the dots after it in the pattern
-    runLen p = 1 + length (takeWhile (\i -> ch p i == '.') (if step + 1 < stepsPerBar then (step + 1) .. (stepsPerBar - 1) else []))
-  -- drums
-  if lastBar then when (step == 0) (A.drum A.Kick t mix.kick)
-  else do
-    when (at s.hat == 'x' && (onBeat || not brk)) $ A.drum A.Hat t2 (if onBeat then mix.hat else mix.softHat)
-    when (not edge && at s.kick == 'x' && not (brk && step `mod` (2 * stepsPerBeat) /= 0)) $ A.drum A.Kick t mix.kick
-    when (full && at s.snare == 'x') $ A.drum A.Snare t mix.snare
-  -- bass, two octaves below
-  let bt = at s.bassP
-  when (bt /= '.' && not (lastBar && step /= 0)) do
+  drums
+  bass
+  chords
+  arpeggio
+  melody
+  where
+  -- where in the song this is
+  full = x.t == PartA || x.t == PartB
+  bridge = x.t == PartC
+  edge = x.t == Intro || x.t == Outro
+  lastBar = x.t == Outro && bar == introBars - 1
+  onBeat = step `mod` stepsPerBeat == 0
+  swung = t + (if step `mod` stepsPerBeat == stepsPerBeat / 2 then s.swing * sd else 0.0)
+
+  -- the key, and the chord with its root
+  key = s.key + x.tr
+  degree = chordAt x.prog bar step
+  chord = chordSemis s degree
+  root = fromMaybe 0 (chord !! 0)
+  voices = map (\v -> let n = key + v in if n > key + voiceTop then n - octave else n) (if s.seventh then chord else take 3 chord)
+
+  -- a pattern's mark for this step, and how many steps the note that begins here is held:
+  -- the dots after it
+  at pattern = ch pattern step
+  runLen pattern = 1 + length (takeWhile (\i -> ch pattern i == '.') (if step + 1 < stepsPerBar then (step + 1) .. (stepsPerBar - 1) else []))
+
+  drums
+    | lastBar = when (step == 0) (A.drum A.Kick t mix.kick)
+    | otherwise = do
+        when (at s.hat == 'x' && (onBeat || not bridge)) $ A.drum A.Hat swung (if onBeat then mix.hat else mix.softHat)
+        when (not edge && at s.kick == 'x' && not (bridge && step `mod` (2 * stepsPerBeat) /= 0)) $ A.drum A.Kick t mix.kick
+        when (full && at s.snare == 'x') $ A.drum A.Snare t mix.snare
+
+  -- two octaves below
+  bass = when (at s.bassP /= '.' && not (lastBar && step /= 0)) do
     let
-      base = s.key - 2 * octave + x.tr
-      r = cs0 `mod` octave
-      off = case bt of
+      above = case at s.bassP of
         '5' -> fifth
         '8' -> octave
-        '3' -> fromMaybe 4 (cs !! 1) - cs0
+        '3' -> fromMaybe 4 (chord !! 1) - root
         _ -> 0
       dur = if lastBar then ringOut.bass else toNumber (runLen s.bassP) * sd * held.bass
-    A.note s.bass (base + r + off) t2 dur (if brk then mix.quietBass else mix.bass) 0.0
-  -- chords
-  let
-    voices = map (\v -> let n = key + v in if n > key + voiceTop then n - octave else n) (if s.seventh then cs else take 3 cs)
-  when (not brk && not lastBar && at s.comp == 'x') do
-    let len = min maxChordSteps (runLen s.comp)
-    for_ voices \n -> A.note s.chord n t2 (toNumber len * sd * held.chord) (if edge then mix.quietChord else mix.chord) mix.chordPan
-  when (s.pad /= "" && step == 0 && (brk || full)) $ for_ voices \n -> A.note s.pad n t (toNumber stepsPerBar * sd) mix.pad mix.padPan
-  when (lastBar && step == 0) $ for_ voices \n -> A.note (if s.pad /= "" then s.pad else s.chord) n t ringOut.chord mix.ending 0.0
-  -- arpeggio, on every eighth note
-  when (step `mod` 2 == 0 && (x.t == PartB || (x.t == PartA && x.n >= arpFrom))) do
+    A.note s.bass (key - 2 * octave + root `mod` octave + above) swung dur (if bridge then mix.quietBass else mix.bass) 0.0
+
+  chords = do
+    when (not bridge && not lastBar && at s.comp == 'x') do
+      let len = min maxChordSteps (runLen s.comp)
+      for_ voices \n -> A.note s.chord n swung (toNumber len * sd * held.chord) (if edge then mix.quietChord else mix.chord) mix.chordPan
+    when (s.pad /= "" && step == 0 && (bridge || full)) $ for_ voices \n -> A.note s.pad n t (toNumber stepsPerBar * sd) mix.pad mix.padPan
+    when (lastBar && step == 0) $ for_ voices \n -> A.note (if s.pad /= "" then s.pad else s.chord) n t ringOut.chord mix.ending 0.0
+
+  -- on every eighth note
+  arpeggio = when (step `mod` 2 == 0 && (x.t == PartB || (x.t == PartA && x.n >= arpFrom))) do
     let
       j = fromMaybe 0 (arpOrder !! ((step / 2) `mod` length arpOrder))
-      v = fromMaybe 0 (cs !! (j `mod` max 1 (length cs)))
-    A.note s.arp (key + octave + v) t2 (sd * held.arp) mix.arp mix.arpPan
-  -- melody
-  case M.lookup (bar * stepsPerBar + step) x.mel of
-    Nothing -> pure unit
-    Just m -> do
-      let
-        sc = scaleOf s.minor
-        lead7 = s.minor && deg == dominant && m.d `mod` degreesPerOctave == leadingTone
-        semis = semi sc m.d + (if lead7 then 1 else 0)
-        dur = toNumber m.len * sd * held.melody
-      if brk then A.note s.alt (key + octave * s.altOct + semis) t2 dur mix.solo 0.0
-      else do
-        A.note s.lead (key + octave * s.leadOct + semis) t2 dur mix.lead mix.leadPan
-        when ((x.t == PartA && x.n `mod` doubleEvery == doubleEvery - 1) || lastBar) $
-          A.note s.alt (key + octave * s.altOct + semis) t2 dur mix.double mix.doublePan
+      v = fromMaybe 0 (chord !! (j `mod` max 1 (length chord)))
+    A.note s.arp (key + octave + v) swung (sd * held.arp) mix.arp mix.arpPan
+
+  melody = for_ (M.lookup (bar * stepsPerBar + step) x.mel) \m -> do
+    let
+      raised = s.minor && degree == dominant && m.d `mod` degreesPerOctave == leadingTone
+      tone = key + semi (scaleOf s.minor) m.d + (if raised then 1 else 0)
+      dur = toNumber m.len * sd * held.melody
+      second level pan = A.note s.alt (tone + octave * s.altOct) swung dur level pan
+    if bridge then second mix.solo 0.0
+    else do
+      A.note s.lead (tone + octave * s.leadOct) swung dur mix.lead mix.leadPan
+      when ((x.t == PartA && x.n `mod` doubleEvery == doubleEvery - 1) || lastBar) $ second mix.double mix.doublePan

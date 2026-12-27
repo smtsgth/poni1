@@ -5,8 +5,9 @@ module Jelly.CpuCards (wireCpus, wireNeural, chooseWeights, offerSeats) where
 
 import Prelude
 
-import Data.Array (filter, filterA, find, head, length, mapWithIndex, modifyAt, null, (!!), (..))
+import Data.Array (filter, filterA, find, head, length, modifyAt, null, (!!), (..))
 import Data.Foldable (for_)
+import Data.FoldableWithIndex (forWithIndex_)
 import Data.Int (floor, fromString, round, toNumber)
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Number (log, log10e, pow)
@@ -64,6 +65,7 @@ wireCpuSlots app redraw = do
     D.appendTo host button
     pure (Tuple k button)
   let
+    chosen = _.styleSlot <$> Ref.read app.g
     press on = do
       for_ buttons \(Tuple k button) -> D.setPressed button (k == on)
       S.get (S.slotNameChoice on) >>= D.setValue name
@@ -73,8 +75,7 @@ wireCpuSlots app redraw = do
     done button said plain = do
       D.setText button said
       D.after saidMs (D.setText button plain)
-  g <- Ref.read app.g
-  press g.styleSlot
+  chosen >>= press
   for_ buttons \(Tuple k button) -> D.onClick button do
     choose app S.slotChoice (\x -> _ { styleSlot = x }) k
     press k
@@ -87,16 +88,15 @@ wireCpuSlots app redraw = do
     loadSets app
     done saver T.saved T.save
   D.onClick loader do
-    now <- Ref.read app.g
-    styles <- S.get (S.stylesChoice now.styleSlot)
+    styles <- chosen >>= S.get <<< S.stylesChoice
     choose app S.currentStylesChoice (\x -> _ { styles = x }) styles
     redraw
     done loader T.loaded T.load
   D.onInput name \text -> do
-    now <- Ref.read app.g
-    S.save (S.slotNameChoice now.styleSlot) text
-    title <- S.get (S.slotNameChoice now.styleSlot)
-    for_ buttons \(Tuple k button) -> when (k == now.styleSlot) (D.setText button title)
+    slot <- chosen
+    S.save (S.slotNameChoice slot) text
+    title <- S.get (S.slotNameChoice slot)
+    for_ buttons \(Tuple k button) -> when (k == slot) (D.setText button title)
     offerSeats app
 
 -- | Fill the menu of who sits at each board (`Jelly.Setup` makes the menus): a person, the CPUs
@@ -110,7 +110,7 @@ offerSeats app = do
     plain = map (\c -> { value: seatChoice c.seat Nothing, label: c.label }) seatChoices
     kept = named >>= \s -> 0 .. (length ordinaryTraits - 1) <#> \lv ->
       { value: seatChoice (Cpu lv) s.set, label: T.cpu (T.cpuWithSet (cpuName lv) s.name) }
-  for_ (mapWithIndex Tuple (seatsInPlay g)) \(Tuple i seat) -> do
+  forWithIndex_ (seatsInPlay g) \i seat -> do
     menu <- D.byId (Id.seatMenu i)
     D.setOptions menu (plain <> kept)
     -- say where the sets would be
@@ -159,10 +159,12 @@ knobRow app lv tr usual knob = do
       slider el value { range: knob.range, start: knob.get tr, say: knob.say, move }
     S.Optional off -> do
       { value, el } <- withSlider
-      let isOff = knob.get tr == off
+      let
+        isOff = knob.get tr == off
+        start = if isOff then knob.get usual else knob.get tr
       -- the slider keeps its place while the setting is off, to be taken up again
-      kept <- Ref.new (if isOff then knob.get usual else knob.get tr)
-      slider el value { range: knob.range, start: if isOff then knob.get usual else knob.get tr, say: knob.say, move: \x -> Ref.write x kept *> move x }
+      kept <- Ref.new start
+      slider el value { range: knob.range, start, say: knob.say, move: \x -> Ref.write x kept *> move x }
       let
         shown on = do
           D.setDisabled el (not on)
