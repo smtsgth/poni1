@@ -55,6 +55,7 @@ type Piece = { name :: String, about :: String, takes :: Array String, draw :: A
 -- | A picture: its name in the menu, what it shows, and its lines.
 type Painting = { name :: String, about :: String, draw :: Array String }
 
+-- | The drawings that pictures share.
 foreign import pieces :: Array Piece
 
 -- | In the order of the menu.
@@ -70,6 +71,7 @@ paint p g w h s = do
 
 -- ---- values ----
 
+-- | What a value in a line works out to: a number or a colour.
 data Value = Size Number | Colour String
 
 data Expr
@@ -91,12 +93,15 @@ exprOf text = do
     all <- sumFrom parts 0
     if all.at == length parts then Just all.e else Nothing
 
+-- | What has been read from the parts and where to read on; nothing where it makes no sense.
 type Read = Maybe { e :: Expr, at :: Int }
 
 -- | Terms joined by + and -, factors joined by * and /, both from the left.
 sumFrom :: Array String -> Int -> Read
 sumFrom ps at = joined ps [ "+", "-" ] (joined ps [ "*", "/" ] (factorFrom ps)) at
 
+-- | Things read by `next` with any of `signs` between them, worked out from the left: 8-3-1 is
+-- | (8-3)-1.
 joined :: Array String -> Array String -> (Int -> Read) -> Int -> Read
 joined ps signs next at = next at >>= more
   where
@@ -106,6 +111,7 @@ joined ps signs next at = next at >>= more
       more { e: Sum sign l.e r.e, at: r.at }
     _ -> Just l
 
+-- | One thing by itself: a sign before a value, brackets, a colour, a number, a call or a name.
 factorFrom :: Array String -> Int -> Read
 factorFrom ps at = ps !! at >>= case _ of
   "-" -> do
@@ -121,6 +127,7 @@ factorFrom ps at = ps !! at >>= case _ of
     | ps !! (at + 1) == Just "(" -> argsFrom ps (at + 2) [] <#> \x -> { e: Call part x.es, at: x.at }
     | otherwise -> Just { e: Name part, at: at + 1 }
 
+-- | What a name looks like: small letters only.
 partsName :: Regex
 partsName = unsafeRegex "^[a-z]+$" mempty
 
@@ -134,6 +141,7 @@ argsFrom ps at es = do
     Just ")" -> Just { es: es', at: x.at + 1 }
     _ -> Nothing
 
+-- | The names that can be used in a line, with their values.
 type Names = M.Map String Value
 
 -- | Work out a value; nothing if a name in it is unknown or a colour is reckoned with.
@@ -172,6 +180,7 @@ data Step = Step { line :: String, word :: String, args :: Array Expr, inside ::
 unreadable :: forall a. String -> Effect a
 unreadable line = throw ("Jelly.Paintings: cannot read \"" <> line <> "\"")
 
+-- | Read the lines of a picture or piece into steps, each `for` with the lines inside it.
 stepsOf :: Array String -> Effect (Array Step)
 stepsOf ls = do
   all <- block 0 []
@@ -203,6 +212,8 @@ run paper start steps = do
   rs <- Ref.new []
   traverse_ (step paper names rs) steps
 
+-- | Do one step. `names` and `rs` (the numbers of the last `random`) belong to the picture or
+-- | piece it is in.
 step :: Paper -> Ref Names -> Ref (Array Number) -> Step -> Effect Unit
 step paper@{ g, w, h } names rs (Step { line, word, args, inside }) = case word, args of
   "let", [ Name n, e ] -> valueOf e >>= name n

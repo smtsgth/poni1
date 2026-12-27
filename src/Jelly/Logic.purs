@@ -65,8 +65,14 @@ type Env =
 -- | it is for, its placement counter, the grid, the pair to place, the next pair and the seed.
 type Thought = { idx :: Int, qi :: Int, lv :: Int, grid :: Array Int, cur :: Piece, nx :: Pair, coming :: Array Pair, seed :: Int }
 
+-- | What happened on a board in one step: a CPU asks for its look-ahead (`EvThink`), the pair
+-- | moved, turned or locked (where), a pop (jellies, groups), a link of a chain (its number),
+-- | garbage came down, the board is lost, garbage is sent (how much), and a lesson for the
+-- | neural CPU.
 data Ev = EvThink Thought | EvMove | EvRotate | EvLock Piece | EvPop Int Int | EvChain Int | EvGarbage | EvLose | EvAttack Int | EvLearn Experience
 
+-- | What a key does to the pair: a step left or right, falling faster, a turn either way,
+-- | dropping at once.
 data Action = ALeft | ARight | ADown | ARotR | ARotL | AHard
 
 derive instance eqAction :: Eq Action
@@ -80,6 +86,8 @@ type Step = { b :: Board, evs :: Array Ev }
 garbageSalt :: Int
 garbageSalt = 7
 
+-- | The same for the lights of a pop, times the cell's number, so that no two jellies throw the
+-- | same ones.
 sparkSalt :: Int
 sparkSalt = 97
 
@@ -95,6 +103,8 @@ quiet b = { b, evs: [] }
 pairAt :: forall r. { pairs :: Array Pair | r } -> Int -> Pair
 pairAt env i = fromMaybe { a: 0, b: 0 } (env.pairs !! i)
 
+-- | An empty board that waits for its first pair. `cpu` is the level that plays it (Nothing: a
+-- | person) and `seed` starts its random numbers.
 newBoard :: Int -> Maybe Int -> Int -> Board
 newBoard idx cpu seed =
   { idx, cpu, grid: emptyGrid, cur: Nothing, phase: Idle, qi: 0, score: 0, chain: 0, maxChain: 0
@@ -102,9 +112,11 @@ newBoard idx cpu seed =
   , garbDone: false, alive: true, target: noTarget, parts: [], texts: [], ai: Nothing, aim: Nothing, seed
   }
 
+-- | Empty a board and bring in its first pair, which starts the game on it.
 resetBoard :: Env -> Board -> Step
 resetBoard env b = spawn env (newBoard b.idx b.cpu b.seed)
 
+-- | How far the pair is between its row and the next one (0 to 1), for drawing it smoothly.
 fallOffset :: Env -> Board -> Number
 fallOffset env b = if grounded b then 0.0 else min 1.0 (b.acc / speed env b)
 
@@ -419,6 +431,7 @@ fallCell ms dt c
       in
         if oy >= 0.0 then c { oy = 0.0, vy = 0.0, sq = 1.0 } else c { oy = oy, vy = vy }
 
+-- | Put earlier events in front of those of a step.
 appendEvs :: Array Ev -> Step -> Step
 appendEvs evs st = st { evs = evs <> st.evs }
 
@@ -491,12 +504,16 @@ setCell x y c g = fromMaybe g (updateAt (ix x y) (Just c) g)
 colourIx :: Grid -> Int -> Int
 colourIx g i = maybe 0 _.c (cellIx g i)
 
+-- | Where the pair's second jelly is: beside the pivot, on the side the turn says.
 childOf :: Piece -> Tuple Int Int
 childOf p = Tuple (p.x + dxOf p.r) (p.y + dyOf p.r)
 
+-- | Whether a jelly could be there: inside the board (or above its top edge) and nothing in the
+-- | way.
 free :: Grid -> Int -> Int -> Boolean
 free g x y = x >= 0 && x < cols && y < rows && (y < 0 || isNothing (cellAt g x y))
 
+-- | Whether both jellies of a pair could be where they are.
 fits :: Grid -> Piece -> Boolean
 fits g p = let Tuple cx cy = childOf p in free g p.x p.y && free g cx cy
 
@@ -504,6 +521,7 @@ fits g p = let Tuple cx cy = childOf p in free g p.x p.y && free g cx cy
 lowered :: Piece -> Piece
 lowered p = p { y = p.y + 1 }
 
+-- | Whether the pair rests on something and cannot fall further (also when there is none).
 grounded :: Board -> Boolean
 grounded b = case b.cur of
   Nothing -> true
@@ -533,6 +551,8 @@ ghostCells b = case b.cur of
 inDanger :: Board -> Boolean
 inDanger b = isJust (cellAt b.grid spawnX (spawnY + 1)) || isJust (cellAt b.grid spawnX (spawnY + 2))
 
+-- | After a move or turn, a pair that rests waits anew before it locks, but only `lockResets`
+-- | times.
 touched :: Board -> Board
 touched b = if grounded b && b.lockMoves < lockResets then b { lockT = 0.0, lockMoves = b.lockMoves + 1 } else b
 

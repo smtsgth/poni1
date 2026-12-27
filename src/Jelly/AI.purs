@@ -324,6 +324,7 @@ rewardOf pts = min rewardMax (toNumber pts / ordinaryClearPoints)
 gain :: Int -> Result -> Number
 gain minChain r = if r.chain >= minChain then rewardOf r.points else 0.0
 
+-- | A network of the game's size that has learned nothing yet.
 newNet :: Int -> Net
 newNet seed = Net.init seed nFeatures hiddenUnits
 

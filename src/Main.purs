@@ -24,9 +24,11 @@ import Jelly.Setup (renderSetup, wireControls)
 maxFrameMs :: Number
 maxFrameMs = 50.0
 
+-- | The first frame has no frame before it to measure from: it counts as one of a 60 Hz screen.
 firstFrameMs :: Number
 firstFrameMs = 16.0
 
+-- | How often the numbers in the side panel are written again.
 sidePanelEveryMs :: Number
 sidePanelEveryMs = 200.0
 
@@ -48,6 +50,8 @@ frame app now = do
     updSide app
   else Ref.write g2 { sideT = side } app.g
 
+-- | Read what is stored, connect the controls, set out the boards and start the frames. The game
+-- | itself starts with the button on the setup screen.
 main :: Effect Unit
 main = do
   set <- Settings.load

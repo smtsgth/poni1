@@ -32,6 +32,7 @@ tileAt i = maybe "" _.code (tiles !! i <|> head tiles)
 
 -- ---- the page ----
 
+-- | The names of the page's pictures, in the order of the menu.
 names :: Array String
 names = map _.name pictures
 

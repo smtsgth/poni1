@@ -122,6 +122,7 @@ drawPiece g s now env b = case b.cur of
 middleX :: Number -> Int -> Number
 middleX s x = (toNumber x + 0.5) * s
 
+-- | The middle of a row.
 middleY :: Number -> Number -> Number
 middleY s y = (y - 0.5) * s
 
@@ -225,6 +226,7 @@ nextKey now env b
 showsNext :: Board -> Boolean
 showsNext b = b.alive && b.phase /= Idle
 
+-- | The two pairs that come after the one in hand.
 nextPairs :: Env -> Board -> Array Pair
 nextPairs env b = map (pairAt env) [ b.qi, b.qi + 1 ]
 
@@ -265,6 +267,7 @@ drawNext g w h now env b = do
 stampSlack :: Number
 stampSlack = 1.06
 
+-- | Those pixels.
 stampPad :: Int
 stampPad = 4
 
@@ -277,6 +280,7 @@ type BlobOpts =
   , gloss :: Boolean, noFace :: Boolean, worried :: Boolean
   }
 
+-- | A jelly as it usually is.
 opts :: BlobOpts
 opts = { scale: 1.0, sq: 0.0, glow: false, faceOnly: false, gloss: false, noFace: false, worried: false }
 
@@ -304,6 +308,8 @@ blob g s now x y c o =
 blinking :: Number -> Boolean
 blinking phase = phase - blinkEvery * toNumber (floor (phase / blinkEvery)) < blinkFor
 
+-- | Paint one jelly around (0, 0): the lit body, the gloss, then the face. While it is squashed
+-- | (`o.sq`) it gets wider and lower by turns, standing on the same ground.
 paintBlob :: Ctx -> Number -> Int -> BlobOpts -> Boolean -> Effect Unit
 paintBlob g s c o blink = do
   let

@@ -25,6 +25,7 @@ foreign import pointsPerJelly :: Int
 -- | by 32 a link. Chains longer than the table get `chainBonusMax`.
 foreign import chainBonus :: Array Int
 
+-- | The bonus of every link past the end of that table.
 foreign import chainBonusMax :: Int
 
 -- | A group bigger than `groupSize` adds its size less `groupSize - 1` to the bonus
@@ -34,11 +35,13 @@ foreign import groupBonusMax :: Int
 -- | The bonus for the number of colours popped at once (0 to 5 of them).
 foreign import colourBonus :: Array Int
 
+-- | The bonus for more colours than that table has.
 foreign import colourBonusMax :: Int
 
 -- | Points for each row of a hard drop, and of falling with the down key held.
 foreign import hardDropPoints :: Int
 
+-- | For each row the pair falls while the down key is held.
 foreign import softDropPoints :: Int
 
 -- ---- garbage and matches ----
@@ -57,8 +60,10 @@ foreign import garbageJitter :: Number
 noMinChain :: Int
 noMinChain = 1
 
+-- | The strictest 連鎖縛り that the slider offers.
 foreign import maxMinChain :: Int
 
+-- | The most boards in one game.
 foreign import maxPlayers :: Int
 
 -- ---- falling and locking (times in ms) ----
@@ -67,12 +72,14 @@ foreign import maxPlayers :: Int
 -- | slider offers.
 foreign import popMs :: Number
 
+-- | What the slider for that time offers (ms).
 foreign import popRange :: Range
 
 -- | How long settling jellies take to fall one row unless the player changes it, and what the
 -- | slider offers.
 foreign import fallMs :: Number
 
+-- | What the slider for that time offers (ms a row).
 foreign import fallRange :: Range
 
 -- | How fast settling jellies speed up (rows per ms, per ms, at the usual `fallMs`).
@@ -85,25 +92,33 @@ foreign import squashMs :: Number
 -- | each level, at best `pairMinMs`; `softDropMs` while the down key is held.
 foreign import pairStartMs :: Number
 
+-- | What each level takes off that time.
 foreign import pairLevelStepMs :: Number
 
+-- | The pair never falls faster than this by itself (ms a row).
 foreign import pairMinMs :: Number
 
+-- | The time for one row while the down key is held.
 foreign import softDropMs :: Number
 
 -- | The level goes up with time in a match and with points when playing alone.
 foreign import levelEveryMs :: Number
 
+-- | Playing alone, a level for every this many points.
 foreign import levelEveryPoints :: Int
 
+-- | The level stops rising here.
 foreign import maxSpeedLevel :: Int
 
 -- | A resting pair locks after this long (less with the down key held). Moving or turning
 -- | it starts the wait again, up to `lockResets` times.
 foreign import lockMs :: Number
 
+-- | The shorter wait while the down key is held.
 foreign import softLockMs :: Number
 
+-- | How many times moving or turning may start the wait again, so that nobody can hold a pair up
+-- | for ever.
 foreign import lockResets :: Int
 
 -- ---- records ----
@@ -129,6 +144,7 @@ foreign import chainCounts :: Int
 -- | How many sets of settings for the ordinary CPUs can be kept, and the longest name of one.
 foreign import cpuSlots :: Int
 
+-- | The longest name a set can have, in characters.
 foreign import cpuSlotNameMax :: Int
 
 -- | The CPU strengths: three hand-made ones, the neural network, and the chain-building
@@ -136,15 +152,19 @@ foreign import cpuSlotNameMax :: Int
 weakLevel :: Int
 weakLevel = 0
 
+-- | ふつう, the one that new seats get.
 usualLevel :: Int
 usualLevel = 1
 
+-- | つよい. The levels up to this one play by `Traits` that the player can change.
 strongLevel :: Int
 strongLevel = 2
 
+-- | The neural network's CPU.
 neuralLevel :: Int
 neuralLevel = 3
 
+-- | The teacher, which only plays the games that the network learns from.
 teacherLevel :: Int
 teacherLevel = 4
 
@@ -165,15 +185,18 @@ foreign import tacticMix :: Number
 -- | much smaller numbers than those of their rules of thumb).
 foreign import tacticOrdinaryLooks :: Int
 
+-- | What the `noise` of an ordinary CPU is divided by when it decides with the tactics.
 foreign import tacticNoiseScale :: Number
 
 -- | How hard the neural CPU thinks: no look-ahead, a little, more, or the teacher's way.
 thinkLight :: Int
 thinkLight = 0
 
+-- | Looks at the next pair for more of the best places.
 thinkStrong :: Int
 thinkStrong = 2
 
+-- | Plays as the teacher does and leaves the network out.
 thinkBest :: Int
 thinkBest = 3
 
@@ -206,9 +229,11 @@ readsFar t = t.depth > 1
 letFall :: Int
 letFall = 0
 
+-- | The CPU holds the down key until the pair lands.
 pressDown :: Int
 pressDown = 1
 
+-- | The CPU drops the pair the moment it is in place.
 dropAtOnce :: Int
 dropAtOnce = 2
 
@@ -246,6 +271,7 @@ foreign import maxPresses :: Int
 -- | comes it waits at most `answeredPauseMs` more.
 foreign import lookAheadWaitMs :: Number
 
+-- | How long a neural CPU still waits once the answer is there.
 foreign import answeredPauseMs :: Number
 
 -- | The extra pause that the CPU-delay slider adds for every CPU (ms).
@@ -255,6 +281,7 @@ foreign import waitRange :: Range
 -- | otherwise, and what the slider offers.
 foreign import alarmAt :: Int
 
+-- | What the slider for the alarm offers (garbage jellies).
 foreign import alarmRange :: Range
 
 -- ---- what a board is worth (the hand-made CPUs, and the neural CPU's `prior`) ----
@@ -262,6 +289,7 @@ foreign import alarmRange :: Range
 -- | Two jellies of one colour side by side, and one on top of the other.
 foreign import sideLinkWorth :: Int
 
+-- | The worth of two of one colour, one on top of the other.
 foreign import stackLinkWorth :: Int
 
 -- | What the neural CPU's `prior` (`Jelly.Sim`) likes and dislikes besides: a group of three, the
@@ -271,26 +299,35 @@ foreign import stackLinkWorth :: Int
 -- | what comes out, so changing these spoils trained weights.
 foreign import threeBonus :: Number
 
+-- | What each row of difference between neighbouring columns costs in the `prior`.
 foreign import unevenPenalty :: Number
 
+-- | What the sum of the `prior` is divided by, to bring it to the size of a reward.
 foreign import priorScale :: Number
 
+-- | The lowest the `prior` goes.
 foreign import priorMin :: Number
 
+-- | The highest the `prior` goes.
 foreign import priorMax :: Number
 
 -- | Columns taller than `tallFrom` cost `tallPenalty` for each row above it. The spawn
 -- | column and the one right of it are judged apart as well, as they matter most.
 foreign import tallFrom :: Int
 
+-- | The cost of each such row.
 foreign import tallPenalty :: Int
 
+-- | The same limit for the column where pairs come in.
 foreign import spawnTallFrom :: Int
 
+-- | The cost of each row above it there.
 foreign import spawnTallPenalty :: Int
 
+-- | The same limit for the column to the right of it.
 foreign import nextTallFrom :: Int
 
+-- | The cost of each row above it there.
 foreign import nextTallPenalty :: Int
 
 -- | A CPU that reads more than one pair ahead goes for longer chains: for every pair past
@@ -299,6 +336,7 @@ foreign import nextTallPenalty :: Int
 -- | `buildWorth`, times the pairs past the first).
 foreign import deepAim :: Int
 
+-- | How much a chain that stands ready but is not set off counts (see `deepAim`).
 foreign import buildWorth :: Number
 
 -- | Reading more than one pair ahead takes too long for every place, so only the
@@ -306,6 +344,7 @@ foreign import buildWorth :: Number
 -- | best places of each pair ahead are read on from.
 foreign import lookRoots :: Int
 
+-- | How many places are followed on for each further pair.
 foreign import lookBeam :: Int
 
 -- | When garbage is announced, a cleared point counts as many jellies left on the board
@@ -325,12 +364,14 @@ foreign import ordinaryClearPoints :: Number
 -- | for each jelly it clears.
 foreign import chainWorth :: Int
 
+-- | What each jelly cleared by such a chain adds.
 foreign import clearedWorth :: Int
 
 -- | A shorter pop is worth this in danger (or to a CPU that pops whatever it can), and costs
 -- | otherwise.
 foreign import popInDangerWorth :: Number
 
+-- | What a pop that is too short to be worth it counts otherwise (a negative number).
 foreign import shortPopCost :: Number
 
 -- | In danger, each link of a chain is worth this too.
@@ -348,6 +389,7 @@ foreign import classicBoardShare :: Number
 -- | waits and builds. 6 gave chains of about 6, 8 gives about 7 in 120-second games.
 foreign import longChain :: Int
 
+-- | What each link missing to `longChain` costs the teacher.
 foreign import shortChainCost :: Number
 
 -- | The tallest column counts as dangerous above this share of the visible rows.
@@ -370,6 +412,7 @@ foreign import teacherBeam :: Int
 -- | usual and the strong setting of its thinking.
 foreign import usualLooks :: Int
 
+-- | The same for the strong setting.
 foreign import strongLooks :: Int
 
 -- | How much the teacher's rating of a placement (`teacherRate`) counts, added
@@ -380,6 +423,7 @@ foreign import teacherMix :: Number
 -- | share the future between them.
 foreign import boardShare :: Number
 
+-- | The share of the best board that the next pair could make.
 foreign import nextShare :: Number
 
 -- ---- the neural CPU's learning (`Jelly.AI`, `Jelly.Train`, `Jelly.Practice`) ----
@@ -406,6 +450,7 @@ foreign import learnRate :: Number
 -- | that one step of training takes the error to be.
 foreign import weightSpread :: Number
 
+-- | The most that one step of training takes the error to be.
 foreign import errorLimit :: Number
 
 -- | A battle is called off after this much game time.
@@ -427,6 +472,7 @@ foreign import valueLimit :: Number
 -- | Exploration (chance of a random placement) and step size while practising.
 foreign import practiceExplore :: Number
 
+-- | The step size while practising.
 foreign import practiceRate :: Number
 
 -- | A trial of the network runs after every this many practice games.
@@ -435,6 +481,7 @@ foreign import trialEvery :: Int
 -- | A trial is this many fixed games, each between `trialPlayers` CPUs.
 foreign import trialGames :: Int
 
+-- | How many CPUs play in each game of a trial.
 foreign import trialPlayers :: Int
 
 -- | At most this many practice games can run side by side, each in a worker of its own.
@@ -444,8 +491,10 @@ foreign import maxWorkers :: Int
 -- | position 0 is 1 game) and starts at `gamesStart`; `gamesRange` is how far it runs.
 foreign import gamesRange :: Range
 
+-- | Steps of the slider for each power of ten.
 foreign import gamesPerTen :: Number
 
+-- | Where the slider stands at first (a position, not a number of games).
 foreign import gamesStart :: Int
 
 -- | How many CPUs play each practice game: the fewest (and first choice).
@@ -460,12 +509,14 @@ foreign import brainNameMax :: Int
 -- | How hard each game of imitation teaches: passes over its boards and step size.
 foreign import imitatePasses :: Int
 
+-- | The step size of those passes.
 foreign import imitateRate :: Number
 
 -- | How many of the latest boards (with the teacher's worth of each) are kept to teach from
 -- | again; every `reuseEvery`th of them is, with each game.
 foreign import keptSamples :: Int
 
+-- | Of the boards kept, every this-many-th is taught again with each game.
 foreign import reuseEvery :: Int
 
 -- | How long the teachers play in each game of imitation (ms of game time).
@@ -480,8 +531,10 @@ noRating = -1.0e9
 -- | The music and effects volumes unless the player changes them, and what the sliders offer.
 foreign import defaultVolume :: Number
 
+-- | The volume of the sound effects at first.
 foreign import defaultSfxVolume :: Number
 
+-- | What both volume sliders offer.
 foreign import volumeRange :: Range
 
 -- | Seeds for a game's random numbers are picked from 1 to this.

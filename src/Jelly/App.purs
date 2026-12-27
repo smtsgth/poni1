@@ -105,15 +105,20 @@ newApp set = do
   watching <- Ref.new Nothing
   pure { g, boards, views, sizes, pairs, pads, music, brain, own, tapes, watching, workers, thinker }
 
+-- | A controller with nothing pressed and no repeat running.
 padReleased :: PadSt
 padReleased = { buttons: padIdle, repL: 0.0, repR: 0.0 }
 
+-- | Who sits at the boards of this game: the first of the four seats, as many as there are
+-- | players.
 seatsInPlay :: G -> Array Seat
 seatsInPlay g = map (\i -> fromMaybe (defaultSeat i) (g.seats !! i)) (0 .. (g.players - 1))
 
+-- | Change board `i`, if it exists.
 modifyBoard :: App -> Int -> (Board -> Board) -> Effect Unit
 modifyBoard app i f = Ref.modify_ (map (\b -> if b.idx == i then f b else b)) app.boards
 
+-- | Let go of the down key: the pair falls at its usual speed again.
 stopSoftDrop :: App -> Int -> Effect Unit
 stopSoftDrop app i = modifyBoard app i (_ { soft = false })
 
@@ -147,6 +152,7 @@ loadSets app = do
     _ -> pure Nothing
   Ref.modify_ (\own -> Array.zipWith (_ { set = _ }) own sets) app.own
 
+-- | What the seat at board `i` has chosen for itself (nothing for a board that does not exist).
 ownOf :: App -> Int -> Effect Own
 ownOf app i = fromMaybe { weights: Nothing, set: Nothing } <<< (_ !! i) <$> Ref.read app.own
 

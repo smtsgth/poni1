@@ -393,6 +393,8 @@ checkEnd app = do
       keepRecords app Nothing
       showPanel (ResultPanel T.draw "")
 
+-- | Pause a running game or let it go on: the overlay with the settings, the button's word and
+-- | the sound follow.
 togglePause :: App -> Effect Unit
 togglePause app = do
   g <- Ref.read app.g

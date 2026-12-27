@@ -56,6 +56,7 @@ parseSeat code = map _.seat (find (\c -> seatCode c.seat == code) seatChoices)
 seatChoice :: Seat -> Maybe Int -> String
 seatChoice seat set = seatCode seat <> maybe "" (\k -> "/" <> show k) set
 
+-- | Read such a choice back.
 parseChoice :: String -> Maybe { seat :: Seat, set :: Maybe Int }
 parseChoice s = case split (Pattern "/") s of
   [ code ] -> { seat: _, set: Nothing } <$> parseSeat code

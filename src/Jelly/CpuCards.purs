@@ -199,6 +199,7 @@ showReset app lv = do
 
 -- ---- the neural CPU's card ----
 
+-- | Connect the neural CPU's card: learning and practice, the list of weights, and files.
 wireNeural :: App -> Effect Unit
 wireNeural app = do
   wireTrainer app

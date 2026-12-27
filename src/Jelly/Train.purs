@@ -51,6 +51,7 @@ boardSeedStep = 977
 replayStride :: Int
 replayStride = 7
 
+-- | The second part of that pattern: how far apart the steps of one round are.
 replayOffset :: Int
 replayOffset = 31
 
@@ -97,9 +98,11 @@ playGame net explore rate players seed = go (newSelfPlay net explore rate player
   where
   go s = if finished s then s else go (tick s)
 
+-- | Whether a battle is over: one board is left, or its time is up.
 finished :: SelfPlay -> Boolean
 finished s = s.elapsed >= battleLimitMs || length (filter _.alive s.boards) <= 1
 
+-- | The points of each board.
 scores :: SelfPlay -> Array Int
 scores s = map _.score s.boards
 

@@ -45,6 +45,7 @@ import Unsafe.Coerce (unsafeCoerce)
 -- | its context.
 type Canvas = { el :: Element, cv :: CanvasEl, ctx :: Ctx }
 
+-- | A new canvas with this class.
 makeCanvas :: String -> Effect Canvas
 makeCanvas cls = do
   el <- create "canvas" [ Tuple "class" cls ] ""
@@ -82,6 +83,7 @@ boardsHost = byId Id.boards
 -- | width.
 type Css = { narrow :: Boolean, sidePanelRoom :: Number, boardGap :: Number, wellPadding :: Number }
 
+-- | Read those values as they are now (they change with the window's width).
 readCss :: Effect Css
 readCss = do
   narrow <- cssNumber "--narrow"
@@ -214,12 +216,15 @@ showPanel = case _ of
 tabs :: Int
 tabs = 6
 
+-- | Shown first on the setup screen.
 matchTab :: Int
 matchTab = 0
 
+-- | Shown first on the pause screen.
 gameTab :: Int
 gameTab = 1
 
+-- | Shown after a replay.
 recordsTab :: Int
 recordsTab = 5
 

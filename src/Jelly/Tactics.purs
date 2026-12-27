@@ -35,6 +35,7 @@ type Plane = { a :: Int, b :: Int, c :: Int }
 -- | The cells of each colour and of garbage.
 type Bits = { p0 :: Plane, p1 :: Plane, p2 :: Plane, p3 :: Plane, gp :: Plane }
 
+-- | No cell at all.
 none :: Plane
 none = { a: 0, b: 0, c: 0 }
 
@@ -42,36 +43,48 @@ none = { a: 0, b: 0, c: 0 }
 allRows :: Int
 allRows = 0x1FFF1FFF
 
+-- | The rows that the player sees: only there do jellies pop.
 visibleBits :: Plane
 visibleBits = { a: 0x0FFF0FFF, b: 0x0FFF0FFF, c: 0x0FFF0FFF }
 
+-- | The cells that are in either set.
 orP :: Plane -> Plane -> Plane
 orP m n = { a: m.a .|. n.a, b: m.b .|. n.b, c: m.c .|. n.c }
 
+-- | The cells that are in both.
 andP :: Plane -> Plane -> Plane
 andP m n = { a: m.a .&. n.a, b: m.b .&. n.b, c: m.c .&. n.c }
 
+-- | The cells of `m` that are not in `n`.
 without :: Plane -> Plane -> Plane
 without m n = { a: m.a .&. complement n.a, b: m.b .&. complement n.b, c: m.c .&. complement n.c }
 
+-- | Every cell moved up a row (out of the top they are lost).
 upP :: Plane -> Plane
 upP m = { a: (m.a `shl` 1) .&. allRows, b: (m.b `shl` 1) .&. allRows, c: (m.c `shl` 1) .&. allRows }
 
+-- | Every cell moved down a row.
 downP :: Plane -> Plane
 downP m = { a: (m.a `zshr` 1) .&. allRows, b: (m.b `zshr` 1) .&. allRows, c: (m.c `zshr` 1) .&. allRows }
 
+-- | Every cell moved a column to the right: from the lower half to the upper, and on into the
+-- | next number.
 rightP :: Plane -> Plane
 rightP m = { a: m.a `shl` 16, b: (m.b `shl` 16) .|. (m.a `zshr` 16), c: (m.c `shl` 16) .|. (m.b `zshr` 16) }
 
+-- | Every cell moved a column to the left.
 leftP :: Plane -> Plane
 leftP m = { a: (m.a `zshr` 16) .|. (m.b `shl` 16), b: (m.b `zshr` 16) .|. (m.c `shl` 16), c: m.c `zshr` 16 }
 
+-- | Whether there is no cell in a set.
 empty :: Plane -> Boolean
 empty m = (m.a .|. m.b .|. m.c) == 0
 
+-- | Whether two sets have the same cells.
 samePlane :: Plane -> Plane -> Boolean
 samePlane m n = m.a == n.a && m.b == n.b && m.c == n.c
 
+-- | How many bits of a number are set, by adding up ever wider fields of it at once.
 bitsIn :: Int -> Int
 bitsIn v =
   let
@@ -82,6 +95,7 @@ bitsIn v =
   in
     (w + (w `zshr` 16)) .&. 0x3F
 
+-- | How many cells are in a set.
 countP :: Plane -> Int
 countP m = bitsIn m.a + bitsIn m.b + bitsIn m.c
 
@@ -111,6 +125,7 @@ column x v = case x of
 cellP :: Int -> Int -> Plane
 cellP x h = column x (1 `shl` h)
 
+-- | Those `k` cells.
 runP :: Int -> Int -> Int -> Plane
 runP x h k = column x (((1 `shl` k) - 1) `shl` h)
 
@@ -121,6 +136,7 @@ lowest m
   | m.b /= 0 = { a: 0, b: m.b .&. negate m.b, c: 0 }
   | otherwise = { a: 0, b: 0, c: m.c .&. negate m.c }
 
+-- | The cells of colour `c` (0 to 3).
 colour :: Bits -> Int -> Plane
 colour b = case _ of
   0 -> b.p0
@@ -128,6 +144,7 @@ colour b = case _ of
   2 -> b.p2
   _ -> b.p3
 
+-- | Put more cells of a colour on a board.
 addColour :: Bits -> Int -> Plane -> Bits
 addColour b c m = case c of
   0 -> b { p0 = orP b.p0 m }
@@ -135,6 +152,7 @@ addColour b c m = case c of
   2 -> b { p2 = orP b.p2 m }
   _ -> b { p3 = orP b.p3 m }
 
+-- | Every cell that holds something.
 occupied :: Bits -> Plane
 occupied b = orP (orP (orP b.p0 b.p1) (orP b.p2 b.p3)) b.gp
 
@@ -150,6 +168,7 @@ heightsOf b = [ low o.a, high o.a, low o.b, high o.b, low o.c, high o.c ]
   low word = bitsIn (word .&. 0xFFFF)
   high word = bitsIn (word `zshr` 16)
 
+-- | The height of column `x`, from a list of the six.
 at6 :: Array Int -> Int -> Int
 at6 h x = fromMaybe 0 (h !! x)
 
@@ -203,6 +222,7 @@ groups = go 0 0
         in
           go (n + 1) (bonus + sizeBonus s) (without left g)
 
+-- | The bonus of one group for its size, as in `Jelly.Core.clearScore`.
 sizeBonus :: Int -> Int
 sizeBonus s = if s > groupSize then min groupBonusMax (s - (groupSize - 1)) else 0
 
@@ -217,6 +237,7 @@ squeeze v gone =
     in
       squeeze ((v .&. under) .|. ((v `zshr` 1) .&. complement under)) ((gone .&. complement low) `zshr` 1)
 
+-- | The same for all six columns.
 squeezeP :: Plane -> Plane -> Plane
 squeezeP m gone =
   { a: squeeze (m.a .&. 0xFFFF) (gone.a .&. 0xFFFF) .|. (squeeze (m.a `zshr` 16) (gone.a `zshr` 16) `shl` 16)
@@ -248,6 +269,7 @@ type Link = { board :: Bits, points :: Int, extra :: Int, frames :: Int }
 popFrames :: Int
 popFrames = 32
 
+-- | Frames that settling takes, by how many rows the longest fall is.
 fallFrames :: Array Int
 fallFrames = [ 1, 9, 13, 15, 18, 20, 22, 24, 25, 27, 28, 30, 31, 32 ]
 
@@ -290,6 +312,8 @@ popLink b only done =
           , frames: popFrames + fromMaybe popFrames (fallFrames !! far)
           }
 
+-- | What a chain comes to: the board left, its links (those already done counted in), points,
+-- | groups beyond one in a link, and frames.
 type Chain = { board :: Bits, chain :: Int, points :: Int, extra :: Int, frames :: Int }
 
 -- | Pop until nothing more goes, after `done` links. The first link may be of colour `only`.
@@ -308,6 +332,7 @@ runChain b0 only0 done = go { board: b0, chain: done, points: 0, extra: 0, frame
 -- | worth, its links, the groups beyond one in them, and the board left.
 type Trigger = { g :: Number, l :: Int, x :: Int, k :: Int, after :: Bits }
 
+-- | Points as garbage jellies, with fractions.
 garbageOf :: Int -> Number
 garbageOf points = toNumber points / toNumber pointsPerGarbage
 
@@ -340,6 +365,14 @@ bestOf k = foldl pick Nothing
   where
   pick best t = if t.k <= k && t.g > maybe 0.0 _.g best then Just t else best
 
+-- | What is seen on a board. Its shape: the heights `h`, the tallest and all together, garbage
+-- | in sight, same-colour neighbours sideways and upwards, groups of two and three. Its chains,
+-- | by what would set them off: `g1`, `g2`, `g3` are the most garbage that one, up to two and up
+-- | to three jellies of one colour are worth, `l1` to `l3` the links of those and `x1`, `x2`
+-- | their groups beyond one; `ways` counts the single jellies that set off more than one link.
+-- | `restG` and `restL` are what up to two more jellies could do once the attack of `g2` is
+-- | spent. `subG` and `subL` are a small attack with a single jelly, `keepG` what stays ready
+-- | after it.
 type Eyes =
   { h :: Array Int, maxh :: Int, total :: Int, gar :: Int, horiz :: Int, vert :: Int, twos :: Int, threes :: Int, ways :: Int
   , g1 :: Number, g2 :: Number, g3 :: Number, restG :: Number, subG :: Number, keepG :: Number
@@ -423,6 +456,8 @@ look b minChain =
 -- | turned into garbage, and the frames until its next link.
 type Watched = { cells :: Array Int, settling :: Boolean, chain :: Int, pending :: Int, carry :: Int, frames :: Int }
 
+-- | The other board as it will be when its chain has run out: what is seen on it, the garbage
+-- | that will come from it, the garbage it has waiting itself, and the frames until then.
 type Rival = { eyes :: Eyes, incoming :: Int, pend :: Int, frames :: Int }
 
 -- | The other board with its running chain seen to the end.
@@ -488,6 +523,8 @@ landing sight from pending carry pr x r =
     , lost: entryBlocked c.board
     }
 
+-- | Garbage on a scale where the first pieces count most: the square root, 1 for 36 of them and
+-- | at most 2.
 sg :: Number -> Number
 sg g = sqrt (min g 144.0) / 6.0
 
@@ -510,22 +547,35 @@ numbers sight v a =
     uneven = foldl (\s x -> s + abs (at6 e.h x - at6 e.h (x + 1))) 0 (range 0 (cols - 2))
     flag p = if p then 1.0 else 0.0
   in
+    -- what one, two and three more jellies would set off on one's own board
     [ sg e.g1, sg e.g2, sg e.g3, n e.l1 / 6.0, n e.l2 / 6.0, n e.l3 / 6.0, n e.x1 / 3.0, n e.x2 / 3.0
+    -- what is left after that attack, and the small attacks beside it
     , sg e.restG, n e.restL / 4.0, sg e.subG, sg e.keepG, n e.subL / 3.0, n e.ways / 6.0
+    -- the heights, and how near the middle is to the top
     , h 0, h 1, h 2, h 3, h 4, h 5, flag (h2 >= 9), flag (h2 >= 10), h 2 * h 2
+    -- the shape of the board, and how the colours lie
     , n e.maxh / 12.0, n e.total / 72.0, n e.gar / 30.0, n e.horiz / 16.0, n e.vert / 16.0, n e.twos / 10.0, n e.threes / 6.0, n uneven / 24.0
+    -- what this very placement does: garbage sent and cancelled, its links and frames
     , atk, n a.off / 15.0, n a.chain / 6.0, n a.frames / 200.0
+    -- the garbage to come: whether there is room for it, and whether it can be answered
     , n a.pend / 30.0, min 2.0 (coming / room), flag (coming > 0.0 && e.g1 >= coming), flag (coming > 0.0 && e.g2 >= coming)
+    -- the rival's running chain
     , sg (n v.incoming), if v.incoming > 0 then n v.frames / 200.0 else 0.0
+    -- the rival's board: its chains, then its shape
     , sg o.g1, sg o.g2, sg o.g3, n o.l2 / 6.0, sg o.restG, n o.ways / 6.0
     , n oh2 / 12.0, n o.maxh / 12.0, n o.total / 72.0, n o.gar / 30.0, (n oh2 / 12.0) * (n oh2 / 12.0)
+    -- the garbage waiting there against the room left, and who has the bigger chain ready
     , opend / 30.0, min 2.0 (opend / oroom), og - sg e.g2
+    -- products, which the plain weights could not make by themselves: an attack counts more
+    -- against a high board, or against one with much to lose
     , atk * (n oh2 / 12.0) * (n oh2 / 12.0) * 4.0, atk * og, sg e.g1 * og, sg e.g2 * og, sg e.g2 * sg (n v.incoming), sg e.subG * og
+    -- whether it loses, and a constant
     , flag a.lost, 1.0
     ]
 
 -- ---- getting there ----
 
+-- | Whether a pair with its pivot at x, y turned r would be free, over columns of these heights.
 fitsAt :: Array Int -> Int -> Int -> Int -> Boolean
 fitsAt h x y r = open x y && open (x + dxOf r) (y + dyOf r)
   where
@@ -650,6 +700,7 @@ plan judge sight hand pr nx seed =
 hidden1 :: Int
 hidden1 = 64
 
+-- | The second layer's units.
 hidden2 :: Int
 hidden2 = 32
 

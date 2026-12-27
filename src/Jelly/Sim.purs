@@ -67,6 +67,7 @@ at g x y
 blocked :: IGrid -> Boolean
 blocked g = at g spawnX spawnY >= 0
 
+-- | A grid with the colour `v` put at column x, row y.
 set :: Int -> Int -> Int -> IGrid -> IGrid
 set x y v g = fromMaybe g (updateAt (ix x y) v g)
 
@@ -79,6 +80,7 @@ colTop g x = go (rows - 1)
     | at g x y < 0 = y
     | otherwise = go (y - 1)
 
+-- | How many jellies stand in each column.
 heights :: IGrid -> Array Int
 heights g = map (\x -> rows - 1 - colTop g x) (0 .. (cols - 1))
 
@@ -100,6 +102,7 @@ groupsOf g = run do
   for_ (firstRow .. (rows - 1)) \y -> for_ (0 .. (cols - 1)) \x -> do
     let i0 = ix x y
         c = colourAt i0
+    -- a cell not yet in a group begins one: take in its neighbours of the same colour, and theirs
     s0 <- seenAt seen i0
     when (not s0 && c >= 0 && c /= garb) do
       mark seen i0
@@ -164,6 +167,7 @@ place g0 m a b = map runChains placed
   cx = m.x + dxOf m.r
   lo = min spawnX (min m.x cx)
   hi = max spawnX (max m.x cx)
+  -- the pair moves along the row it comes in at, so nothing may stand there on the way
   reachable = all (\x -> at g0 x spawnY < 0) (lo .. hi)
   placed
     | not reachable = Nothing
@@ -210,21 +214,27 @@ nFeatures = cols + (cols - 1) + 3 + 2 + 2 + 2 + nColors + 2 + 2
 tallestAt :: Int
 tallestAt = cols + (cols - 1)
 
+-- | Same-colour pairs side by side (after the tallest, the total and the garbage).
 sidePairsAt :: Int
 sidePairsAt = tallestAt + 3
 
+-- | Same-colour pairs one over the other.
 stackPairsAt :: Int
 stackPairsAt = sidePairsAt + 1
 
+-- | Groups of three (those of two come just before).
 threesAt :: Int
 threesAt = stackPairsAt + 2
 
+-- | The danger flag.
 spawnFullAt :: Int
 spawnFullAt = threesAt + 1
 
+-- | The longest chain one more jelly could start (after the squared height and the colours).
 seedChainAt :: Int
 seedChainAt = spawnFullAt + 2 + nColors
 
+-- | How many placements would chain.
 seedWaysAt :: Int
 seedWaysAt = seedChainAt + 1
 
@@ -236,18 +246,23 @@ seedWaysAt = seedChainAt + 1
 heightScale :: Number
 heightScale = toNumber visibleRows
 
+-- | The total height: a full board is 1.
 totalScale :: Number
 totalScale = toNumber (visibleRows * cols)
 
+-- | The garbage on the board.
 garbageScale :: Number
 garbageScale = 20.0
 
+-- | The groups of two.
 twosScale :: Number
 twosScale = 8.0
 
+-- | The groups of three.
 threesScale :: Number
 threesScale = 6.0
 
+-- | The jellies of each colour.
 colourScale :: Number
 colourScale = 16.0
 
@@ -255,12 +270,15 @@ colourScale = 16.0
 seedChainCap :: Int
 seedChainCap = 8
 
+-- | The ways to start a chain.
 seedWaysCap :: Int
 seedWaysCap = 12
 
+-- | The links of the chain that led here.
 chainCap :: Int
 chainCap = 6
 
+-- | The jellies that chain cleared.
 clearedCap :: Int
 clearedCap = 12
 
@@ -276,6 +294,7 @@ fullSpawnHeight = 9
 -- | cleared by the placement that led here.
 features :: Result -> Array Number
 features { g, groups, chain, cleared } =
+  -- (in the order of the layout at `nFeatures`)
   map (\n -> toNumber n / heightScale) hs
     <> map (\x -> toNumber (abs' (h x - h (x + 1))) / heightScale) (0 .. (cols - 2))
     <> [ toNumber (fromMaybe 0 (maximum hs)) / heightScale, toNumber (sum hs) / totalScale, toNumber garbage / garbageScale ]

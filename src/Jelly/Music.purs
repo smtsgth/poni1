@@ -64,9 +64,11 @@ fifth = 7
 dominant :: Int
 dominant = 5
 
+-- | Its place in the scale, counted from 0.
 leadingTone :: Int
 leadingTone = 6
 
+-- | The songs for the menu: their names and how long they run.
 songTitles :: Array { name :: String, seconds :: Number }
 songTitles = map (\s -> { name: s.name, seconds: songSeconds s }) songs
 
@@ -78,12 +80,14 @@ data Bgm = AllSongs | OneSong Int | NoBgm
 
 derive instance eqBgm :: Eq Bgm
 
+-- | How a mode is written in storage and in the menu.
 bgmCode :: Bgm -> String
 bgmCode = case _ of
   AllSongs -> "seq"
   OneSong i -> show i
   NoBgm -> "off"
 
+-- | Read it back; what is not known counts as all songs.
 parseBgm :: String -> Bgm
 parseBgm = case _ of
   "off" -> NoBgm
@@ -109,6 +113,7 @@ type MState =
 -- | A player: its state, and how it says what it is doing.
 type Player = { state :: Ref MState, notify :: String -> Effect Unit }
 
+-- | A player that is silent until `start`. `notify` is given what to show about the music.
 newMusic :: Bgm -> (String -> Effect Unit) -> Effect Player
 newMusic mode notify = { state: _, notify } <$> Ref.new { mode, idx: 0, playing: false, token: 0, secs: [], si: 0, bar: 0, step: 0, nextT: 0.0 }
 

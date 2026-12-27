@@ -47,6 +47,7 @@ foreign import songs :: Array Song
 stepsPerBar :: Int
 stepsPerBar = 16
 
+-- | A beat is a quarter note, four sixteenths.
 stepsPerBeat :: Int
 stepsPerBeat = 4
 
@@ -55,9 +56,11 @@ stepsPerBeat = 4
 barBeatSeconds :: Number
 barBeatSeconds = 240.0
 
+-- | Notes of the scale in an octave.
 degreesPerOctave :: Int
 degreesPerOctave = 7
 
+-- | Semitones in an octave.
 octave :: Int
 octave = 12
 
@@ -74,6 +77,7 @@ foreign import form :: Array String
 -- | the first chords of theme A.
 foreign import ending :: Array (Array Int)
 
+-- | How many bars the intro has, and the ending.
 introBars :: Int
 introBars = length ending
 
@@ -85,6 +89,7 @@ foreign import modulateFrom :: Number
 -- | The pitches a melody keeps within (degrees).
 foreign import lowestDegree :: Int
 
+-- | The highest one.
 foreign import highestDegree :: Int
 
 -- | What a melody draws from, each as likely as it is often in the list: the degree it sets
@@ -92,8 +97,10 @@ foreign import highestDegree :: Int
 -- | far it steps between beats.
 foreign import firstDegrees :: Array Int
 
+-- | How far it goes before it settles.
 foreign import leaps :: Array Int
 
+-- | How far it steps between beats.
 foreign import steps :: Array Int
 
 -- | The degree the melody of each theme ends on.
@@ -145,10 +152,15 @@ cellEv cell =
   -- a note rings on to the next one, but no longer than half a bar
   maxNoteSteps = stepsPerBar / 2
 
+-- | A note of a melody: how many steps it is held, and its degree of the scale.
 type MNote = { len :: Int, d :: Int }
 
+-- | Where the making of a melody stands: the random seed, the degree it is on, the degrees of
+-- | the first two bars (the motif), how far those are shifted when they come again, which of
+-- | them is next, and the notes so far by step.
 type GenSt = { seed :: Int, d :: Int, motif :: Array Int, shift :: Int, k :: Int, notes :: M.Map Int MNote }
 
+-- | One item of a list by chance (`dflt` if it is empty), and the next seed.
 pick :: forall a. a -> Array a -> Int -> Tuple a Int
 pick dflt xs seed =
   let
@@ -166,6 +178,7 @@ near v ts =
   in
     foldl (\b c -> if abs (c - v) < abs (b - v) then c else b) (fromMaybe v (cands !! 0)) cands
 
+-- | Keep a degree in the singable range: what goes over the edge is turned back by as much.
 clampD :: Int -> Int
 clampD v
   | v < lowestDegree = lowestDegree + (lowestDegree - v)
@@ -182,11 +195,16 @@ genMelody s prog seed endDeg alt =
     Tuple c6 s3 = pick oneNote s.cells s2
     -- the degree the melody starts from
     Tuple d0 s4 = pick 4 firstDegrees s3
+    -- the rhythm of each bar: two cells by turns, a third before the end, then the cadence
     rh = [ c0, c1, c0, c1, c0, c1, c6, s.cad ]
+    -- the degrees of a chord's root, third and fifth
     tones deg = [ deg - 1, deg + 1, deg + 3 ]
     doBar st0 bar =
       let
+        -- the second A draws other numbers for its last two bars
         st1 = if bar == 6 && alt then st0 { seed = seed * 7 + 99 } else st0
+        -- bars 3-4 are the motif again, moved so that it begins on a note of their chord;
+        -- bars 5-6 are the motif as it was
         st2 =
           if bar == 2 then st1 { shift = near (fromMaybe 0 (st1.motif !! 0)) (tones (chordAt prog 2 0)) - fromMaybe 0 (st1.motif !! 0), k = 0 }
           else if bar == 4 then st1 { k = 0 }
@@ -198,14 +216,17 @@ genMelody s prog seed endDeg alt =
             ts = tones (chordAt prog bar step)
             strong = step `mod` stepsPerBeat == 0
           in
+            -- the very last note is the one the theme ends on, held for half a bar at least
             if bar == 7 && i == nEv - 1 then
               let nd = near st.d [ endDeg ] in add st step (max len (stepsPerBar / 2)) nd
+            -- new notes: a leap to a note of the chord on a beat, a step between beats
             else if bar < 2 || bar >= 6 then
               let
                 Tuple j s' = pick 0 (if strong then leaps else steps) st.seed
                 nd = if strong then near (st.d + j) ts else clampD (st.d + j)
               in
                 add (st { seed = s', motif = if bar < 2 then snoc st.motif nd else st.motif }) step len nd
+            -- the motif moved, set right on the beats
             else if bar < 4 then
               let
                 base = clampD (fromMaybe 0 (st.motif !! st.k) + st.shift)
@@ -230,6 +251,7 @@ data Part = Intro | PartA | PartB | PartC | Outro
 derive instance eqPart :: Eq Part
 derive instance ordPart :: Ord Part
 
+-- | A theme by its letter in `form`.
 partOf :: Maybe String -> Part
 partOf = case _ of
   Just "B" -> PartB

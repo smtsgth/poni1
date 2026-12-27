@@ -1,7 +1,9 @@
 // Thin Web Worker bindings: strings go in and out, one call each.
+// on the page (a page opened from a file may not start workers: null then)
 export const spawnImpl = url => () => { try { return new Worker(url); } catch (e) { return null; } };
 export const post = w => msg => () => { w.postMessage(msg); };
 export const onMessage = w => f => () => { w.onmessage = e => f(e.data)(); };
+// (the browser would also write the error to its console: that is prevented)
 export const onError = w => f => () => { w.onerror = e => { e.preventDefault(); f(); }; };
 export const terminate = w => () => { w.terminate(); };
 // how many logical processors the browser reports (1 when it will not say)

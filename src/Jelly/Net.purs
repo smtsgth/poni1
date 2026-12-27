@@ -33,9 +33,11 @@ init seed inp hid =
   , b2: 0.0
   }
 
+-- | Two lists multiplied item by item and added up.
 dot :: Array Number -> Array Number -> Number
 dot a b = sum (zipWith (*) a b)
 
+-- | The `i`th number of a list, 0 where there is none.
 at :: Array Number -> Int -> Number
 at xs i = fromMaybe 0.0 (xs !! i)
 
@@ -47,9 +49,12 @@ rowDot n x j = go 0 0.0
   -- indexes are in range by construction, so skip the bounds checks
   go k acc = if k >= n.inp then acc else go (k + 1) (acc + sure n.w1 (base + k) * sure x k)
 
+-- | What the hidden units answer to the inputs `x`, each between -1 and 1.
 hidden :: Net -> Array Number -> Array Number
 hidden n x = mapWithIndex (\j b -> tanh (b + rowDot n x j)) n.b1
 
+-- | The bend that every hidden unit's sum goes through: nearly straight around 0, levelling off
+-- | at -1 and 1.
 tanh :: Number -> Number
 tanh z = let e = Number.exp (2.0 * z) in (e - 1.0) / (e + 1.0)
 
@@ -107,6 +112,7 @@ train lr n x target =
 toBase64 :: Net -> String
 toBase64 n = F.brainBase64 { name: "", games: 0, net: n }
 
+-- | Read it back; nothing if the text is not a network.
 fromBase64 :: String -> Maybe Net
 fromBase64 s = map _.net (head (F.parseBase64 s))
 

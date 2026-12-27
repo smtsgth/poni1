@@ -25,6 +25,7 @@ foreign import loneKeys :: Controls String
 -- | The keys that pause the game, and the one that starts it from the setup screen.
 foreign import pauseKeys :: Array String
 
+-- | Starts the game from the setup screen.
 foreign import startKey :: String
 
 -- ---- game controllers ----
@@ -37,6 +38,7 @@ foreign import padControls :: Controls Int
 -- | must be pushed to count.
 foreign import stickAxis :: { x :: Int, y :: Int }
 
+-- | How far the stick must be pushed to count (0 to 1).
 foreign import stickThreshold :: Number
 
 -- | How many controllers are read.
@@ -48,4 +50,5 @@ foreign import padsMax :: Int
 -- | `repeatDelayMs`, then every `repeatMs`. (Held keys repeat as the computer is set.)
 foreign import repeatDelayMs :: Number
 
+-- | The time between repeats once they have begun.
 foreign import repeatMs :: Number

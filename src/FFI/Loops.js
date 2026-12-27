@@ -1,23 +1,29 @@
+// Loops that run very many times: see Loops.purs for what each function answers.
+// The bytes that a base64 text stands for.
 const bytes = text => Uint8Array.from(atob(text), c => c.charCodeAt(0)).buffer;
 export const base64Bytes = text => () => bytes(text);
 export const floats = text => Array.from(new Float32Array(bytes(text)));
 
 // One layer: `inputs` to `out` units, weights at `w[at]` (all of one input's together), offsets after them.
 const layer = (w, at, inputs, out) => {
+  // start from the offsets and add what each input brings; an input of 0 brings nothing
   const offsets = at + inputs.length * out;
   const sums = w.slice(offsets, offsets + out);
   for (let i = 0; i < inputs.length; i++) {
     const x = inputs[i];
     if (x !== 0) for (let j = 0, k = at + i * out; j < out; j++, k++) sums[j] += x * w[k];
   }
+  // what is negative passes only weakly
   return sums.map(s => (s > 0 ? s : 0.02 * s));
 };
 
 export const layers = w => hidden1 => hidden2 => inputs => {
+  // the weights lie one layer after the other in `w`: skip what the layers before have used
   const first = layer(w, 0, inputs, hidden1);
   const at = (inputs.length + 1) * hidden1;
   const second = layer(w, at, first, hidden2);
   const out = at + (hidden1 + 1) * hidden2;
+  // the output: its offset, then the second layer weighed
   let sum = w[out + hidden2];
   for (let k = 0; k < hidden2; k++) sum += second[k] * w[out + k];
   return sum;
@@ -26,6 +32,8 @@ export const layers = w => hidden1 => hidden2 => inputs => {
 // Every jelly that could be dropped on top of a column: the longest chain one of them sets
 // off (`best`), and how many of them set off two links or more (`ways`).
 export const dropsBy = (cols, rows, firstRow, colours, garbage, groupSize, grid) => {
+  // `g` is the board that is played on, `seen` the cells already in a group, `pop` those that go,
+  // and `group` the cells of the group found last (made once here, as making them costs time)
   const size = cols * rows;
   const g = new Int8Array(size), seen = new Uint8Array(size), pop = new Uint8Array(size);
   const group = new Int16Array(size);
@@ -44,12 +52,15 @@ export const dropsBy = (cols, rows, firstRow, colours, garbage, groupSize, grid)
     }
     return n;
   };
+  // garbage beside a popping jelly goes with it
   const spill = j => { if (g[j] === garbage) pop[j] = 1; };
+  // play `g` out until nothing more pops; how many links that took
   const chains = () => {
     for (let chain = 0; ; chain++) {
       seen.fill(0);
       pop.fill(0);
       let any = false;
+      // find every group once, and mark the big ones with the garbage around them
       for (let i = firstRow * cols; i < size; i++) {
         if (seen[i] || g[i] < 0 || g[i] === garbage) continue;
         const n = flood(i);
@@ -64,7 +75,9 @@ export const dropsBy = (cols, rows, firstRow, colours, garbage, groupSize, grid)
           if (j + cols < size) spill(j + cols);
         }
       }
+      // nothing went: the chain is over
       if (!any) return chain;
+      // let every column fall: what stays is moved down to `to`, and the rest is emptied
       for (let x = 0; x < cols; x++) {
         let to = x + (rows - 1) * cols;
         for (let j = to; j >= 0; j -= cols) {
@@ -74,8 +87,10 @@ export const dropsBy = (cols, rows, firstRow, colours, garbage, groupSize, grid)
       }
     }
   };
+  // try every colour on top of every column
   let best = 0, ways = 0;
   for (let x = 0; x < cols; x++) {
+    // the lowest empty cell of the column; one that would land out of sight does not count
     let y = rows - 1;
     while (y >= 0 && grid[x + y * cols] >= 0) y--;
     if (y < firstRow) continue;
@@ -86,6 +101,7 @@ export const dropsBy = (cols, rows, firstRow, colours, garbage, groupSize, grid)
       g.set(grid);
       g[at] = c;
       seen.fill(0);
+      // no group, no chain: only then is the whole board worth playing out
       if (flood(at) < groupSize) continue;
       const n = chains();
       best = Math.max(best, n);

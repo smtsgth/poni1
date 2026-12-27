@@ -51,6 +51,7 @@ buttonRow host options first act = do
   for_ buttons \(Tuple button x) -> D.onClick button (press x *> act x)
   pure press
 
+-- | A button that is not on the page yet.
 plainButton :: String -> Effect D.Element
 plainButton = D.create "button" [ Tuple "type" "button" ]
 
@@ -58,6 +59,7 @@ plainButton = D.create "button" [ Tuple "type" "button" ]
 -- | what a move does.
 type Slider = SliderOf Number
 
+-- | The same for any kind of value a slider can stand for.
 type SliderOf a = { range :: Range, start :: a, say :: a -> String, move :: a -> Effect Unit }
 
 -- | Connect a slider and its label, two elements of the page.
@@ -125,5 +127,6 @@ showBubble about text = do
   D.setAttr bubble "class" (if fits then "above" else "below")
   D.setStyle bubble ("left:" <> px left <> ";top:" <> px (if fits then above else a.top + a.height + bubbleGap) <> ";--tip:" <> px (middle - left))
 
+-- | Put the bubble away.
 hideBubble :: Effect Unit
 hideBubble = D.setHiddenId Id.bubble true

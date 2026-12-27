@@ -50,6 +50,8 @@ data Request
   -- | How does the network do in a few fixed games?
   | Try Net
 
+-- | A request as a message: "P" to place a pair, "C" for a CPU that reads far, a number first
+-- | for a practice game, "I" for lessons from the teacher, "E" for a trial.
 writeRequest :: Request -> String
 writeRequest = case _ of
   Place q -> fields
@@ -64,6 +66,7 @@ writeRequest = case _ of
   Collect q -> fields [ "I", show q.seed, show q.ms, Net.toBase64 q.net ]
   Try net -> fields [ "E", Net.toBase64 net ]
 
+-- | Read a request; nothing if any part of it is not as it should be.
 readRequest :: String -> Maybe Request
 readRequest msg = case fieldsOf msg of
   [ "P", i, q, t, m, e, s, cx, cr, ca, cb, na, nb, g, text ] -> do
@@ -104,6 +107,7 @@ readRequest msg = case fieldsOf msg of
     pure (Play { players, explore, rate, seed, net })
   _ -> Nothing
 
+-- | Two colours as a pair.
 pairOf :: String -> String -> Maybe Pair
 pairOf a b = { a: _, b: _ } <$> fromString a <*> fromString b
 
@@ -111,12 +115,14 @@ pairOf a b = { a: _, b: _ } <$> fromString a <*> fromString b
 pieceOf :: String -> String -> String -> String -> Maybe Piece
 pieceOf x r a b = { x: _, y: spawnY, r: _, a: _, b: _ } <$> fromString x <*> fromString r <*> fromString a <*> fromString b
 
+-- | How a CPU plays, as a list of numbers in a fixed order.
 traitNumbers :: Traits -> Array Number
 traitNumbers t =
   [ t.delay, t.stepMs, toNumber t.drop, t.noise, toNumber t.depth, t.nextChain, t.nextLinks, t.nextLow
   , toNumber t.aim, t.links, t.low, toNumber t.danger, toNumber t.tactics
   ]
 
+-- | Read that list back; the order must be the same as in `traitNumbers`.
 traitsFrom :: Array Number -> Maybe Traits
 traitsFrom = case _ of
   [ delay, stepMs, drop, noise, depth, nextChain, nextLinks, nextLow, aim, links, low, danger, tactics ] ->
@@ -131,9 +137,11 @@ traitsFrom = case _ of
 -- | The placement chosen, and what the board it leads to looks like (for learning).
 type Placed = { idx :: Int, qi :: Int, x :: Int, r :: Int, feat :: Array Number }
 
+-- | The answer to `Place` and to `Read`.
 writePlaced :: Placed -> String
 writePlaced p = fields [ "P", show p.idx, show p.qi, show p.x, show p.r, list p.feat ]
 
+-- | Read it back.
 readPlaced :: String -> Maybe Placed
 readPlaced msg = case fieldsOf msg of
   [ "P", i, q, cx, cr, f ] -> do
@@ -147,9 +155,11 @@ readPlaced msg = case fieldsOf msg of
 -- | The CPUs' scores in the practice game, and the network after it.
 type Played = { scores :: Array Int, net :: Net }
 
+-- | The answer to `Play`.
 writePlayed :: Played -> String
 writePlayed p = fields [ list p.scores, Net.toBase64 p.net ]
 
+-- | Read it back.
 readPlayed :: String -> Maybe Played
 readPlayed msg = case fieldsOf msg of
   [ scores, text ] -> { scores: mapMaybe fromString (itemsOf scores), net: _ } <$> Net.fromBase64 text
@@ -159,6 +169,7 @@ readPlayed msg = case fieldsOf msg of
 writeLessons :: Array ValueSample -> String
 writeLessons xs = fields [ show (length xs), pack xs ]
 
+-- | Read them back.
 readLessons :: String -> Maybe (Array ValueSample)
 readLessons msg = case fieldsOf msg of
   [ _, text ] -> Just (unpack text)
@@ -167,9 +178,11 @@ readLessons msg = case fieldsOf msg of
 -- | The longest chain and the score, averaged over the fixed games.
 type Tried = { chain :: Number, score :: Number }
 
+-- | The answer to `Try`.
 writeTried :: Tried -> String
 writeTried t = fields [ show t.chain, show t.score ]
 
+-- | Read it back.
 readTried :: String -> Maybe Tried
 readTried msg = case fieldsOf msg of
   [ c, s ] -> { chain: _, score: _ } <$> Number.fromString c <*> Number.fromString s
@@ -177,14 +190,18 @@ readTried msg = case fieldsOf msg of
 
 -- ---- fields and lists ----
 
+-- | The parts of a message as one string.
 fields :: Array String -> String
 fields = joinWith ";"
 
+-- | A message taken apart again.
 fieldsOf :: String -> Array String
 fieldsOf = split (Pattern ";")
 
+-- | A list inside a field.
 list :: forall a. Show a => Array a -> String
 list = joinWith "," <<< map show
 
+-- | Such a list taken apart again.
 itemsOf :: String -> Array String
 itemsOf = split (Pattern ",")

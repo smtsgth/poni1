@@ -12,6 +12,7 @@ import FFI.Loops (floats)
 -- | The games of learning shown for them.
 foreign import games :: Int
 
+-- | The weights, as base64 of a safetensors file.
 foreign import weights :: String
 
 -- | The two networks of the tactics CPU (`Jelly.Tactics.netRate`): their numbers as 32-bit
@@ -21,11 +22,14 @@ foreign import weights :: String
 tacticsForChains :: Array Number
 tacticsForChains = floats chainsNet
 
+-- | The one that only goes for the win.
 tacticsForWins :: Array Number
 tacticsForWins = floats winsNet
 
+-- | The text of the first of them.
 foreign import chainsNet :: String
 
+-- | The text of the second.
 foreign import winsNet :: String
 
 -- | The plain weights of 戦術の目, one for each of the numbers that describe a place, found by

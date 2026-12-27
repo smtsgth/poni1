@@ -12,13 +12,16 @@
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body data-page="on">
+<!-- Everything but the touch buttons: the boards with what covers them, and the side panel. -->
 <div class="stage">
   <div class="main">
     <div id="boards"></div>
+    <!-- Over the boards while no game runs: the setup screen or a result. -->
     <div class="ov" id="ov">
       <div class="ovb" id="setup">
         <h2><img src="images/title-pony.svg" alt="">ぽにジェリー<img src="images/title-jellies.svg" alt=""></h2>
         <div class="slot-settings" id="setupslot">
+<!-- The settings. View.placeSettings moves this whole block to the pause screen and back. -->
 <div id="settings">
 <div class="tabs" role="group" aria-label="設定の分類">
   <button id="tab0" aria-pressed="true">対戦</button>
@@ -29,6 +32,7 @@
   <button id="tab5" aria-pressed="false">成績</button>
 </div>
 <div class="panels">
+<!-- 対戦: how many players, who sits where, 連鎖縛り. The seats are written by Jelly.Setup. -->
 <section class="panel" id="panel0">
         <p>同じ色を4つつなげると消えるよ。消えたあとに落ちたゼリーがまたそろうと連鎖！<br>対戦では連鎖で相手におじゃまゼリーを送れます。</p>
         <div id="np"><button id="np1" data-n="1">1</button><button id="np2" data-n="2">2</button><button id="np3" data-n="3">3</button><button id="np4" data-n="4">4</button></div>
@@ -37,6 +41,7 @@
         <div class="rule"><label>連鎖縛り<input type="range" id="minchain"><b id="minchainv"></b></label><p id="minchainnote"></p></div>
         <p id="ctl"></p>
 </section>
+<!-- ゲーム: times, dots and how the CPUs act. The sliders get their limits from data/*.json. -->
 <section class="panel" id="panel1" hidden>
 <div class="cards">
     <div class="box">
@@ -58,6 +63,7 @@
 </div>
 </div>
 </section>
+<!-- 通常CPU: the kept sets, the strength shown, and its settings, written by Jelly.CpuCards. -->
 <section class="panel" id="panel2" hidden>
 <div class="nnbox">
   <div id="cpuslots" role="group" aria-label="設定の保存枠"></div>
@@ -71,6 +77,7 @@
   <p>変えた値はすぐに効きます。残したいときは枠を選んで「保存」、戻すときは「呼出」（1枠に3つの強さ）。操作遅延「なし」では、上の時間2つは効きません。</p>
 </div>
 </section>
+<!-- ニューラル学習: the saved weights, their files, and practice. -->
 <section class="panel" id="panel3" hidden>
 <div class="nnbox">
   <b id="nnstat"></b>
@@ -93,6 +100,7 @@
   <p id="nnprog"></p>
 </div>
 </section>
+<!-- 表示と音: music, volumes and backgrounds. -->
 <section class="panel" id="panel4" hidden>
 <div class="cards">
     <div class="box">
@@ -105,6 +113,7 @@
 </div>
 <p class="credit">BGMの楽器音：FluidR3 GM サウンドフォント（<a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>、<a href="https://github.com/gleitz/midi-js-soundfonts">gleitz/midi-js-soundfonts</a> より）。曲はこのゲームのオリジナルです。</p>
 </section>
+<!-- 成績: whose records, by which measure, the list and the totals. -->
 <section class="panel" id="panel5" hidden>
 <div class="row" id="recwho" role="group" aria-label="だれの成績"></div>
 <div class="row" id="reccats" role="group" aria-label="成績の種類"></div>
@@ -116,12 +125,14 @@
         </div>
         <button class="big" id="go">スタート</button>
       </div>
+      <!-- The result of a game. -->
       <div class="ovb" id="result" hidden>
         <h2 id="rt"></h2>
         <p id="rp"></p>
         <div class="row"><button class="big" id="again">もういちど</button><button id="back">設定にもどる</button></div>
       </div>
     </div>
+    <!-- Over the boards while a game is paused; the settings are put into #pauseslot. -->
     <div class="ov" id="pov" hidden>
       <div class="ovb" id="paused">
         <h2>一時停止中</h2>
@@ -130,6 +141,7 @@
       </div>
     </div>
   </div>
+  <!-- The side panel. The boxes marked "solo" show only when playing alone. -->
   <div class="side">
     <div class="box solo"><b>最大連鎖</b><span id="mc">0</span></div>
     <div class="box solo"><b>ハイスコア</b><span id="hs">0</span></div>
@@ -139,6 +151,7 @@
     <button id="menu">設定にもどる</button>
   </div>
 </div>
+<!-- The touch buttons. -->
 <div class="pad">
   <button id="bl" aria-label="左へ">◀</button>
   <button id="bd" aria-label="はやく落とす">▼</button>
@@ -146,6 +159,7 @@
   <button id="bz" aria-label="左回転">↺</button>
   <button id="bx" aria-label="右回転">↻</button>
 </div>
+<!-- The bubble that explains a setting, moved to where it is needed. -->
 <div id="bubble" aria-hidden="true" hidden></div>
 <script src="js/app.js"></script>
 </body>

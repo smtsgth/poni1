@@ -279,6 +279,7 @@ segment c x0 y0 x1 y1 = do
 cacheMax :: Int
 cacheMax = 400
 
+-- | Those pictures, by key and size.
 cache :: Ref (M.Map String CanvasElement)
 cache = unsafePerformEffect (Ref.new M.empty)
 

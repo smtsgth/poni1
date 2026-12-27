@@ -19,32 +19,41 @@ type Wave = String
 -- | (the pitch glides to `hz` x `slide` over the length; 0 = none).
 type Beep = { hz :: Number, sec :: Number, wave :: Wave, vol :: Number, slide :: Number }
 
+-- | The pair moves sideways.
 foreign import moveSound :: Beep
 
+-- | The pair turns.
 foreign import turnSound :: Beep
 
+-- | The pair is set down.
 foreign import lockSound :: Beep
 
+-- | Garbage falls on the board.
 foreign import garbageSound :: Beep
 
+-- | A board is lost.
 foreign import loseSound :: Beep
 
 -- | A chain link plays the notes of `chainChord` (semitones) one after another,
 -- | `chainNoteGapMs` apart, the whole chord rising by `chainRise` semitones a link.
 foreign import chainChord :: Array Int
 
+-- | The time from one note to the next.
 foreign import chainNoteGapMs :: Int
 
+-- | How many semitones each further link is higher.
 foreign import chainRise :: Int
 
 -- | The pitch the chord is built on (Hz) and each of its notes.
 foreign import chainBaseHz :: Number
 
+-- | A note of the chord at a pitch.
 chainNote :: Number -> Beep
 chainNote hz = { hz, sec: c.sec, wave: c.wave, vol: c.vol, slide: c.slide }
   where
   c = chainNoteSound
 
+-- | What those notes sound like.
 foreign import chainNoteSound :: { sec :: Number, wave :: Wave, vol :: Number, slide :: Number }
 
 -- | The beep that lets the player hear the effects volume while setting it.
@@ -58,8 +67,10 @@ foreign import kickSound :: { from :: Number, to :: Number, sweep :: Number, vol
 -- | The snare and hat are high-passed noise (`cutoff` Hz) fading over `decay` s.
 type NoiseHit = { decay :: Number, cutoff :: Number, vol :: Number }
 
+-- | The noise of the snare.
 foreign import snareNoise :: NoiseHit
 
+-- | The noise of the hat.
 foreign import hatNoise :: NoiseHit
 
 -- | The body of the snare: a short triangle tone under the noise.
@@ -70,11 +81,13 @@ foreign import snareBody :: { hz :: Number, vol :: Number, decay :: Number, leng
 -- | Release time (seconds) and loudness of each instrument.
 type Instrument = { name :: String, rel :: Number, lv :: Number }
 
+-- | The instruments that are set apart from the rest.
 foreign import instruments :: Array Instrument
 
 -- | The same for an instrument that is not among them.
 foreign import otherInstrument :: { rel :: Number, lv :: Number }
 
+-- | How an instrument sounds, by its name.
 instrument :: String -> { rel :: Number, lv :: Number }
 instrument name = maybe otherInstrument (\i -> { rel: i.rel, lv: i.lv }) (find (\i -> i.name == name) instruments)
 
@@ -83,6 +96,7 @@ instrument name = maybe otherInstrument (\i -> { rel: i.rel, lv: i.lv }) (find (
 -- | The music bus's compressor: above the threshold (dB), the loudness rises `ratio` times less.
 foreign import compThreshold :: Number
 
+-- | That ratio.
 foreign import compRatio :: Number
 
 -- | Loudness (0-1) of each part of the music, and where it sits between the speakers
@@ -113,6 +127,7 @@ foreign import voiceTop :: Int
 -- | the second instrument doubles the melody on every `doubleEvery`th of them.
 foreign import arpFrom :: Int
 
+-- | Which of the main themes have the melody doubled.
 foreign import doubleEvery :: Int
 
 -- | The chord notes the arpeggio plays, one for each eighth note.

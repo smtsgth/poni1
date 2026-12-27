@@ -17,9 +17,12 @@ import Jelly.Net (Net)
 import Jelly.Protocol (Request(..), Tried, readRequest, writeLessons, writePlaced, writePlayed, writeTried)
 import Jelly.Train (collectValues, playGame, scores)
 
+-- | Answer every message; one that cannot be read gets an empty answer, so that the page does
+-- | not wait.
 main :: Effect Unit
 main = W.onRequest \msg -> W.reply (maybe "" answer (readRequest msg))
 
+-- | Do what a request asks and write the answer.
 answer :: Request -> String
 answer = case _ of
   Place q ->
@@ -43,6 +46,7 @@ answer = case _ of
 trialSeed :: Int
 trialSeed = 900000
 
+-- | How far apart the seeds of a trial's games are.
 trialSeedStep :: Int
 trialSeedStep = 31
 

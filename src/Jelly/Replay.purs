@@ -32,6 +32,7 @@ type Tape =
   , garbage :: Boolean -- garbage has fallen since the last note of the grid
   }
 
+-- | An empty tape for the board of this name.
 newTape :: String -> Tape
 newTape name =
   { log: { name, end: -1, score: 0, moves: [], patches: [] }, qi: 0
@@ -75,15 +76,19 @@ finalChains t =
   if t.chain <= 0 then t.chains
   else fromMaybe t.chains (modifyAt (min t.chain chainCounts - 1) (_ + 1) t.chains)
 
+-- | A grid as text: "." for an empty cell, else the colour's number.
 writeGrid :: Grid -> String
 writeGrid = joinWith "" <<< map (maybe "." (show <<< _.c))
 
+-- | Read it back; every jelly rests in its place.
 readGrid :: String -> Grid
 readGrid = map (\ch -> map newCell (fromString (singleton ch))) <<< toCharArray
 
+-- | A queue as text, two colour numbers for each pair.
 writePairs :: Array Pair -> String
 writePairs = joinWith "" <<< map show <<< coloursOf
 
+-- | Read it back.
 readPairs :: String -> Array Pair
 readPairs = pairsOf <<< map (fromMaybe 0 <<< fromString <<< singleton) <<< toCharArray
 
@@ -104,6 +109,7 @@ readQueue i s =
 -- | Where one board of a replay stands: the next move, and when its pair appeared.
 type Cursor = { k :: Int, since :: Int }
 
+-- | At the beginning.
 newCursor :: Cursor
 newCursor = { k: 0, since: 0 }
 

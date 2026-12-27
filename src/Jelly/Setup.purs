@@ -183,6 +183,7 @@ renderRanking app who c = do
     D.appendTo list row
   renderTotals records.totals
 
+-- | Below the list: what all games come to, and how many chains of each length there were.
 renderTotals :: Records.Totals -> Effect Unit
 renderTotals t = do
   totals <- D.byId Id.recordTotals

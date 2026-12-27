@@ -24,9 +24,11 @@ import Jelly.Text as T
 sparkOrb :: Int
 sparkOrb = 0
 
+-- | A four-pointed star that turns, from `starsFrom` links on.
 sparkStar :: Int
 sparkStar = 1
 
+-- | A ring that widens, from `curveFrom` links on.
 sparkRing :: Int
 sparkRing = 2
 
@@ -102,5 +104,6 @@ ageParticles dt ps = filter (\p -> p.l > 0.0) (map step ps)
             , r = if p.k == sparkRing then p.r + ringLook.growth * dt else p.r
             }
 
+-- | Move the chain words on by dt ms; those whose time is over go.
 ageTexts :: Number -> Array FText -> Array FText
 ageTexts dt ts = filter (\t -> t.t < textMs) (map (\t -> t { t = t.t + dt }) ts)

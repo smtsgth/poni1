@@ -1,13 +1,17 @@
+/* The colours of the page: the first of each pair is for a light setting, the second for a dark one. */
 :root{color-scheme:light dark;--bg:light-dark(#ffd23f,#241a3a);--ink:light-dark(#2a1638,#fff4d6);--case:#ff5d8f;--well:#1b2142;--panel:light-dark(#fff8e6,#332654);--acc:#2fd3e0}
 /* A button that is chosen, dark lettering, the edge of a button that is not chosen, and the two typefaces. */
 :root{--picked:#ffd23f;--dark:#2a1638;--edge:#ffc2d3;--title:"Mochiy Pop One",sans-serif;--text:"Zen Maru Gothic",sans-serif}
 /* The sizes that Jelly.View also reads to size the boards: set them here only. */
 :root{--side-w:176px;--stage-gap:14px;--board-gap:12px;--well-pad:6px;--preview-gap:8px;--narrow:0}
 @media(max-width:759px){
+  /* --narrow tells Jelly.View that the page is laid out for a phone. */
   :root{--narrow:1}
 }
+/* A page with a painted background is always light, whatever the device is set to. */
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 body[data-page]{--ink:#2a1638;--panel:#fff8e6;color-scheme:light;background-attachment:fixed}
+/* The patterns under the boards, by the codes in data/look.json. */
 [data-tile=lemon]{background:radial-gradient(circle,rgba(255,255,255,.45) 0 7px,transparent 8px) 0 0/44px 44px,radial-gradient(circle,rgba(255,255,255,.3) 0 4px,transparent 5px) 22px 22px/44px 44px,#ffd23f}
 [data-tile=strawberry]{background:radial-gradient(ellipse 4px 6px,#ff8fb0 98%,transparent) 0 0/38px 38px,radial-gradient(ellipse 4px 6px,#ffb3c9 98%,transparent) 19px 19px/38px 38px,linear-gradient(#ffe3ec,#ffd0de)}
 [data-tile=soda]{background:radial-gradient(circle,transparent 9px,rgba(255,255,255,.75) 10px 12px,transparent 13px) 0 0/80px 80px,radial-gradient(circle,transparent 5px,rgba(255,255,255,.6) 6px 7px,transparent 8px) 40px 50px/80px 80px,linear-gradient(#d8fbff,#86dcef)}
@@ -23,11 +27,14 @@ body[data-page]{--ink:#2a1638;--panel:#fff8e6;color-scheme:light;background-atta
 [data-tile=rainbow]{background:linear-gradient(#ffc9c9,#ffe0b8,#fff4b8,#d4f5c4,#c4e6ff,#dccbff)}
 [data-tile=note]{background:url("../images/tiles/note.svg") 0 0/40px 40px,#e8e1ff}
 [data-tile=scale]{background:radial-gradient(circle at 50% 0,transparent 17px,#9fdcf2 18px 20px,transparent 21px) 0 0/40px 40px,radial-gradient(circle at 0 50%,transparent 17px,#9fdcf2 18px 20px,transparent 21px) 0 0/40px 40px,#dff4fb}
+/* ---- the page ---- */
 *{box-sizing:border-box;min-width:0}
 /* What is hidden stays hidden, however its own rules lay it out. */
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Zen Maru Gothic",system-ui,sans-serif;overflow-x:clip;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:12px 12px 24px;-webkit-user-select:none;user-select:none}
 
+/* The boards beside the side panel, and one board (.pl): its name and score (.ph), the garbage
+   on its way (.gar), then the well with the next pairs beside it (.pb). */
 .stage{position:relative;display:flex;gap:var(--stage-gap);padding:4px;max-width:100%}
 #boards{display:grid;gap:var(--board-gap);justify-content:center;align-content:start}
 .pl{display:flex;flex-direction:column;gap:4px}
@@ -35,17 +42,20 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Zen Maru Got
 .ph .nm{overflow:hidden;text-overflow:ellipsis}
 .ph .sc{flex-shrink:0;font:18px var(--title);font-variant-numeric:tabular-nums}
 .gar{height:22px;display:flex;gap:3px;align-items:center;justify-content:center}
+/* Garbage icons: one jelly, a large one for several, a huge red one for many. */
 .gar i{display:block;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#c3c6d6 55%,#6f7388)}
 .gar .g1{width:11px;height:11px}
 .gar .g6{width:18px;height:18px}
 .gar .g30{width:22px;height:22px;background:radial-gradient(circle at 35% 30%,#fff,#ff8fb0 55%,#b8164a)}
 body:not(.multi) .gar{display:none}
 .pb{display:flex;gap:var(--preview-gap);align-items:flex-start}
+/* The background canvas (.bgl) lies under the board's own (.cv); .bov is the word over it. */
 .well{position:relative;border-radius:14px;overflow:hidden;padding:var(--well-pad);background:var(--well);box-shadow:inset 0 0 0 4px #10142c}
 .cv{display:block;position:relative;touch-action:none}
 .bgl{position:absolute;left:var(--well-pad);top:var(--well-pad)}
 .nx{display:block;background:var(--panel);border-radius:12px}
 .bov{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:28px var(--title);color:#fff;background:rgba(16,20,44,.55);text-shadow:0 3px 0 #1b2142}
+/* ---- the side panel ---- */
 .side{display:flex;flex-direction:column;gap:10px;width:var(--side-w);flex-shrink:0}
 .main{position:relative;min-width:min(440px,calc(100vw - 48px));min-height:540px;display:flex;justify-content:center}
 .box{background:var(--panel);border-radius:16px;padding:8px 10px;text-align:center}
@@ -54,17 +64,20 @@ body:not(.multi) .gar{display:none}
 body.multi .solo{display:none}
 .box label+label,.box #now+label{margin-top:8px}
 .box label{display:block;font-size:13px;font-weight:900;text-align:start}
+/* ---- menus, sliders and buttons ---- */
 select,input[type=range]{width:100%;font:500 16px var(--text);min-height:40px;border-radius:10px;border:2px solid var(--well);background:#fff;color:var(--dark);margin-top:2px}
 #nnlivetxt{font-size:12px;margin:4px 0;overflow-wrap:anywhere}
 #now{font-size:13px;margin-top:4px;opacity:.8;overflow-wrap:anywhere}
 .side button,.ovb button{font:900 15px var(--text);border:0;border-radius:14px;min-height:44px;background:#7fe3ee;color:var(--dark);cursor:pointer;padding:0 16px}
 .side button,.box button{box-shadow:0 3px 0 #3fb4c4}
 button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+/* ---- what covers the boards: .ov is the sheet, .ovb the box on it ---- */
 .ov{position:absolute;inset:0;display:flex;background:repeating-linear-gradient(135deg,rgba(255,252,240,.97) 0 26px,rgba(255,236,244,.97) 26px 52px);color:var(--dark);border-radius:18px;padding:16px;z-index:5;overflow:auto;box-shadow:inset 0 0 0 6px #fff}
 .ovb{margin:auto;display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center;max-width:460px}
 .ovb h2{font:34px/1.1 var(--title);margin:0;color:#ff5d8f;text-shadow:0 3px 0 #fff,0 5px 0 rgba(42,22,56,.15)}
 .ovb p{margin:0;font-size:14px;line-height:1.7}
 .ovb .big{font:22px var(--title);padding:10px 30px;border-radius:999px;background:var(--picked);color:var(--dark);box-shadow:0 5px 0 #c99a00}
+/* ---- the match's tab: number of players, seats, 連鎖縛り ---- */
 #np{display:flex;gap:8px}
 #np button{width:56px;height:56px;font:22px var(--title);border-radius:16px;background:#fff;color:var(--dark);border:3px solid var(--edge);box-shadow:0 4px 0 var(--edge)}
 #np button[aria-pressed=true]{background:var(--picked);color:var(--dark);border-color:var(--dark);box-shadow:0 4px 0 var(--dark)}
@@ -86,12 +99,14 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-o
   .ovb{gap:6px}
   .seat select+select{min-height:32px}
 }
+/* ---- the cards of the CPUs: the neural one's, then the ordinary ones' ---- */
 .nnbox{display:flex;flex-direction:column;align-items:center;gap:6px;width:100%;background:rgba(255,255,255,.6);border-radius:14px;padding:8px 10px;font-size:13px}
 .nnbox button{font:900 13px var(--text);border-radius:14px;cursor:pointer;min-height:36px;padding:0 12px;background:#fff;color:var(--dark);border:2px solid var(--edge)}
 .nnbox button[aria-pressed=true]{background:var(--picked);border-color:var(--dark)}
 .nncount{display:block;width:100%;font-size:13px;font-weight:900;margin-top:6px;text-align:center}
 .nncount input{display:block;width:90%;margin:4px auto 0}
 .nnbox input:not([type=range]){width:8em;min-height:36px;font:500 14px var(--text);border-radius:10px;border:2px solid var(--well);padding:0 8px}
+/* The settings of a strength side by side, and the ten kept sets. */
 #cpuknobs{display:grid;grid-template-columns:repeat(auto-fit,minmax(174px,1fr));gap:8px 14px;width:100%;margin-top:2px}
 #cpuslots{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:3px;width:100%}
 @media(max-width:759px){
@@ -105,6 +120,7 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-o
 .cpuhead button:disabled{opacity:.4}
 #panel2 .nnbox{gap:4px}
 #panel2 p{font-size:11px;min-height:0}
+/* One setting: its name with the "?", what it is set to with its buttons, its slider. */
 .knob{text-align:center;white-space:nowrap;font-weight:900}
 .pick{display:flex;gap:4px;justify-content:center;margin:2px 0}
 .nnbox .pick button{flex:1 0 auto;min-width:0;min-height:24px;padding:0 8px}
@@ -118,8 +134,10 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-o
   .nnbox .pick button{padding:0 2px;font-size:12px}
   .knob .set{gap:4px}
 }
+/* The "?" is small, but can be hit a little beside it as well. */
 .nnbox .help{min-height:20px;width:20px;padding:0;margin-left:4px;border-radius:50%;font-size:11px;line-height:1;position:relative;vertical-align:1px;cursor:help}
 .help::after{content:"";position:absolute;inset:-7px}
+/* The bubble; --tip is where its point is, set by Jelly.Widgets. */
 #bubble{position:fixed;left:0;top:0;z-index:20;width:max-content;max-width:min(260px,calc(100vw - 16px));padding:8px 12px;border-radius:12px;background:var(--dark);color:#fff8e6;font-size:13px;font-weight:500;line-height:1.5;box-shadow:0 4px 12px rgba(42,22,56,.35);pointer-events:none}
 #bubble::after{content:"";position:absolute;left:var(--tip);border:7px solid transparent;transform:translateX(-50%)}
 #bubble.above::after{top:100%;border-top-color:var(--dark)}
@@ -127,6 +145,7 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-o
 .nnbox select{width:auto;min-height:36px;font-size:13px;margin:0}
 .nnbox p{min-height:1.4em}
 .row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+/* ---- the touch buttons, and the pairs of buttons in the settings (.seg) ---- */
 .pad{display:grid;grid-template-columns:repeat(5,minmax(0,64px));gap:8px;margin-top:16px;justify-content:center;width:100%}
 .pad button{height:58px;border:0;border-radius:18px;background:var(--panel);color:var(--ink);font:32px var(--title);box-shadow:0 5px 0 rgba(0,0,0,.25);touch-action:none;cursor:pointer}
 .seg{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}
@@ -134,6 +153,8 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-o
 .seg button[aria-pressed=true]{background:var(--picked);color:var(--dark)}
 .pad button:active{transform:translateY(3px);box-shadow:0 2px 0 rgba(0,0,0,.25)}
 /* The settings: tabs, one shown at a time, so that the setup and pause screens fit the window. */
+/* While they are open the side panel and the touch buttons go, and the boards keep their size out of
+   sight, so that the settings have the whole window. */
 .stage:has(#ov:not([hidden]) #setup:not([hidden]),#pov:not([hidden])) .side{display:none}
 .stage:has(#ov:not([hidden]) #setup:not([hidden]),#pov:not([hidden])) #boards{position:absolute;visibility:hidden}
 .stage:has(#ov:not([hidden]) #setup:not([hidden]),#pov:not([hidden])) .main{width:min(880px,calc(100vw - 32px));height:calc(100vh - 44px);height:calc(100dvh - 44px);min-height:420px}
@@ -147,7 +168,9 @@ body:has(#ov:not([hidden]) #setup:not([hidden]),#pov:not([hidden])) .pad,body.wa
 .tabs{display:flex;flex-wrap:wrap;gap:4px;justify-content:center}
 .ovb .tabs button{min-height:36px;padding:0 12px;font-size:13px;border-radius:999px;background:#fff;border:2px solid var(--edge)}
 .ovb .tabs button[aria-pressed=true]{background:var(--picked);border-color:var(--dark)}
+/* A game under way has its players: no match tab there, and no records. */
 #paused #tab0,#paused #tab5{display:none}
+/* The records: only the list scrolls. CPUs' entries have a name more (.named). */
 #panel5{height:100%;min-height:0;gap:4px}
 #reclist{flex:1;min-height:80px;overflow:auto;width:100%;max-width:640px;margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:3px}
 #reclist li{display:grid;grid-template-columns:2.6em 1fr auto auto auto;gap:8px;align-items:center;background:#fff;color:var(--dark);border-radius:10px;padding:2px 8px;font-size:13px;font-weight:900}
@@ -162,6 +185,7 @@ body:has(#ov:not([hidden]) #setup:not([hidden]),#pov:not([hidden])) .pad,body.wa
 #speeds{gap:4px;margin-top:4px}
 .side #speeds button{min-width:44px;padding:0 6px}
 .side #speeds button[aria-pressed=true]{background:var(--picked)}
+/* Each tab's content; what does not fit scrolls in here. */
 .panels{flex:1;min-height:0;overflow:auto;padding:2px}
 .panel{display:flex;flex-direction:column;align-items:center;gap:8px;min-height:100%}
 /* The match's tab starts at the same height however many seats and notes it shows. */
@@ -174,6 +198,7 @@ body:has(#ov:not([hidden]) #setup:not([hidden]),#pov:not([hidden])) .pad,body.wa
 .credit{font-size:13px;opacity:.7;margin-top:12px;text-align:center;max-width:640px}
 .credit a{color:inherit}
 @media(max-width:759px){
+  /* Phones: the side panel goes below the boards, and a CPU's record takes two lines. */
   .stage:has(#ov:not([hidden]) #setup:not([hidden]),#pov:not([hidden])) .main{height:calc(100dvh - 60px)}
   .stage{flex-direction:column;padding:10px;gap:10px}
   .side{width:100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}

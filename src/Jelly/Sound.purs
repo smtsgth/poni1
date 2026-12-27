@@ -80,6 +80,8 @@ type Graph = { ac :: W.AudioContext, sfx :: W.Node, out :: W.Node }
 -- | The decoded notes of one instrument, by MIDI note number.
 type Inst = { notes :: Array Int, buf :: Map Int W.Buffer }
 
+-- | What the engine remembers: the graph once there is one, both volumes (also before there is),
+-- | the noise, the instruments that are ready and those that are being fetched.
 type State =
   { graph :: Maybe Graph
   , vol :: Number
@@ -89,6 +91,7 @@ type State =
   , loading :: Map String (Fiber Unit)
   }
 
+-- | There is one engine for the whole page.
 state :: Ref State
 state = unsafePerformEffect $ Ref.new
   { graph: Nothing, vol: defaultVolume, sfxVol: defaultSfxVolume, noise: Nothing, insts: Map.empty, loading: Map.empty }
@@ -113,6 +116,7 @@ noiseSeconds = 0.4
 volumeOf :: W.Node -> W.Param
 volumeOf = W.param "gain"
 
+-- | Do something with the graph, if `init` has made it.
 withGraph :: (Graph -> Effect Unit) -> Effect Unit
 withGraph f = Ref.read state >>= \s -> for_ s.graph f
 
@@ -157,12 +161,15 @@ ready = isJust <<< _.graph <$> Ref.read state
 now :: Effect Number
 now = Ref.read state >>= \s -> maybe (pure 0.0) (W.currentTime <<< _.ac) s.graph
 
+-- | Hold all sound, the music too, while the game is paused.
 suspend :: Effect Unit
 suspend = quiet $ withGraph (W.suspendCtx <<< _.ac)
 
+-- | Let it go on.
 resume :: Effect Unit
 resume = quiet $ withGraph (W.resumeCtx <<< _.ac)
 
+-- | The loudness of the music.
 setVolume :: Number -> Effect Unit
 setVolume v = do
   Ref.modify_ (_ { vol = v }) state
@@ -210,6 +217,7 @@ fading g bus t vol decay = do
 
 -- ---- sampled instruments ----
 
+-- | Fetch an instrument and keep it.
 loadInst :: Graph -> String -> Aff Unit
 loadInst g name = do
   inst <- fetchInst g.ac name
@@ -234,6 +242,7 @@ loadInsts names ok bad = do
         r <- try (traverse joinFiber fibers)
         liftEffect $ either (const bad) (const ok) r
 
+-- | Twelve semitones double the pitch.
 semitonesPerOctave :: Number
 semitonesPerOctave = 12.0
 
@@ -289,6 +298,7 @@ noiseBuffer g = do
       Ref.modify_ (_ { noise = Just b }) state
       pure b
 
+-- | The three drums.
 data Drum = Kick | Snare | Hat
 
 -- | Play a drum at time t with volume v.
@@ -324,6 +334,7 @@ drum ty t v = withGraph \g -> case ty of
 soundDir :: String
 soundDir = "sounds/"
 
+-- | That object's name.
 soundFontGlobal :: String
 soundFontGlobal = "JELLY_SF"
 

@@ -109,6 +109,7 @@ useBrain app id = do
   loaded <- openBrain id
   for_ loaded (putOnCard app)
 
+-- | Make a brain the one in use and show it, on the card and in the seats' menus.
 putOnCard :: App -> Memory -> Effect Unit
 putOnCard app m = do
   setCurrent m.id
@@ -266,6 +267,7 @@ drive r w = do
   W.onError w (switchToPage r)
   request
 
+-- | Only while practice runs: an answer may still come from a worker after it was stopped.
 whileTraining :: App -> Effect Unit -> Effect Unit
 whileTraining app act = Ref.read app.g >>= \g -> when g.training act
 
@@ -315,6 +317,7 @@ progress s = D.setTextId Id.nnProgress s *> D.setTextId Id.nnLiveText s
 sliceMs :: Number
 sliceMs = 50.0
 
+-- | How many steps are played between two looks at the clock.
 ticksPerCheck :: Int
 ticksPerCheck = 20
 
@@ -350,6 +353,7 @@ onPage { app, job } players first = game first
 bestChainKey :: Int -> String
 bestChainKey id = "jelly-bestchain-" <> show id
 
+-- | Where the number of the brain that keeps a brain's best network is stored.
 bestSlotKey :: Int -> String
 bestSlotKey id = "jelly-bestslot-" <> show id
 

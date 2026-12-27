@@ -42,6 +42,7 @@ nColors = 4
 firstRow :: Int
 firstRow = 1
 
+-- | The rows the player sees.
 visibleRows :: Int
 visibleRows = rows - firstRow
 
@@ -49,6 +50,7 @@ visibleRows = rows - firstRow
 spawnX :: Int
 spawnX = 2
 
+-- | The row of the pivot when a pair appears: the first one the player sees.
 spawnY :: Int
 spawnY = firstRow
 
@@ -61,6 +63,7 @@ turns = 4
 -- | marks it as vanishing.
 type Cell = { c :: Int, oy :: Number, vy :: Number, sq :: Number, pop :: Boolean }
 
+-- | The cells of a board, row by row from the top (`ix`); Nothing for an empty one.
 type Grid = Array (Maybe Cell)
 
 -- | The two colours of a pair: `a` is the one the player steers (the pivot), `b` the other.
@@ -70,6 +73,7 @@ type Pair = { a :: Int, b :: Int }
 coloursOf :: Array Pair -> Array Int
 coloursOf = concatMap (\p -> [ p.a, p.b ])
 
+-- | Two colours at a time, back into pairs (a colour left over at the end is dropped).
 pairsOf :: Array Int -> Array Pair
 pairsOf cs = mapMaybe (\i -> { a: _, b: _ } <$> cs !! (2 * i) <*> cs !! (2 * i + 1)) (range 0 (length cs / 2 - 1))
 
@@ -185,6 +189,7 @@ ix x y = y * cols + x
 colOf :: Int -> Int
 colOf i = i `mod` cols
 
+-- | The row of a cell index (0 is the hidden one at the top).
 rowOf :: Int -> Int
 rowOf i = i / cols
 
@@ -311,6 +316,7 @@ clearedBy col groups = cells <> concatMap touching cells
 randMultiplier :: Int
 randMultiplier = 1103515245
 
+-- | What `nextRand` adds.
 randIncrement :: Int
 randIncrement = 12345
 
@@ -318,6 +324,7 @@ randIncrement = 12345
 randMask :: Int
 randMask = 2147483647
 
+-- | One more than the largest seed, so that a seed divided by it is always below 1.
 randRange :: Number
 randRange = 2147483648.0
 

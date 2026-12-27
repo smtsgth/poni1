@@ -1,8 +1,14 @@
 // Weight files: JSON and safetensors, read and written in the browser.
 // --- network files: plain JSON, readable by other tools -------------------
+// Whether a value is a real number (a file from elsewhere may hold anything).
 const finite = v => typeof v === "number" && isFinite(v);
+// Whether it is a list of exactly n such numbers.
 const numbers = (a, n) => Array.isArray(a) && a.length === n && a.every(finite);
+// A brain as it is written in a file: weights of the first layer (all of one hidden unit's
+// together), its offsets, weights of the output and its offset.
 const plain = b => ({ format: "purujelly-brain", version: 1, name: b.name, games: b.games, inputs: b.net.inp, hidden: b.net.hid, w1: b.net.w1, b1: b.net.b1, w2: b.net.w2, b2: b.net.b2 });
+// The way back, with every size checked: null when it is not a brain. A missing name or number
+// of games does no harm.
 const tidy = o => {
   if (!o || typeof o !== "object") return null;
   const inp = o.inputs, hid = o.hidden;
@@ -13,6 +19,8 @@ const tidy = o => {
 // indented, as people may open these files
 export const brainJson = b => JSON.stringify(plain(b), null, 1);
 export const brainsJson = bs => JSON.stringify({ format: "purujelly-brains", version: 1, brains: bs.map(plain) }, null, 1);
+// A file may hold one brain, several under "brains", or a bare list of them; those that cannot
+// be read are left out.
 export const parseBrains = text => {
   try {
     const j = JSON.parse(text);
@@ -20,6 +28,8 @@ export const parseBrains = text => {
     return list.map(tidy).filter(x => x);
   } catch (e) { return []; }
 };
+// A browser saves a file when a link with a `download` name is clicked, so make one and click it.
+// The address of the data is given back a little later, once the saving has begun.
 const saveFile = (name, blob) => {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -31,23 +41,30 @@ const saveFile = (name, blob) => {
 };
 export const download = name => text => () => saveFile(name, new Blob([text], { type: "application/json" }));
 // --- inside the app: the same safetensors, as base64 text, in exact 64-bit numbers ---
+// Bytes as text. They go in pieces, as a function can be given only so many arguments at once.
 const toBase64 = bytes => {
   let s = "";
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
   return btoa(s);
 };
 const fromBase64 = text => Uint8Array.from(atob(text), c => c.charCodeAt(0));
+// 64-bit numbers here, so that learning goes on from exactly where it stood.
 export const brainBase64 = b => toBase64(safetensors([b], false, true));
 export const parseBase64 = text => { try { return fromSafetensors(fromBase64(text).buffer); } catch (e) { return []; } };
 export const downloadBytes = name => bytes => () => saveFile(name, new Blob([bytes], { type: "application/octet-stream" }));
 // --- safetensors: 8-byte header size, a JSON header, then raw little-endian numbers ---
 const enc = new TextEncoder();
+// The four tensors of a brain, their shapes and their numbers.
 const parts = ["w1", "b1", "w2", "b2"];
 const shapeOf = (b, p) => p === "w1" ? [b.net.hid, b.net.inp] : p === "b2" ? [1] : [b.net.hid];
 const dataOf = (b, p) => p === "b2" ? [b.net.b2] : b.net[p];
+// Write brains as one file. With `prefixed` the tensors of brain i are named "i.w1" and so on, as
+// several must be told apart; `wide` writes 64-bit numbers instead of 32-bit ones. Names and
+// games go into the metadata, which the format allows to be text only.
 const safetensors = (bs, prefixed, wide) => {
   const width = wide ? 8 : 4;
   const header = { __metadata__: { format: prefixed ? "purujelly-brains" : "purujelly-brain" } };
+  // First the header: where each tensor will lie, counted from the end of the header.
   let size = 0;
   const entries = [];
   bs.forEach((b, i) => {
@@ -63,6 +80,7 @@ const safetensors = (bs, prefixed, wide) => {
   });
   let json = JSON.stringify(header);
   json += " ".repeat((8 - json.length % 8) % 8); // keep the numbers aligned
+  // Then the file: the length of the header, the header, the numbers.
   const head = enc.encode(json);
   const out = new Uint8Array(8 + head.length + size);
   const view = new DataView(out.buffer);
@@ -73,6 +91,8 @@ const safetensors = (bs, prefixed, wide) => {
 };
 export const brainBytes = b => safetensors([b], false, false);
 export const brainsBytes = bs => safetensors(bs, true, false);
+// The numbers of one tensor, or null if it is of another type than these two, its size does not
+// fit its shape, or it would reach past the end of the file.
 const readTensor = (view, base, t) => {
   const bytes = t.dtype === "F32" ? 4 : t.dtype === "F64" ? 8 : 0;
   const [from, to] = t.data_offsets || [];
@@ -81,6 +101,8 @@ const readTensor = (view, base, t) => {
   for (let at = base + from; at < base + to; at += bytes) out.push(bytes === 4 ? view.getFloat32(at, true) : view.getFloat64(at, true));
   return out;
 };
+// Read such a file, wherever it comes from: every tensor whose name ends in "w1" begins a brain,
+// and the text before that is its prefix.
 const fromSafetensors = buffer => {
   try {
     const view = new DataView(buffer);
@@ -112,6 +134,7 @@ export const pickBrains = f => () => {
     const file = input.files && input.files[0];
     if (!file) return;
     file.arrayBuffer().then(buffer => {
+      // JSON begins with { or [ (after any blanks); a safetensors file with the header's length.
       const first = new Uint8Array(buffer).find(c => c > 32);
       const brains = first === 123 || first === 91 ? parseBrains(new TextDecoder().decode(buffer)) : fromSafetensors(buffer);
       f(brains)();

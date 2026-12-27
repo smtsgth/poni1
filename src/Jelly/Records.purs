@@ -51,6 +51,8 @@ type Entry =
 -- | place for that length and longer).
 type Totals = { games :: Int, wins :: Int, losses :: Int, popped :: Int, sent :: Int, clears :: Int, secs :: Int, chains :: Array Int }
 
+-- | All that is kept of one kind of player: the totals, the results that are among the best, and
+-- | the number the next game gets.
 type Records = { totals :: Totals, entries :: Array Entry, next :: Int }
 
 -- | Whose records.
@@ -58,8 +60,11 @@ data Who = People | Cpus
 
 derive instance eqWho :: Eq Who
 
+-- | One of the measures games are ranked by: its name, where it is in an entry and how it is
+-- | written.
 type Category = { name :: String, value :: Entry -> Int, say :: Int -> String }
 
+-- | The measures, in the order of their buttons.
 categories :: Array Category
 categories =
   [ { name: T.recordScore, value: _.score, say: T.pointsScored }
@@ -75,19 +80,23 @@ categories =
 ranking :: Category -> Array Entry -> Array Entry
 ranking c = take rankingSize <<< sortBy (comparing (negate <<< c.value) <> comparing _.replay) <<< filter (\e -> c.value e > 0)
 
+-- | Before the first game.
 emptyTotals :: Totals
 emptyTotals = { games: 0, wins: 0, losses: 0, popped: 0, sent: 0, clears: 0, secs: 0, chains: map (const 0) (1 .. chainCounts) }
 
 -- ---- storage ----
 
+-- | Where the records of people, and of CPUs, are stored.
 recordsKey :: Who -> String
 recordsKey = case _ of
   People -> "jelly-records"
   Cpus -> "jelly-records-cpu"
 
+-- | Where the replay of a game is stored, by the game's number.
 replayKey :: Int -> String
 replayKey id = "jelly-replay-" <> show id
 
+-- | Read the records of people or of CPUs (empty ones if there are none).
 load :: Who -> Effect Records
 load who = read <$> storeGet (recordsKey who) ""
 
@@ -149,14 +158,17 @@ include id new old
 hasReplay :: Int -> Effect Boolean
 hasReplay id = (_ /= "") <$> storeGet (replayKey id) ""
 
+-- | Read the replay of a game, if it is still kept.
 loadReplay :: Int -> Effect (Maybe Replay)
 loadReplay id = readReplay <$> storeGet (replayKey id) ""
 
 -- ---- as text ----
 
+-- | A text by its lines.
 lines :: String -> Array String
 lines = split (Pattern "\n")
 
+-- | A line by its fields.
 fields :: String -> Array String
 fields = split (Pattern "|")
 
@@ -168,9 +180,12 @@ numbers = mapMaybe fromString <<< split (Pattern ",")
 plain :: String -> String
 plain = replaceAll (Pattern "|") (Replacement "/") <<< replaceAll (Pattern "\n") (Replacement " ")
 
+-- | Numbers as a comma-separated list, as `numbers` reads it.
 commas :: Array Int -> String
 commas = joinWith "," <<< map show
 
+-- | Records as text. The first line has the next number and the totals, the second the chains by
+-- | length, and each further line one entry: its date, its numbers and, for a CPU, its name.
 write :: Records -> String
 write r = joinWith "\n" ([ head_, commas t.chains ] <> map entry r.entries)
   where
@@ -179,6 +194,8 @@ write r = joinWith "\n" ([ head_, commas t.chains ] <> map entry r.entries)
   entry e = joinWith "|" ([ plain e.date, commas (marks e) ] <> (if e.name == "" then [] else [ plain e.name ]))
   marks e = [ e.replay, e.board, e.players, e.result, e.score, e.chain, e.sent, e.big, e.groups, e.popped, e.clears, e.secs ]
 
+-- | Read them back. What is missing counts as 0, and an entry that cannot be read is left out,
+-- | so that records of an earlier version do no harm.
 read :: String -> Records
 read s =
   let
@@ -204,6 +221,8 @@ read s =
       Just { date, name, replay, board, players, result, score, chain, sent, big, groups, popped, clears, secs }
     _ -> Nothing
 
+-- | A replay as text: a line with its number, rules and length, one with the queues of pairs,
+-- | then a line for each board with its name, end, score, moves and patches.
 writeReplay :: Replay -> String
 writeReplay r = joinWith "\n" ([ commas [ r.id, r.minChain, r.pop, r.drop, r.length ], r.pairs ] <> map board r.boards)
   where
@@ -213,6 +232,7 @@ writeReplay r = joinWith "\n" ([ commas [ r.id, r.minChain, r.pop, r.drop, r.len
     , joinWith ";" (map (\p -> show p.k <> "," <> p.cells) b.patches)
     ]
 
+-- | Read it back; nothing if the first lines are not as they should be.
 readReplay :: String -> Maybe Replay
 readReplay s = case uncons (lines s) of
   Just { head: h, tail } -> case numbers h, uncons tail of

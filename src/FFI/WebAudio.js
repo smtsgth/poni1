@@ -1,4 +1,5 @@
 // Thin Web Audio bindings: each one is a single call on the browser API.
+// (`webkitAudioContext` is what older Safari calls it.) What each does is in WebAudio.purs.
 export const newContext = () => new (window.AudioContext || window.webkitAudioContext)();
 export const resumeCtx = ac => () => { ac.resume(); };
 export const suspendCtx = ac => () => { ac.suspend(); };
@@ -21,6 +22,7 @@ export const setType = node => ty => () => { node.type = ty; };
 export const setBuffer = src => buf => () => { src.buffer = buf; };
 export const start = node => t => () => { node.start(t); };
 export const stop = node => t => () => { node.stop(t); };
+// one channel, at the rate the engine works with
 export const createBuffer = ac => len => () => ac.createBuffer(1, len, ac.sampleRate);
 export const copyToChannel = buf => data => () => { buf.copyToChannel(data, 0); };
 export const decodeAudioData = ac => bytes => () => ac.decodeAudioData(bytes);

@@ -49,15 +49,19 @@ type Slot = { id :: Int, name :: String, games :: Int }
 idsKey :: String
 idsKey = "jelly-nn-ids"
 
+-- | The number of the brain in use.
 currentKey :: String
 currentKey = "jelly-nn-cur"
 
+-- | Whether play teaches the brain in use.
 learnKey :: String
 learnKey = "jelly-nnlearn"
 
+-- | Set once the setting that earlier versions switched on by themselves has been undone.
 learnResetKey :: String
 learnResetKey = "jelly-nnlearn-reset"
 
+-- | Set once the built-in brain has been made the one in use.
 builtinKey :: String
 builtinKey = "jelly-builtin"
 
@@ -65,9 +69,11 @@ builtinKey = "jelly-builtin"
 oldNetKey :: String
 oldNetKey = "jelly-nn"
 
+-- | A brain itself: its network and games.
 slotKey :: Int -> String
 slotKey id = "jelly-nn-" <> show id
 
+-- | A brain's name, as earlier versions kept it apart.
 nameKey :: Int -> String
 nameKey id = "jelly-nn-name-" <> show id
 
@@ -75,9 +81,11 @@ nameKey id = "jelly-nn-name-" <> show id
 builtinId :: Int
 builtinId = 0
 
+-- | The number of the first stored brain.
 firstId :: Int
 firstId = 1
 
+-- | What a new brain is called until the player names it.
 defaultName :: Int -> String
 defaultName id = T.newWeights <> show id
 

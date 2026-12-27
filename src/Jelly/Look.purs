@@ -10,15 +10,18 @@ import Data.Maybe (fromMaybe)
 
 -- ---- jelly colours ----
 
+-- | A colour in three tones: the base `b`, the light `l` and the dark `d`, as CSS colours.
 type Palette = { b :: String, l :: String, d :: String }
 
 -- | The colours of the jellies: their base, light and dark, for each colour of the game; the
 -- | last one is the garbage's.
 foreign import colours :: Array Palette
 
+-- | The tones of a jelly's colour number (the garbage's for any that is not known).
 palette :: Int -> Palette
 palette c = fromMaybe garbageColour (colours !! c)
 
+-- | The last of `colours`.
 garbageColour :: Palette
 garbageColour = fromMaybe { b: "", l: "", d: "" } (last colours)
 
@@ -26,10 +29,13 @@ garbageColour = fromMaybe { b: "", l: "", d: "" } (last colours)
 -- | jelly being moved.
 foreign import faceColour :: String
 
+-- | The blush under the eyes.
 foreign import cheekColour :: String
 
+-- | The bright spot at the upper left.
 foreign import glossColour :: String
 
+-- | The rim round the pivot of the falling pair.
 foreign import heldRimColour :: String
 
 -- ---- the shape and face of a jelly ----
@@ -41,19 +47,23 @@ foreign import radiusShare :: Number
 -- | and narrower.
 foreign import squashSwings :: Number
 
+-- | How much wider and narrower a landing jelly gets at most (a share of its size).
 foreign import squashDepth :: Number
 
 -- | Eyes close for `blinkFor` seconds every `blinkEvery`; the position of a jelly shifts
 -- | its moment (by these seconds per pixel), so that neighbours do not blink together.
 foreign import blinkEvery :: Number
 
+-- | How long the eyes stay shut (s).
 foreign import blinkFor :: Number
 
+-- | By how many seconds a pixel to the right, or down, shifts the blink.
 foreign import blinkShift :: { x :: Number, y :: Number }
 
 -- | How far the eyes and cheeks sit from the middle (in radii).
 foreign import eyeSpread :: Number
 
+-- | The same for the cheeks.
 foreign import cheekSpread :: Number
 
 -- | The shape of a jelly and its face, in radii from its middle (down and right are positive;
@@ -86,10 +96,14 @@ type Mouth = { y :: Number, r :: Number, from :: Number, to :: Number }
 -- | colour fills the middle.
 foreign import rimShare :: Number
 
+-- | How far the light tone reaches down from the top (cells, but at most this share of the
+-- | height).
 foreign import lightBand :: Number
 
+-- | The dark tone begins at the earliest at this share of the height.
 foreign import darkFrom :: Number
 
+-- | How far it reaches up from the bottom (cells).
 foreign import darkBand :: Number
 
 -- | The shape of a joined body, in cells: the margin inside a cell, the corner radius, the
@@ -106,11 +120,13 @@ foreign import popLook :: { wobble :: Number, wobbleSize :: Number, wobbleRate :
 -- | The faint picture of where the pair would land: its size and opacity.
 foreign import ghostScale :: Number
 
+-- | How strongly that picture shows (0 to 1).
 foreign import ghostAlpha :: Number
 
 -- | The falling pair's idle wobble: its period (ms, over 2π) and depth.
 foreign import wobbleMs :: Number
 
+-- | How much the pair is squashed at the height of the wobble.
 foreign import wobbleDepth :: Number
 
 -- ---- the lights after a pop: how they move ----
@@ -126,14 +142,19 @@ foreign import frameMs :: Number
 -- | `starsFrom`, launches in waves at `wavesFrom`.
 foreign import levelCap :: Int
 
+-- | The most orbs one jelly throws.
 foreign import orbsMax :: Int
 
+-- | The most stars one jelly throws.
 foreign import starsMax :: Int
 
+-- | From a chain of this many on, paths curve and a ring appears.
 foreign import curveFrom :: Int
 
+-- | From a chain of this many on there are stars.
 foreign import starsFrom :: Int
 
+-- | From a chain of this many on the orbs fly off in waves.
 foreign import wavesFrom :: Int
 
 -- | The orbs: how unevenly they are spread round, their speed and size (plus up to the
@@ -144,6 +165,7 @@ foreign import orbLook ::
   , life :: Number, lifeSpread :: Number, lifePerLevel :: Number, waveGap :: Number, swirl :: Number
   }
 
+-- | Into how many waves they are divided.
 foreign import waves :: Int
 
 -- | The stars: the same, plus the angle they are turned by, the upward push and their spin.
@@ -161,8 +183,11 @@ foreign import ringLook :: { size :: Number, life :: Number, growth :: Number }
 -- | line (sizes are in radii or cells).
 foreign import orbGlow :: { size :: Number, alpha :: Number, tailAlpha :: Number, tailWidth :: Number, tail :: Number, head :: Number }
 
+-- | A star: how far it turns in its life, and the length and width of its arms and the size of
+-- | its middle.
 foreign import starShape :: { turn :: Number, arm :: Number, width :: Number, core :: Number }
 
+-- | The line of a ring: how strongly it shows and how wide it is.
 foreign import ringLine :: { alpha :: Number, width :: Number }
 
 -- | The bright middle of an orb and of a star.
@@ -186,8 +211,10 @@ foreign import chainWord ::
 -- | Grid dots and the cross over the spawn column: colours and sizes (in cells).
 foreign import dotColour :: String
 
+-- | The radius of a grid dot.
 foreign import dotRadius :: Number
 
+-- | The cross where a pair comes in: its colour, line width and the length of its arms.
 foreign import cross :: { colour :: String, width :: Number, arm :: Number }
 
 -- ---- the next pair ----
@@ -202,8 +229,10 @@ foreign import previewLook :: { cell :: Number, width :: Number, x :: Number, fi
 -- | page and the space around the boards.
 foreign import pageMaxWidth :: Number
 
+-- | The margin left and right of the page, both together.
 foreign import pageMargin :: Number
 
+-- | The space around the boards, both sides together.
 foreign import stageMargin :: Number
 
 -- | Height kept for the rest of the page, for one or several boards, narrow or wide.
@@ -216,12 +245,14 @@ foreign import headerHeight :: { one :: Number, many :: Number }
 -- | well's padding and the gap (`Css.wellPadding`).
 foreign import widthPerHeight :: Number
 
+-- | A board never gets lower than this, even if the page must then scroll.
 foreign import minBoardHeight :: Number
 
 -- | With this many boards or more, at most `manyBoardsDpr` device pixels are drawn for
 -- | each CSS pixel, to keep drawing fast.
 foreign import manyBoards :: Int
 
+-- | The pixel ratio used at most from that many boards on.
 foreign import manyBoardsDpr :: Number
 
 -- | The next-pair preview, as shares of the board's height.
@@ -231,8 +262,10 @@ foreign import previewShare :: { width :: Number, height :: Number }
 -- | `largeGarbage`; at most `hugeIconsMax` huge ones are shown.
 foreign import hugeGarbage :: Int
 
+-- | How many garbage jellies a large icon stands for.
 foreign import largeGarbage :: Int
 
+-- | At most this many huge icons, so that the row does not run over.
 foreign import hugeIconsMax :: Int
 
 -- | Columns of boards on a narrow screen with more players than that.
@@ -259,14 +292,19 @@ foreign import bubbleGap :: Number
 -- | a `unitsAcross`th of its width, within `unitMin`-`unitMax`.
 foreign import pictureMin :: Int
 
+-- | The widest the page's picture is painted; a wider window stretches it.
 foreign import pictureMaxWidth :: Int
 
+-- | The highest it is painted.
 foreign import pictureMaxHeight :: Int
 
+-- | How many units of size go across the picture.
 foreign import unitsAcross :: Number
 
+-- | The smallest that unit gets, on a narrow window.
 foreign import unitMin :: Number
 
+-- | The largest, on a wide one.
 foreign import unitMax :: Number
 
 -- | A board pattern: its name in the menu, and its code in the stylesheet (`[data-tile=code]`).

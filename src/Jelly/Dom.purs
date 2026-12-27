@@ -150,9 +150,11 @@ setDisabled el off = do
 setTextId :: String -> String -> Effect Unit
 setTextId id s = byId id >>= \el -> setText el s
 
+-- | Hide or show the element with this id.
 setHiddenId :: String -> Boolean -> Effect Unit
 setHiddenId id h = byId id >>= \el -> setHidden el h
 
+-- | Mark the button with this id as chosen or not.
 setPressedId :: String -> Boolean -> Effect Unit
 setPressedId id p = byId id >>= \el -> setPressed el p
 
@@ -190,6 +192,7 @@ onWindow ty f = do
 onClick :: Element -> Effect Unit -> Effect Unit
 onClick el f = on "click" el (const f)
 
+-- | Run an action when the element with this id is clicked.
 onClickId :: String -> Effect Unit -> Effect Unit
 onClickId id f = byId id >>= \el -> onClick el f
 
@@ -282,6 +285,7 @@ onPointerDown el f = on "pointerdown" el \e -> f >>= \b -> when b (preventDefaul
 dprMin :: Number
 dprMin = 1.0
 
+-- | The highest pixel ratio drawn for.
 dprMax :: Number
 dprMax = 2.0
 
@@ -336,6 +340,7 @@ storeGet k d = do
 flagText :: Boolean -> String
 flagText b = if b then "1" else "0"
 
+-- | Read such a switch back (anything but "1" is off).
 isFlagOn :: String -> Boolean
 isFlagOn = (_ == "1")
 

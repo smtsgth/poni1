@@ -44,6 +44,8 @@ foreign import brainsBytes :: Array Brain -> Bytes
 
 -- | Hand the browser a text, or bytes, to save as a file of that name.
 foreign import download :: String -> String -> Effect Unit
+
+-- | The same for bytes (safetensors files).
 foreign import downloadBytes :: String -> Bytes -> Effect Unit
 
 -- | Let the player choose a file (JSON or safetensors), then give the brains in it.
