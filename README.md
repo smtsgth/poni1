@@ -158,7 +158,7 @@ P で一時停止。スマホでは画面下のボタン（盤面タップで回
 | `data/sounds.json` | 音（効果音、太鼓、楽器ごとの大きさ、曲の各パートの音量と左右） | `SoundMix` |
 | `data/text.json` | ゲーム中に出る文章（席や盤の名前、メッセージ、CPUの設定の説明、成績） | `Text` |
 | `data/page.json` | ページの固定の文章（見出し、ボタン、説明） | |
-| `data/keys.json` | 操作（キーとコントローラーのボタンの割り当て、長押しの繰り返し） | `Keys` |
+| `data/keys.json` | 操作（キーとコントローラーのボタンの割り当て、長押しの繰り返し、ホイールの刻み） | `Keys` |
 | `data/songs.json` | 5曲の楽譜データ（テンポ・調・楽器・コード進行・リズム）と作曲の決まり（曲の並び、終わりの和音、メロディの音域と動き方） | `Songs` |
 | `data/weights.json` | 組み込みの重み（ニューラルCPU・戦術CPU・戦術の目） | `Preset` |
 | `data/paintings.json` | 全体の背景の絵20種類と、その部品（丘・木・雲・花など） | `Paintings` |
@@ -215,7 +215,7 @@ P で一時停止。スマホでは画面下のボタン（盤面タップで回
 | `src/Jelly/Input.purs` | キーボード・ゲームパッド・画面ボタン |
 | `src/Jelly/View.purs` | 盤面の部品・大きさ合わせ・画面の重ね表示 |
 | `src/Jelly/Render.purs` | 盤面の描画（ゼリーと顔・つながった体・落下中の組・粒・文字）と次の組 |
-| `src/Jelly/Backgrounds.purs` | 背景の選択：盤面の柄15種類と、全体の背景に使う絵20種類（静止画として敷く） |
+| `src/Jelly/Backgrounds.purs` | 背景の選択：盤面の柄15種類（設定画面の背景も同じ柄）と、全体の背景に使う絵20種類（静止画として敷く） |
 | `src/Jelly/Paintings.purs` | 背景の絵の描き方の言葉と、それを読んで描くしくみ（絵は `data/paintings.json`） |
 | **音** | |
 | `src/Jelly/Music.purs` | BGM の再生（オリジナル5曲、各5〜7分） |

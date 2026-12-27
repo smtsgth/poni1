@@ -3,5 +3,5 @@ import keys from "../../data/keys.json" with { type: "json" };
 
 export const {
   wasdKeys, arrowKeys, loneKeys, pauseKeys, startKey, padControls, stickAxis, stickThreshold,
-  padsMax, repeatDelayMs, repeatMs
+  padsMax, repeatDelayMs, repeatMs, wheelStep
 } = keys;

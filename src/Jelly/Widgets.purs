@@ -11,6 +11,7 @@ import Prelude
 import Data.Foldable (for_)
 import Data.Int (round, toNumber)
 import Data.Maybe (Maybe)
+import Data.Number (abs)
 import Data.Number as Number
 import Data.Number.Format (toString)
 import Data.Traversable (for)
@@ -21,6 +22,7 @@ import Jelly.App (App, G)
 import Jelly.Config (Range)
 import Jelly.Dom as D
 import Jelly.Ids as Id
+import Jelly.Keys (wheelStep)
 import Jelly.Look (bubbleGap)
 import Jelly.Settings as S
 import Jelly.Text as T
@@ -91,13 +93,24 @@ setRange el range start = do
   for_ [ Tuple "min" range.lo, Tuple "max" range.hi, Tuple "step" range.step ] \(Tuple name x) -> D.setAttr el name (toString x)
   D.setValue el (toString start)
 
--- | A menu: its choices, the one in force, and what a change does.
+-- | A menu: its choices, the one in force, and what a change does. Turning the wheel over it
+-- | chooses the next item or the one before.
 menu :: String -> Array { value :: String, label :: String } -> String -> (String -> Effect Unit) -> Effect Unit
 menu id options current act = do
   el <- D.byId id
   D.setOptions el options
   D.setValue el current
   D.onChange el act
+  turned <- Ref.new 0.0
+  D.onWheel el \by -> do
+    -- small turns add up, until the wheel turns the other way
+    sofar <- Ref.read turned
+    let now = if sofar * by < 0.0 then by else sofar + by
+    if abs now < wheelStep then Ref.write now turned
+    else do
+      Ref.write 0.0 turned
+      moved <- D.stepSelect el (if now > 0.0 then 1 else -1)
+      when moved (D.getValue el >>= act)
 
 -- ---- the bubble ----
 

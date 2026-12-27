@@ -1,10 +1,11 @@
-module FFI.Browser (cssNumber, gamepads, toDataURL, keepAwake, letSleep, today) where
+module FFI.Browser (cssNumber, gamepads, toDataURL, keepAwake, letSleep, today, wheelPixels) where
 
 import Prelude (Unit)
 
 import Effect (Effect)
 import Foreign (Foreign)
 import Graphics.Canvas (CanvasElement)
+import Web.UIEvent.WheelEvent (WheelEvent)
 
 -- | A number set by the stylesheet as a custom property of the page, such as
 -- | `--side-w: 176px` (0 when there is none).
@@ -24,3 +25,6 @@ foreign import letSleep :: Effect Unit
 
 -- | Today's date and the time of day, short ("12/25 20:41").
 foreign import today :: Effect String
+
+-- | How far a wheel event turned, in CSS pixels (down is positive).
+foreign import wheelPixels :: WheelEvent -> Number

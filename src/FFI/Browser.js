@@ -22,3 +22,7 @@ export const today = () => {
   const d = new Date(), two = n => String(n).padStart(2, '0');
   return `${d.getMonth() + 1}/${d.getDate()} ${two(d.getHours())}:${two(d.getMinutes())}`;
 };
+
+// How far a wheel event turned, in pixels: some browsers count in lines (1) or pages (2) instead,
+// and a line is about 33 pixels high. (The web-uievents package misreads which it is.)
+export const wheelPixels = e => e.deltaY * (e.deltaMode === 0 ? 1 : 33);

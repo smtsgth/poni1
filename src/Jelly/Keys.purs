@@ -52,3 +52,9 @@ foreign import repeatDelayMs :: Number
 
 -- | The time between repeats once they have begun.
 foreign import repeatMs :: Number
+
+-- ---- the wheel ----
+
+-- | How far the wheel must turn over a menu (CSS pixels) to choose the next item. A notch of a
+-- | mouse wheel is usually 100 and moves one item; a touchpad sends many small turns, which add up.
+foreign import wheelStep :: Number

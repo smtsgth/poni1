@@ -11,11 +11,11 @@ module Jelly.Dom
   -- elements
   ( module Exports
   , byId, create, addNew, appendTo, clear, setText, setAttr, setDisabled, onClick, setStyle, setHidden, isHidden
-  , setValue, setOptions
+  , setValue, getValue, setOptions, stepSelect
   , setPressed, setTextId, setHiddenId, setPressedId
   , bodyClass, bodyAttr
   -- events
-  , onClickId, onChange, onInput, onKeyDown, onKeyUp, onHold, onPointerDown, onResize, onWindow, onPoint, onPress, onHeldSlider, onAnyInput
+  , onClickId, onChange, onInput, onKeyDown, onKeyUp, onHold, onPointerDown, onResize, onWindow, onPoint, onPress, onHeldSlider, onAnyInput, onWheel
   -- window, timing, storage
   , windowSize, bounds, cssNumber, animate, nowMs, every, after
   , storeGet, storeSet, storeRemove, flagText, isFlagOn
@@ -64,6 +64,8 @@ import Web.HTML.Window (document, innerHeight, innerWidth, localStorage, request
 import Web.HTML.Window as Win
 import Web.Storage.Storage (getItem, removeItem, setItem)
 import Web.UIEvent.KeyboardEvent as KE
+import Web.UIEvent.MouseEvent as ME
+import Web.UIEvent.WheelEvent as WE
 
 -- | One controller read once: `ok` is false when none is connected; the rest say whether each
 -- | button is held (left, right, down, hard drop, turn right, turn left). Sticks count as the
@@ -152,6 +154,17 @@ setOptions sel opts = do
     clear sel
     for_ opts \o -> addNew sel "option" [ Tuple "value" o.value ] o.label
 
+-- | Move a select box on by some items (back if negative), but not past its ends. Whether it moved.
+stepSelect :: Element -> Int -> Effect Boolean
+stepSelect el by = case HS.fromElement el of
+  Nothing -> pure false
+  Just sel -> do
+    n <- HS.length sel
+    i <- HS.selectedIndex sel
+    let to = max 0 (min (n - 1) (i + by))
+    HS.setSelectedIndex to sel
+    pure (to /= i)
+
 -- | Whether a button looks pressed.
 setPressed :: Element -> Boolean -> Effect Unit
 setPressed el p = setAttr el "aria-pressed" (show p)
@@ -197,6 +210,13 @@ on :: String -> Element -> (Event -> Effect Unit) -> Effect Unit
 on ty el f = do
   l <- eventListener f
   addEventListener (EventType ty) l false (toEventTarget el)
+
+-- | Run an action when the wheel turns over an element, with how far (CSS pixels, down is
+-- | positive); the page then does not scroll. With Ctrl held the wheel zooms the page as ever.
+onWheel :: Element -> (Number -> Effect Unit) -> Effect Unit
+onWheel el f = on "wheel" el \e -> for_ (WE.fromEvent e) \we -> unless (ME.ctrlKey (WE.toMouseEvent we)) do
+  preventDefault e
+  f (B.wheelPixels we)
 
 -- | Listen for an event of this type on the whole window.
 onWindow :: String -> (Event -> Effect Unit) -> Effect Unit

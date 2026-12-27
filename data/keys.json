@@ -16,5 +16,6 @@
   "stickThreshold": 0.5,
   "padsMax": 2,
   "repeatDelayMs": 200,
-  "repeatMs": 70
+  "repeatMs": 70,
+  "wheelStep": 50
 }

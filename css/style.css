@@ -71,8 +71,11 @@ select,input[type=range]{width:100%;font:500 16px var(--text);min-height:40px;bo
 .side button,.ovb button{font:900 15px var(--text);border:0;border-radius:14px;min-height:44px;background:#7fe3ee;color:var(--dark);cursor:pointer;padding:0 16px}
 .side button,.box button{box-shadow:0 3px 0 #3fb4c4}
 button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
-/* ---- what covers the boards: .ov is the sheet, .ovb the box on it ---- */
-.ov{position:absolute;inset:0;display:flex;background:repeating-linear-gradient(135deg,rgba(255,252,240,.97) 0 26px,rgba(255,236,244,.97) 26px 52px);color:var(--dark);border-radius:18px;padding:16px;z-index:5;overflow:auto;box-shadow:inset 0 0 0 6px #fff}
+/* ---- what covers the boards: .ov is the sheet, .ovb the box on it ----
+   Under the settings the sheet has the boards' pattern (data-tile, set by Jelly.Setup); under a result
+   it has its own, which lets the boards show a little. */
+.ov:has(#result:not([hidden])){background:repeating-linear-gradient(135deg,rgba(255,252,240,.97) 0 26px,rgba(255,236,244,.97) 26px 52px)}
+.ov{position:absolute;inset:0;display:flex;color:var(--dark);border-radius:18px;padding:16px;z-index:5;overflow:auto;box-shadow:inset 0 0 0 6px #fff}
 .ovb{margin:auto;display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center;max-width:460px}
 .ovb h2{font:34px/1.1 var(--title);margin:0;color:#ff5d8f;text-shadow:0 3px 0 #fff,0 5px 0 rgba(42,22,56,.15)}
 .ovb p{margin:0;font-size:14px;line-height:1.7}
@@ -87,7 +90,7 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-o
 .seat{display:flex;flex-wrap:wrap;gap:4px 6px}
 .seat select{flex:1 1 150px}
 .seat select+select{font-size:13px}
-#ctl{font-size:13px;opacity:.85}
+#ctl{font-size:13px}
 .rule{display:flex;flex-direction:column;align-items:center;gap:2px;font-weight:900}
 .rule label{white-space:nowrap;display:flex;align-items:center;gap:8px}
 .rule input{width:min(180px,40vw);min-height:34px;margin:0}
@@ -188,14 +191,16 @@ body:has(#ov:not([hidden]) #setup:not([hidden]),#pov:not([hidden])) .pad,body.wa
 /* Each tab's content; what does not fit scrolls in here. */
 .panels{flex:1;min-height:0;overflow:auto;padding:2px}
 .panel{display:flex;flex-direction:column;align-items:center;gap:8px;min-height:100%}
+/* Words that lie on the pattern itself get a light ground; its margin is a shadow, which moves nothing. */
+.panel>p,.slot>span,.rule label,.rule p{--ground:rgba(255,255,255,.82);background:var(--ground);box-shadow:0 0 0 4px var(--ground);border-radius:6px}
 /* The match's tab starts at the same height however many seats and notes it shows. */
 #panel0{padding-top:max(0px,calc((100vh - 640px)*.4))}
 .panels:has(#panel0:not([hidden])){scrollbar-gutter:stable both-edges}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;width:100%;align-items:start}
 .stack{display:flex;flex-direction:column;gap:10px}
 #settings .box{color:var(--dark);--panel:#fff;box-shadow:0 2px 0 rgba(0,0,0,.12)}
-#panel4 .credit{margin-top:auto}
-.credit{font-size:13px;opacity:.7;margin-top:12px;text-align:center;max-width:640px}
+#panel4 .credit{margin-top:auto;margin-bottom:4px}
+.credit{font-size:13px;margin-top:12px;text-align:center;max-width:640px}
 .credit a{color:inherit}
 @media(max-width:759px){
   /* Phones: the side panel goes below the boards, and a CPU's record takes two lines. */
