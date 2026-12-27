@@ -295,6 +295,7 @@ endPractice app message = do
   stopWorkers app
   progress message
   renderBrain app
+  offerWeights app
 
 -- | Practice in a worker goes on during play; practice on the page would slow
 -- | the game down, so it ends when a game starts.

@@ -33,7 +33,7 @@ import Jelly.Settings as S
 import Jelly.Sound as A
 import Jelly.SoundMix (volumeTest)
 import Jelly.Text as T
-import Jelly.View (Panel(..), placeSettings, recordsTab, showPanel, showTab, tabs)
+import Jelly.View (Panel(..), matchTab, placeSettings, recordsTab, showPanel, showTab, tabs)
 import Jelly.Widgets (buttonRow, choose, menu, plainButton, segment, setRange, sliderId, wholeRange, wholeSliderId)
 
 -- | Connect everything.
@@ -65,6 +65,8 @@ wireSetup app g = do
   for_ [ Id.start, Id.again ] \id -> D.onClickId id (start app)
   for_ [ Id.back, Id.menu, Id.quit ] \id -> D.onClickId id (showSetup app)
   for_ (0 .. (tabs - 1)) \k -> D.onClickId (Id.tabButton k) (showTab k)
+  -- the weights may have learned, or been reset, since their menus were filled
+  D.onClickId (Id.tabButton matchTab) (offerWeights app)
   wireRecords app
   for_ [ Id.pause, Id.resume ] \id -> D.onClickId id (togglePause app)
 

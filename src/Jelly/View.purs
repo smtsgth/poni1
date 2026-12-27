@@ -20,7 +20,7 @@ module Jelly.View
   , showTab
   , placeSettings
   , tabs
-  , recordsTab
+  , matchTab, recordsTab
   ) where
 
 import Prelude
