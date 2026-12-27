@@ -6,18 +6,21 @@ package:
     - arraybuffer-types
     - arrays
     - canvas
-    - console
+    - control
     - datetime
     - effect
+    - either
     - exceptions
     - foldable-traversable
     - foreign
+    - functions
     - integers
     - js-promise-aff
     - js-promise
     - float32
     - js-timers
     - maybe
+    - newtype
     - now
     - numbers
     - nullable
@@ -29,6 +32,7 @@ package:
     - refs
     - st
     - strings
+    - transformers
     - tuples
     - unfoldable
     - unsafe-coerce

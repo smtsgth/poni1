@@ -10,7 +10,7 @@
 module Jelly.Dom
   -- elements
   ( module Exports
-  , byId, create, appendTo, clear, setText, setAttr, setDisabled, onClick, setStyle, setHidden, isHidden
+  , byId, create, addNew, appendTo, clear, setText, setAttr, setDisabled, onClick, setStyle, setHidden, isHidden
   , setValue, setOptions
   , setPressed, setTextId, setHiddenId, setPressedId
   , bodyClass, bodyAttr
@@ -69,13 +69,20 @@ type Pad = { ok :: Boolean, l :: Boolean, r :: Boolean, d :: Boolean, h :: Boole
 
 -- ---- elements ----
 
--- | Make a page element of the given tag with attributes and text (not yet on the page; add it with `appendTo`).
+-- | Make a page element of the given tag with attributes and text (not yet on the page; `addNew` makes one in its place, `appendTo` puts one there).
 create :: String -> Array (Tuple String String) -> String -> Effect Element
 create tag attrs txt = do
   doc <- window >>= document
   el <- createElement tag (toDocument doc)
   for_ attrs \(Tuple k v) -> setAttribute k v el
   when (txt /= "") $ setTextContent txt (toNode el)
+  pure el
+
+-- | Make such an element as the last one inside `parent`.
+addNew :: Element -> String -> Array (Tuple String String) -> String -> Effect Element
+addNew parent tag attrs txt = do
+  el <- create tag attrs txt
+  appendTo parent el
   pure el
 
 -- | Put `child` at the end of `parent`.
@@ -133,7 +140,7 @@ setValue el v = case HS.fromElement el, HI.fromElement el of
 setOptions :: Element -> Array { value :: String, label :: String } -> Effect Unit
 setOptions sel opts = do
   clear sel
-  for_ opts \o -> create "option" [ Tuple "value" o.value ] o.label >>= appendTo sel
+  for_ opts \o -> addNew sel "option" [ Tuple "value" o.value ] o.label
 
 -- | Whether a button looks pressed.
 setPressed :: Element -> Boolean -> Effect Unit

@@ -10,18 +10,21 @@
             "arraybuffer-types",
             "arrays",
             "canvas",
-            "console",
+            "control",
             "datetime",
             "effect",
+            "either",
             "exceptions",
             "float32",
             "foldable-traversable",
             "foreign",
+            "functions",
             "integers",
             "js-promise",
             "js-promise-aff",
             "js-timers",
             "maybe",
+            "newtype",
             "now",
             "nullable",
             "numbers",
@@ -33,6 +36,7 @@
             "refs",
             "st",
             "strings",
+            "transformers",
             "tuples",
             "unfoldable",
             "unsafe-coerce",
@@ -818,15 +822,6 @@
         "exceptions",
         "functions",
         "maybe",
-        "prelude"
-      ]
-    },
-    "console": {
-      "type": "registry",
-      "version": "6.1.1",
-      "integrity": "sha256-eaugMKE5E4/lqyt5eCWXOCWJr9UxB+X1F7EMFSm1Wdw=",
-      "dependencies": [
-        "effect",
         "prelude"
       ]
     },

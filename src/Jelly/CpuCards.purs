@@ -47,8 +47,10 @@ wireCpus app = do
     lv <- Ref.read shown
     for_ (ordinaryTraits !! lv) \usual -> setStyle app lv (const usual)
     renderKnobs app lv
-  where
-  levels = 0 .. (length ordinaryTraits - 1)
+
+-- | The strengths that have a button and settings of their own.
+levels :: Array Int
+levels = 0 .. (length ordinaryTraits - 1)
 
 -- | The buttons for the kept sets of settings, the name of the one chosen, and saving the
 -- | settings in use to it or calling it up; `redraw` shows what was called up in the knobs.
@@ -108,13 +110,13 @@ offerSeats app = do
   named <- for sets \k -> { set: Just k, name: _ } <$> S.get (S.slotNameChoice k)
   let
     plain = map (\c -> { value: seatChoice c.seat Nothing, label: c.label }) seatChoices
-    kept = named >>= \s -> 0 .. (length ordinaryTraits - 1) <#> \lv ->
+    kept = named >>= \s -> levels <#> \lv ->
       { value: seatChoice (Cpu lv) s.set, label: T.cpu (T.cpuWithSet (cpuName lv) s.name) }
   forWithIndex_ (seatsInPlay g) \i seat -> do
     menu <- D.byId (Id.seatMenu i)
     D.setOptions menu (plain <> kept)
     -- say where the sets would be
-    when (null sets) $ D.create "option" [ Tuple "disabled" "" ] T.noSets >>= D.appendTo menu
+    when (null sets) $ void $ D.addNew menu "option" [ Tuple "disabled" "" ] T.noSets
     let set = if isOrdinary seat then find (\k -> join (g.seatSets !! i) == Just k) sets else Nothing
     D.setValue menu (seatChoice seat set)
 
@@ -124,65 +126,55 @@ renderKnobs app lv = do
   host <- D.byId Id.cpuKnobs
   D.clear host
   g <- Ref.read app.g
-  for_ (g.styles !! lv) \tr -> for_ (ordinaryTraits !! lv) \usual -> for_ S.knobs \knob -> do
-    row <- knobRow app lv tr usual knob
-    D.appendTo host row
+  for_ (g.styles !! lv) \tr -> for_ (ordinaryTraits !! lv) \usual -> for_ S.knobs (addKnob app host lv tr usual)
   D.setTextId Id.cpuReset (T.resetCpu (cpuName lv))
   showReset app lv
 
--- | One setting of the card: its name, a button that explains it and what sets it.
-knobRow :: App -> Int -> Traits -> Traits -> S.Knob -> Effect D.Element
-knobRow app lv tr usual knob = do
-  row <- D.create "div" [ Tuple "class" "knob" ] ""
-  title <- D.create "div" [] knob.words.name
+-- | Add one setting to the card: its name, a button that explains it, what it is set to with its
+-- | buttons, and its slider below. `tr` is how the strength plays now, `usual` how it did at first.
+addKnob :: App -> D.Element -> Int -> Traits -> Traits -> S.Knob -> Effect Unit
+addKnob app host lv tr usual knob = do
+  row <- D.addNew host "div" [ Tuple "class" "knob" ] ""
+  title <- D.addNew row "div" [] knob.words.name
   help <- helpButton knob.words
   D.appendTo title help
-  -- what it is set to, and its buttons; the slider is below
-  middle <- D.create "div" [ Tuple "class" "set" ] ""
-  D.appendTo row title
-  D.appendTo row middle
+  middle <- D.addNew row "div" [ Tuple "class" "set" ] ""
   let
+    now = knob.get tr
     move x = setStyle app lv (knob.set x)
     -- the explanation shows while the setting is changed too, at the "?" so as not to hide it
     explain = showBubble help knob.words.hint
-    withSlider = do
-      value <- D.create "b" [] ""
-      el <- D.create "input" [ Tuple "type" "range", Tuple "aria-label" knob.words.name ] ""
-      D.appendTo middle value
-      D.appendTo row el
+    addSlider start act = do
+      value <- D.addNew middle "b" [] ""
+      el <- D.addNew row "input" [ Tuple "type" "range", Tuple "aria-label" knob.words.name ] ""
       D.onHeldSlider el explain hideBubble
+      slider el value { range: knob.range, start, say: knob.say, move: act }
       pure { value, el }
   case knob.kind of
-    S.Pick options -> picks middle explain options (knob.get tr) move
-    S.Slide -> do
-      { value, el } <- withSlider
-      slider el value { range: knob.range, start: knob.get tr, say: knob.say, move }
+    S.Pick options -> addPicks middle explain options now move
+    S.Slide -> void $ addSlider now move
     S.Optional off -> do
-      { value, el } <- withSlider
-      let
-        isOff = knob.get tr == off
-        start = if isOff then knob.get usual else knob.get tr
+      let start = if now == off then knob.get usual else now
       -- the slider keeps its place while the setting is off, to be taken up again
       kept <- Ref.new start
-      slider el value { range: knob.range, start, say: knob.say, move: \x -> Ref.write x kept *> move x }
+      { value, el } <- addSlider start \x -> Ref.write x kept *> move x
       let
         shown on = do
           D.setDisabled el (not on)
           -- hidden while off, but keeping its room so that the buttons stay where they are
           D.setStyle value (if on then "" else "visibility:hidden")
-      shown (not isOff)
-      picks middle explain [ Tuple T.onName true, Tuple T.offName false ] (not isOff) \on -> do
+      shown (now /= off)
+      addPicks middle explain [ Tuple T.onName true, Tuple T.offName false ] (now /= off) \on -> do
         x <- Ref.read kept
         move (if on then x else off)
         shown on
-  pure row
-  where
-  picks :: forall a. Eq a => D.Element -> Effect Unit -> Array (Tuple String a) -> a -> (a -> Effect Unit) -> Effect Unit
-  picks middle explain options first act = do
-    host <- D.create "span" [ Tuple "class" "pick" ] ""
-    D.appendTo middle host
-    void $ buttonRow host options (Just first) act
-    D.onPress host explain hideBubble
+
+-- | Add the buttons of a setting, which also show its explanation while one is held.
+addPicks :: forall a. Eq a => D.Element -> Effect Unit -> Array (Tuple String a) -> a -> (a -> Effect Unit) -> Effect Unit
+addPicks middle explain options first act = do
+  host <- D.addNew middle "span" [ Tuple "class" "pick" ] ""
+  void $ buttonRow host options (Just first) act
+  D.onPress host explain hideBubble
 
 -- | Change how one strength plays; games in progress follow at once.
 setStyle :: App -> Int -> (Traits -> Traits) -> Effect Unit

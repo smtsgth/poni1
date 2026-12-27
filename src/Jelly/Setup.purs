@@ -1,13 +1,13 @@
--- | The controls of the page: the setup screen, the records and the side panel. (The cards of
--- | the CPUs are in `Jelly.CpuCards`.)
--- | (The keys that play the game are in `Jelly.Input`.) The buttons, sliders and menus are in
--- | `src/page.html`; this module finds each by its id (`Jelly.Ids`) and connects it. A choice is
--- | put into the game's state (`app.g`), saved (`Jelly.Settings`) and shown.
+-- | The controls of the page: the setup screen, the records and the settings that are not about
+-- | the CPUs' cards (those are in `Jelly.CpuCards`, the keys that play the game in
+-- | `Jelly.Input`). The buttons, sliders and menus are in `src/page.html`; this module finds each
+-- | by its id (`Jelly.Ids`) and connects it. A choice is put into the game's state (`app.g`),
+-- | saved (`Jelly.Settings`) and shown.
 module Jelly.Setup (wireControls, renderSetup) where
 
 import Prelude
 
-import Data.Array (elem, filter, length, mapWithIndex, null, updateAt, zip, (!!), (..))
+import Data.Array (elem, filter, mapWithIndex, null, updateAt, (!!), (..))
 import Data.Foldable (for_, traverse_)
 import Data.FoldableWithIndex (forWithIndex_)
 import Data.Int (fromString, round)
@@ -76,21 +76,18 @@ renderSetup app = do
   seats <- seatsInPlay <$> Ref.read app.g
   host <- D.byId Id.seats
   D.clear host
-  for_ (zip (0 .. (length seats - 1)) seats) \(Tuple i seat) -> do
-    row <- D.create "div" [ Tuple "class" "slot" ] ""
-    D.create "span" [] (playerName i) >>= D.appendTo row
-    menus <- D.create "div" [ Tuple "class" "seat" ] ""
-    D.appendTo row menus
+  forWithIndex_ seats \i seat -> do
+    row <- D.addNew host "div" [ Tuple "class" "slot" ] ""
+    void $ D.addNew row "span" [] (playerName i)
+    menus <- D.addNew row "div" [ Tuple "class" "seat" ] ""
     -- (the menus are filled below)
     let
       select id label change = do
-        el <- D.create "select" [ Tuple "id" id, Tuple "aria-label" label ] ""
+        el <- D.addNew menus "select" [ Tuple "id" id, Tuple "aria-label" label ] ""
         D.onChange el change
-        D.appendTo menus el
     select (Id.seatMenu i) (playerName i) \v -> for_ (parseChoice v) (setSeat app i)
     when (seat == Cpu neuralLevel) $ select (Id.seatWeights i) (T.weightsFor (playerName i)) \v ->
       chooseWeights app (mapWithIndex \k w -> if k == i then fromString v else w) *> build app
-    D.appendTo host row
   D.setTextId Id.controlsLine (controlsHelp seats)
   renderNotes app
   renderBrain app
@@ -169,18 +166,17 @@ renderRanking app who c = do
         | records.totals.games > 0 = T.noneOfKind
         | who == Records.People = T.noRecords
         | otherwise = T.noCpuRecords
-    D.create "li" [ Tuple "class" "empty" ] why >>= D.appendTo list
+    void $ D.addNew list "li" [ Tuple "class" "empty" ] why
   forWithIndex_ best \i e -> do
-    row <- D.create "li" [] ""
+    row <- D.addNew list "li" [] ""
     let name = if who == Records.Cpus then [ e.name ] else []
     for_ ([ show (i + 1), c.say (c.value e) ] <> name <> [ T.match e, e.date ]) \text ->
-      D.create "span" [] text >>= D.appendTo row
+      D.addNew row "span" [] text
     kept <- Records.hasReplay e.replay
     button <- plainButton (if kept then T.watch else T.noReplay)
     D.setDisabled button (not kept)
     D.onClick button (Records.loadReplay e.replay >>= traverse_ (watch app (showSetup app)))
     D.appendTo row button
-    D.appendTo list row
   renderTotals records.totals
 
 -- | Below the list: what all games come to, and how many chains of each length there were.
@@ -191,7 +187,7 @@ renderTotals t = do
   let
     counted = mapWithIndex (\i n -> { length: if i == chainCounts - 1 then T.orLonger chainCounts else show (i + 1), count: n }) t.chains
     made = filter (\x -> x.count > 0) counted
-    line text = D.create "div" [] text >>= D.appendTo totals
+    line text = void $ D.addNew totals "div" [] text
   -- nothing to add up says nothing
   when (t.games > 0) $ line (T.totals t)
   unless (null made) $ line (T.chainTotals made)

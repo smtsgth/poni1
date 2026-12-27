@@ -61,8 +61,8 @@ sfx = case _ of
   EvRotate -> A.beep turnSound
   EvLock _ -> A.beep lockSound
   EvPop _ _ -> pure unit
-  EvChain c -> for_ (zip chainChord (map (_ * chainNoteGapMs) (0 .. (length chainChord - 1)))) \(Tuple st ms) ->
-    D.after ms (A.beep (chainNote (chainBaseHz * pow 2.0 (toNumber (st + c * chainRise) / 12.0))))
+  EvChain c -> forWithIndex_ chainChord \k st ->
+    D.after (k * chainNoteGapMs) (A.beep (chainNote (chainBaseHz * pow 2.0 (toNumber (st + c * chainRise) / 12.0))))
   EvGarbage -> A.beep garbageSound
   EvLose -> A.beep loseSound
   EvAttack _ -> pure unit
@@ -100,22 +100,27 @@ think app t = do
   if t.lv == neuralLevel then do
     m <- weightsOf app t.idx
     let brain = brainOf g.think m
-    case mw of
-      Just w -> W.post w $ writeRequest $ Place
-        { idx: t.idx, qi: t.qi, think: brain.think, minChain: ruleOf g, explore: brain.explore, seed: t.seed
-        , cur: t.cur, nx: t.nx, grid: t.grid, net: brain.net
-        }
-      Nothing -> answer (neuralPlan (ruleOf g) brain t.grid t.cur t.nx t.seed)
+    decide mw
+      ( Place
+          { idx: t.idx, qi: t.qi, think: brain.think, minChain: ruleOf g, explore: brain.explore, seed: t.seed
+          , cur: t.cur, nx: t.nx, grid: t.grid, net: brain.net
+          }
+      )
+      \_ -> neuralPlan (ruleOf g) brain t.grid t.cur t.nx t.seed
   else do
     styles <- stylesOf app t.idx
     let tr = traits styles t.lv
-    case mw of
-      Just w -> W.post w $ writeRequest $ Read
-        { idx: t.idx, qi: t.qi, minChain: ruleOf g, seed: t.seed, cur: t.cur, nx: t.nx, coming: t.coming, grid: t.grid, traits: tr }
-      Nothing -> answer (classicPlan (ruleOf g) tr t.grid t.cur t.nx t.coming t.seed)
+    decide mw
+      (Read { idx: t.idx, qi: t.qi, minChain: ruleOf g, seed: t.seed, cur: t.cur, nx: t.nx, coming: t.coming, grid: t.grid, traits: tr })
+      \_ -> classicPlan (ruleOf g) tr t.grid t.cur t.nx t.coming t.seed
   where
-  -- (when no placement fits, the quick choice stands)
-  answer p = when (p.tries == 0) (settle app { idx: t.idx, qi: t.qi, x: p.x, r: p.r, feat: p.feat })
+  -- ask the worker, or plan here if there is none
+  decide mw request plan = case mw of
+    Just w -> W.post w (writeRequest request)
+    Nothing -> do
+      let p = plan unit
+      -- (when no placement fits, the quick choice stands)
+      when (p.tries == 0) (settle app { idx: t.idx, qi: t.qi, x: p.x, r: p.r, feat: p.feat })
 
 -- | The worker that looks ahead, started when it is first needed (Nothing: there is none).
 thinker :: App -> Effect (Maybe W.Worker)
@@ -326,9 +331,7 @@ keepRecords app winner = do
   let
     entry (Tuple b t) name =
       { replay: 0, board: b.idx, name, date, players: g.players
-      , result: if g.players == 1 then 0 else case winner of
-          Just w -> if w == b.idx then 1 else -1
-          Nothing -> 0
+      , result: if g.players == 1 then 0 else maybe 0 (\w -> if w == b.idx then 1 else -1) winner
       , score: b.score, chain: b.maxChain, sent: t.sent, big: t.big, groups: t.groups
       , popped: t.popped, clears: t.clears, secs: floor (g.elapsed / 1000.0)
       }

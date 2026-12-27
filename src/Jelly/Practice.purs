@@ -10,9 +10,9 @@
 -- |   * from the teacher (`imitate`): the workers let two teachers play and send back what the
 -- |     teacher thinks of the boards, and the page fits the network to that.
 -- |
--- | Practice and imitation share one engine (`run`), described by a `Job`. It starts a
--- | worker for each game that is to run at once and keeps each busy (`drive`): a worker is sent a request with a seed
--- | and the network as it is now, plays one game and answers. Each game of self-play changes
+-- | Practice and imitation share one engine (`run`), described by a `Job`. It starts a worker for
+-- | each game that is to run at once and keeps each busy (`drive`): a worker is sent a request
+-- | with a seed and the network as it is now, plays one game and answers. Each game of self-play changes
 -- | its own copy of the network, so only its change is added to the network in use
 -- | (`Net.addChange`), and games played side by side do not undo one another. (Imitation was
 -- | unstable that way, which is why the page does its fitting, one game at a time.) Where
@@ -31,7 +31,7 @@ import Data.Array (any, cons, elem, filter, find, length, mapMaybe, null, takeEn
 import Data.Foldable (for_, traverse_)
 import Data.FoldableWithIndex (forWithIndex_)
 import Data.Int (ceil, fromString, toNumber)
-import Data.Maybe (Maybe(..), fromMaybe, maybe)
+import Data.Maybe (Maybe(..), fromMaybe, isNothing, maybe)
 import Data.Number as Number
 import Data.Traversable (for, sequence)
 import Effect (Effect)
@@ -363,34 +363,34 @@ watchBest :: Run -> Effect Unit
 watchBest { app, count, onGame } = W.spawn workerScript >>= traverse_ \w -> do
   cur <- Ref.read app.brain
   best <- D.storeGet (bestChainKey cur.id) "" >>= \s -> Ref.new (fromMaybe (-1.0) (Number.fromString s))
-  busy <- Ref.new false
   last <- Ref.new (negate trialEvery)
-  trying <- Ref.new cur
+  -- what the worker is trying now, if anything
+  trying <- Ref.new Nothing
   let
     try = do
       k <- Ref.read count
       l <- Ref.read last
-      idle <- not <$> Ref.read busy
+      idle <- isNothing <$> Ref.read trying
       when (idle && k - l >= trialEvery) do
         Ref.write k last
-        Ref.write true busy
         m <- Ref.read app.brain
-        Ref.write m trying
+        Ref.write (Just m) trying
         W.post w (writeRequest (Try m.net))
-    better chain = do
+    better tried chain = do
       Ref.write chain best
       D.storeSet (bestChainKey cur.id) (show chain)
       kept <- D.storeGet (bestSlotKey cur.id) ""
       id <- maybe nextId pure (fromString kept)
       D.storeSet (bestSlotKey cur.id) (show id)
       now <- Ref.read app.brain
-      tried <- Ref.read trying
       saveSlot { id, name: T.longestChainOf now.name, net: tried.net, games: tried.games, learn: false }
       renderBrain app
       offerWeights app
   W.onMessage w \msg -> do
-    Ref.write false busy
-    for_ (readTried msg) \t -> Ref.read best >>= \b -> when (t.chain > b) (better t.chain)
+    answered <- Ref.read trying
+    Ref.write Nothing trying
+    for_ answered \tried -> for_ (readTried msg) \t -> Ref.read best >>= \b ->
+      when (t.chain > b) (better tried t.chain)
     whileTraining app try
   W.onError w (pure unit)
   Ref.modify_ (_ <> [ w ]) app.workers

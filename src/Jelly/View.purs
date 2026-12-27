@@ -33,7 +33,7 @@ import Effect (Effect)
 import Effect.Ref (Ref)
 import Effect.Ref as Ref
 import Jelly.Core (Board, cols, visibleRows)
-import Jelly.Dom (Element, appendTo, byId, clear, create, cssNumber, setHidden, setHiddenId, setPressedId, setStyle, setText, setTextId, windowSize)
+import Jelly.Dom (Element, addNew, appendTo, byId, clear, create, cssNumber, setHidden, setHiddenId, setPressedId, setStyle, setText, setTextId, windowSize)
 import Jelly.Gfx (CanvasEl, Ctx, getContext, newCanvas, setSize)
 import Jelly.Ids as Id
 import Jelly.Logic (Env)
@@ -181,7 +181,7 @@ drawView v z now env b = do
         <> replicate ((p `mod` hugeGarbage) / largeGarbage) "g6"
         <> replicate (p `mod` largeGarbage) "g1"
     clear v.garbage
-    for_ icons \c -> create "i" [ Tuple "class" c ] "" >>= appendTo v.garbage
+    for_ icons \c -> addNew v.garbage "i" [ Tuple "class" c ] ""
   Ref.write { score: b.score, pending: b.pending, next } v.shown
 
 -- | Big word over one board ("かち！", "まけ…").
