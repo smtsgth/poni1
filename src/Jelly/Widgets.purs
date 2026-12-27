@@ -8,6 +8,11 @@ module Jelly.Widgets
 
 import Prelude
 
+import Data.Symbol (class IsSymbol)
+import Prim.Row (class Cons)
+import Record (set)
+import Type.Proxy (Proxy(..))
+
 import Data.Foldable (for_)
 import Data.Int (round, toNumber)
 import Data.Maybe (Maybe)
@@ -18,7 +23,7 @@ import Data.Traversable (for)
 import Data.Tuple (Tuple(..))
 import Effect (Effect)
 import Effect.Ref as Ref
-import Jelly.App (App, G)
+import Jelly.App (App, GRow)
 import Jelly.Config (Range)
 import Jelly.Dom as D
 import Jelly.Ids as Id
@@ -27,9 +32,10 @@ import Jelly.Look (bubbleGap)
 import Jelly.Settings as S
 import Jelly.Text as T
 
--- | Put a choice into the game's state and save it.
-choose :: forall a. App -> S.Choice a -> (a -> G -> G) -> a -> Effect Unit
-choose app choice put x = Ref.modify_ (put x) app.g *> S.save choice x
+-- | Put a choice into the game's state, in the field named first (`choose @"pop" app …`), and
+-- | save it.
+choose :: forall @field a others. IsSymbol field => Cons field a others GRow => App -> S.Choice a -> a -> Effect Unit
+choose app choice x = Ref.modify_ (set (Proxy :: _ field) x) app.g *> S.save choice x
 
 -- | Buttons of which one is pressed, each with the value it stands for; `act` is given the
 -- | value of the button that is clicked.

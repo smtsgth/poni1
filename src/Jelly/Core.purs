@@ -11,7 +11,7 @@ module Jelly.Core where
 import Prelude
 
 import Control.Monad.ST (run, while)
-import Data.Array (concat, concatMap, filter, foldl, length, mapMaybe, nub, replicate, sortBy, unsafeIndex, (!!), (..), range)
+import Data.Array (concat, concatMap, filter, foldl, length, mapMaybe, modifyAt, nub, range, replicate, sortBy, unsafeIndex, updateAt, (!!), (..))
 import Data.Unfoldable (unfoldr)
 import Data.Array.ST as STA
 import Data.Foldable (for_, sum)
@@ -76,6 +76,16 @@ coloursOf = concatMap (\p -> [ p.a, p.b ])
 -- | Two colours at a time, back into pairs (a colour left over at the end is dropped).
 pairsOf :: Array Int -> Array Pair
 pairsOf cs = mapMaybe (\i -> { a: _, b: _ } <$> cs !! (2 * i) <*> cs !! (2 * i + 1)) (range 0 (length cs / 2 - 1))
+
+-- ---- one item of a list ----
+
+-- | A list with item `i` replaced (the same list if there is no such item).
+setAt :: forall a. Int -> a -> Array a -> Array a
+setAt i x xs = fromMaybe xs (updateAt i x xs)
+
+-- | A list with item `i` changed (the same list if there is no such item).
+changeAt :: forall a. Int -> (a -> a) -> Array a -> Array a
+changeAt i change xs = fromMaybe xs (modifyAt i change xs)
 
 -- ---- choosing from a list ----
 

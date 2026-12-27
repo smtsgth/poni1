@@ -18,7 +18,7 @@ module Jelly.Game
 
 import Prelude
 
-import Data.Array (filter, find, length, mapWithIndex, modifyAt, replicate, updateAt, zip, zipWith, (!!), (..))
+import Data.Array (filter, find, length, mapWithIndex, replicate, zip, zipWith, (!!), (..))
 import Data.Foldable (foldl, for_, traverse_)
 import Data.FoldableWithIndex (forWithIndex_)
 import Data.Int (floor, toNumber)
@@ -34,7 +34,7 @@ import FFI.Worker as W
 import Jelly.AI (brainOf, classicPlan, neuralPlan, traits)
 import Jelly.App (App, cpuNameAt, ensurePairs, envOf, forFirstHuman, loadOwn, modifyBoard, padReleased, randomTheme, relayout, ruleOf, seatsInPlay, stylesOf, weightsOf, withView)
 import Jelly.Config (answeredPauseMs, lookAheadWaitMs, neuralLevel, seedMax)
-import Jelly.Core (Board, Phase(..))
+import Jelly.Core (Board, Phase(..), changeAt, setAt)
 import Jelly.Dom as D
 import Jelly.Ids as Id
 import Jelly.Logic (Action(..), Ev(..), Step, Thought, input, newBoard, resetBoard, update, Env)
@@ -72,11 +72,11 @@ sfx = case _ of
 -- | Store a board's new state and act on its events.
 applyStep :: App -> Int -> Step -> Effect Unit
 applyStep app i st = do
-  Ref.modify_ (\bs -> fromMaybe bs (updateAt i st.b bs)) app.boards
+  Ref.modify_ (setAt i st.b) app.boards
   g <- Ref.read app.g
   -- a replay is only shown: nothing is recorded, sent, learnt or judged
   live <- isNothing <$> Ref.read app.watching
-  when live $ Ref.modify_ (\ts -> fromMaybe ts (modifyAt i (observe (floor g.elapsed) st.evs st.b) ts)) app.tapes
+  when live $ Ref.modify_ (changeAt i (observe (floor g.elapsed) st.evs st.b)) app.tapes
   for_ st.evs \ev -> do
     -- in a match only people's boards make sounds
     when (isNothing st.b.cpu || g.players == 1) (sfx ev)
@@ -305,7 +305,7 @@ replayFrame app dt = do
       cursors <- maybe w.cursors _.cursors <$> Ref.read app.watching
       for_ (bs !! i) \b -> for_ (cursors !! i) \cursor -> do
         let r = step env dt now log cursor b
-        Ref.modify_ (map \o -> o { cursors = fromMaybe o.cursors (updateAt i r.cursor o.cursors) }) app.watching
+        Ref.modify_ (map \o -> o { cursors = setAt i r.cursor o.cursors }) app.watching
         applyStep app i r.s
     when (now >= w.replay.length) do
       Ref.modify_ (_ { running = false }) app.g

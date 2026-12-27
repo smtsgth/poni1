@@ -7,11 +7,11 @@ module Jelly.CpuCards (wireCpus, wireNeural, wireSeatMenus, chooseWeights) where
 
 import Prelude
 
-import Data.Array (any, cons, filter, find, head, length, modifyAt, null, (!!), (..))
+import Data.Array (any, cons, filter, find, head, length, null, (!!), (..))
 import Data.Foldable (for_)
 import Data.FoldableWithIndex (forWithIndex_)
 import Data.Int (floor, fromString, round, toNumber)
-import Data.Maybe (Maybe(..), fromMaybe, maybe)
+import Data.Maybe (Maybe(..), maybe)
 import Data.Number (log, log10e, pow)
 import Data.Traversable (for)
 import Data.Tuple (Tuple(..))
@@ -23,6 +23,7 @@ import FFI.Worker (cores)
 import Jelly.App (App, G, follow, loadSets, seatsInPlay)
 import Jelly.Brains (brainsList, builtinId, defaultName, deleteSlot, fromFile, newBrain, saveLearn, slots)
 import Jelly.Config (Traits, brainNameMax, cpuSlots, gamesPerTen, gamesRange, gamesStart, imitateGamesMax, maxPlayers, maxWorkers, neuralLevel, ordinaryTraits, practiceSizeMin, usualLevel)
+import Jelly.Core (changeAt)
 import Jelly.Dom as D
 import Jelly.Ids as Id
 import Jelly.Look (saidMs)
@@ -86,7 +87,7 @@ wireCpuSlots app redraw = do
     S.get (S.slotNameChoice slot) >>= D.setValue name
   for_ buttons \(Tuple k button) -> do
     follow app (S.get (S.slotNameChoice k)) (D.setText button)
-    D.onClick button (choose app S.slotChoice (\x -> _ { styleSlot = x }) k)
+    D.onClick button (choose @"styleSlot" app S.slotChoice k)
   -- nothing to call up from a set never saved to
   follow app (chosen >>= S.hasStyles) (D.setDisabled loader <<< not)
   D.onClick saver do
@@ -97,7 +98,7 @@ wireCpuSlots app redraw = do
     done saver T.saved T.save
   D.onClick loader do
     styles <- chosen >>= S.get <<< S.stylesChoice
-    choose app S.currentStylesChoice (\x -> _ { styles = x }) styles
+    choose @"styles" app S.currentStylesChoice styles
     redraw
     done loader T.loaded T.load
   D.onInput name \text -> do
@@ -162,7 +163,7 @@ addPicks middle explain options first act = do
 setStyle :: App -> Int -> (Traits -> Traits) -> Effect Unit
 setStyle app lv change = do
   g <- Ref.read app.g
-  choose app S.currentStylesChoice (\x -> _ { styles = x }) (fromMaybe g.styles (modifyAt lv change g.styles))
+  choose @"styles" app S.currentStylesChoice (changeAt lv change g.styles)
 
 -- ---- the neural CPU's card ----
 
@@ -310,7 +311,7 @@ download safe name json bytes = Ref.read safe >>=
 chooseWeights :: App -> (Array (Maybe Int) -> Array (Maybe Int)) -> Effect Unit
 chooseWeights app change = do
   g <- Ref.read app.g
-  choose app S.weightsChoice (\x -> _ { weights = x }) (change g.weights)
+  choose @"weights" app S.weightsChoice (change g.weights)
 
 -- ---- the menus of the seats ----
 

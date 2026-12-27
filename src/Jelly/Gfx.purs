@@ -208,21 +208,23 @@ clearRect c x y width height = G.clearRect c { x, y, width, height }
 clamp01 :: Number -> Number
 clamp01 = max 0.0 <<< min 1.0
 
+-- | Give a gradient its stops and use it as the fill style.
+fillWith :: Ctx -> Array Stop -> G.CanvasGradient -> Effect Unit
+fillWith c stops g = do
+  for_ stops \s -> G.addColorStop g (clamp01 s.o) s.c
+  G.setGradientFillStyle c g
+
 -- | Use a straight colour gradient as the fill style: it runs from (x0, y0) to (x1, y1) through
 -- | the stops.
 linearFill :: Ctx -> Number -> Number -> Number -> Number -> Array Stop -> Effect Unit
-linearFill c x0 y0 x1 y1 stops = do
-  g <- G.createLinearGradient c { x0, y0, x1, y1 }
-  for_ stops \s -> G.addColorStop g (clamp01 s.o) s.c
-  G.setGradientFillStyle c g
+linearFill c x0 y0 x1 y1 stops =
+  G.createLinearGradient c { x0, y0, x1, y1 } >>= fillWith c stops
 
 -- | Use a round colour gradient as the fill style: from the circle (x0, y0, r0) to the circle
 -- | (x1, y1, r1) through the stops.
 radialFill :: Ctx -> Number -> Number -> Number -> Number -> Number -> Number -> Array Stop -> Effect Unit
-radialFill c x0 y0 r0 x1 y1 r1 stops = do
-  g <- G.createRadialGradient c { x0, y0, r0, x1, y1, r1 }
-  for_ stops \s -> G.addColorStop g (clamp01 s.o) s.c
-  G.setGradientFillStyle c g
+radialFill c x0 y0 r0 x1 y1 r1 stops =
+  G.createRadialGradient c { x0, y0, r0, x1, y1, r1 } >>= fillWith c stops
 
 -- | Stroke the two diagonals of the box from (x0, y0) to (x1, y1), as one path.
 crossLines :: Ctx -> Number -> Number -> Number -> Number -> Effect Unit

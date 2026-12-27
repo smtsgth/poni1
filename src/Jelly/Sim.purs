@@ -18,7 +18,7 @@ import Prelude
 
 import Control.Monad.ST (ST, run, while)
 import Data.Function.Uncurried (runFn7)
-import Data.Array (all, filter, foldl, length, modifyAt, replicate, updateAt, (!!), (..))
+import Data.Array (all, filter, foldl, length, replicate, (!!), (..))
 import Data.Array.ST as STA
 import Data.Array.ST.Partial as STP
 import Data.Foldable (for_, maximum, sum)
@@ -26,7 +26,7 @@ import Data.Int (round, toNumber)
 import Data.Maybe (Maybe(..), fromMaybe)
 import FFI.Loops (dropsBy)
 import Jelly.Config (groupSize, nextTallFrom, nextTallPenalty, priorMax, priorMin, priorScale, sideLinkWorth, spawnTallFrom, spawnTallPenalty, stackLinkWorth, tallFrom, tallPenalty, threeBonus, unevenPenalty)
-import Jelly.Core (Cell, Grid, byColumns, clearScore, clearedBy, colOf, cols, dxOf, firstRow, garb, ix, nColors, rowOf, rows, spawnX, spawnY, sure, turns, visibleRows)
+import Jelly.Core (Cell, Grid, byColumns, changeAt, clearScore, clearedBy, colOf, cols, dxOf, firstRow, garb, ix, nColors, rowOf, rows, setAt, spawnX, spawnY, sure, turns, visibleRows)
 import Partial.Unsafe (unsafePartial)
 
 -- ---- placing a pair ----
@@ -69,7 +69,7 @@ blocked g = at g spawnX spawnY >= 0
 
 -- | A grid with the colour `v` put at column x, row y.
 set :: Int -> Int -> Int -> IGrid -> IGrid
-set x y v g = fromMaybe g (updateAt (ix x y) v g)
+set x y v g = setAt (ix x y) v g
 
 -- | Lowest empty row of a column (-1 when full).
 colTop :: IGrid -> Int -> Int
@@ -155,7 +155,7 @@ runChains g0 = go g0 0 0 0
       if length gs == 0 then { g, chain, cleared, points, groups }
       else
         let
-          g' = collapse (foldl (\a i -> fromMaybe a (updateAt i (-1) a)) g (clearedBy (at g) gs))
+          g' = collapse (foldl (\a i -> setAt i (-1) a) g (clearedBy (at g) gs))
         in
           go g' (chain + 1) (cleared + sum (map length gs)) (points + clearScore (chain + 1) (map (sized g) gs))
 
@@ -322,7 +322,7 @@ features { g, groups, chain, cleared } =
     in
       if c < 0 then t
       else
-        { colours: if live then fromMaybe t.colours (modifyAt c (_ + 1) t.colours) else t.colours
+        { colours: if live then changeAt c (_ + 1) t.colours else t.colours
         , garbage: if c == garb then t.garbage + 1 else t.garbage
         , horiz: if live && x + 1 < cols && at g (x + 1) y == c then t.horiz + 1 else t.horiz
         , vert: if live && y + 1 < rows && at g x (y + 1) == c then t.vert + 1 else t.vert

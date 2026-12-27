@@ -30,14 +30,14 @@ module Jelly.Logic
 
 import Prelude
 
-import Data.Array (any, concat, elem, filter, find, foldl, head, length, mapMaybe, mapWithIndex, null, replicate, snoc, sortBy, take, updateAt, (!!), (..), slice)
+import Data.Array (any, concat, elem, filter, find, foldl, head, length, mapMaybe, mapWithIndex, null, replicate, slice, snoc, sortBy, take, (!!), (..))
 import Data.Int (floor, toNumber)
 import Data.Maybe (Maybe(..), fromMaybe, isJust, isNothing, maybe)
 import Data.Tuple (Tuple(..), fst, snd)
 import Jelly.AI (Brain, rewardOf)
 import Jelly.AI as AI
 import Jelly.Config (Traits, deathReward, dropAtOnce, fallAccel, fallMs, garbageDropMax, garbageJitter, hardDropPoints, levelEveryMs, levelEveryPoints, lockMs, lockResets, lookAheadWaitMs, maxSpeedLevel, maxTries, neuralLevel, noMinChain, pairLevelStepMs, pairMinMs, pairStartMs, pressDown, readsFar, softDropMs, softDropPoints, softLockMs, squashMs, strongLevel, thinkLight, usualAim)
-import Jelly.Core (AiPlan, Board, Cell, Experience, Grid, Pair, Phase(..), Piece, allCells, byColumns, cellAt, cellIx, clearScore, clearedBy, colOf, colorAt, cols, dxOf, dyOf, emptyGrid, findGroups, garb, garbageFor, ix, newCell, nextRand, randoms, rowOf, rows, spawnX, spawnY, turnTowards, turned)
+import Jelly.Core (AiPlan, Board, Cell, Experience, Grid, Pair, Phase(..), Piece, allCells, byColumns, cellAt, cellIx, clearScore, clearedBy, colOf, colorAt, cols, dxOf, dyOf, emptyGrid, findGroups, garb, garbageFor, ix, newCell, nextRand, randoms, rowOf, rows, setAt, spawnX, spawnY, turnTowards, turned)
 import Jelly.Effects (ageParticles, ageTexts, chainText, sparks)
 import Jelly.Sim (toI)
 import Jelly.Tactics as Tactics
@@ -338,7 +338,7 @@ popGroups env b gs =
     { b: b1, evs: [ EvPop (length cleared) (length gs), EvChain chain ] <> (if att > 0 then [ EvAttack att ] else []) }
   where
   markPop g i = case cellIx g i of
-    Just c -> fromMaybe g (updateAt i (Just c { pop = true }) g)
+    Just c -> setAt i (Just c { pop = true }) g
     Nothing -> g
 
 -- | Drop up to `garbageDropMax` waiting garbage jellies, spread evenly over the columns;
@@ -352,12 +352,11 @@ dropGarbage b =
     order = map fst (sortBy (comparing snd) (map (\x -> Tuple x (r x)) (0 .. (cols - 1))))
     extra = take (n `mod` cols) order
     count x = n / cols + (if elem x extra then 1 else 0)
-    height g x = length (filter (\y -> isJust (cellAt g x y)) (0 .. (rows - 1)))
     addCol g x =
       let
-        h = height g x
+        lowest = landRow g x
         jitter = r (cols + x) * garbageJitter
-        add gg k = setCell x (rows - 1 - h - k) (newCell garb) { oy = -(toNumber rows) - jitter } gg
+        add gg k = setCell x (lowest - k) (newCell garb) { oy = -(toNumber rows) - jitter } gg
       in
         -- a range never is empty (0 .. -1 is [0, -1]), so ask first
         if count x == 0 then g else foldl add g (0 .. (count x - 1))
@@ -412,16 +411,15 @@ update env dt b0 =
       -- jellies fall into the gaps; once all have landed, see whether something pops
       Settle ->
         let
-          grid' = map (map (fallCell env.drop dt)) b.grid
-          b' = b { grid = grid' }
+          b' = b { grid = map (map (fallCell env.drop dt)) b.grid }
         in
-          if any (maybe false (\c -> c.oy < 0.0)) grid' then quiet b' else checkClear env b'
+          if any (maybe false (\c -> c.oy < 0.0)) b'.grid then quiet b' else checkClear env b'
       -- the vanishing ones are shown until their time is over, then the rest falls
       Pop ->
         let
-          t = b.popT + dt
+          b' = b { popT = b.popT + dt }
         in
-          if t >= env.pop then quiet (finishPop b { popT = t }) else quiet (b { popT = t })
+          quiet (if b'.popT >= env.pop then finishPop b' else b')
       _ -> quiet b
 
 -- | A jelly above its place falls faster and faster, and squashes when it lands.
@@ -450,16 +448,11 @@ fallTick env dt b0 =
   let
     gi = speed env b0
     b1 = if b0.soft && not (grounded b0) then b0 { lockT = 0.0 } else b0
-    -- one row of fall per `gi` of accumulated time
-    stepDown bb = bb { acc = bb.acc - gi }
     fallOne bb = bb { cur = map lowered bb.cur, score = bb.score + (if bb.soft then softDropPoints else 0) }
+    -- one row of fall per `gi` of accumulated time
     drop bb
       | bb.acc < gi = bb
-      | otherwise =
-          let
-            bb' = stepDown bb
-          in
-            drop (if grounded bb' then bb' else fallOne bb')
+      | otherwise = drop ((if grounded bb then bb else fallOne bb) { acc = bb.acc - gi })
     b2 = drop (b1 { acc = b1.acc + dt })
   in
     if grounded b2 then
@@ -505,7 +498,7 @@ think env dt b = case b.ai, b.cur, b.cpu of
 
 -- | Put a jelly in a cell. One above the top edge (`y` below 0) is dropped.
 setCell :: Int -> Int -> Cell -> Grid -> Grid
-setCell x y c g = fromMaybe g (updateAt (ix x y) (Just c) g)
+setCell x y c = setAt (ix x y) (Just c)
 
 -- | The colour of a cell that is known to hold a jelly.
 colourIx :: Grid -> Int -> Int

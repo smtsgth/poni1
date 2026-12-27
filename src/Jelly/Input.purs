@@ -9,7 +9,7 @@ module Jelly.Input (wireKeys, wireTouch, poll) where
 
 import Prelude
 
-import Data.Array (catMaybes, elem, length, mapWithIndex, updateAt, (!!))
+import Data.Array (catMaybes, elem, length, mapWithIndex, (!!))
 import Data.Foldable (for_)
 import Data.FoldableWithIndex (forWithIndex_)
 import Data.Maybe (Maybe(..), fromMaybe)
@@ -17,6 +17,7 @@ import Data.Tuple (Tuple(..))
 import Effect (Effect)
 import Effect.Ref as Ref
 import Jelly.App (App, forFirstHuman, padReleased, stopSoftDrop)
+import Jelly.Core (setAt)
 import Jelly.Dom (Pad)
 import Jelly.Dom as D
 import Jelly.Game (doInput, start, togglePause)
@@ -62,7 +63,7 @@ pollPads app dt = do
         when (not p.d && prev.buttons.d) (stopSoftDrop app i)
         repL <- repeat p.l prev.buttons.l prev.repL ALeft
         repR <- repeat p.r prev.buttons.r prev.repR ARight
-        Ref.modify_ (\xs -> fromMaybe xs (updateAt i { buttons: p, repL, repR } xs)) app.pads
+        Ref.modify_ (setAt i { buttons: p, repL, repR }) app.pads
     _ -> pure unit
 
 -- | Repeat left/right while a touch button is held.

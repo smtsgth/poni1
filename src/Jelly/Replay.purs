@@ -8,14 +8,14 @@ module Jelly.Replay
 
 import Prelude
 
-import Data.Array (all, find, length, modifyAt, range, snoc, (!!))
+import Data.Array (all, find, length, range, snoc, (!!))
 import Data.Foldable (foldl)
 import Data.Int (floor, fromString, toNumber)
 import Data.Maybe (Maybe(..), fromMaybe, isNothing, maybe)
 import Data.String (Pattern(..), joinWith, split)
 import Data.String.CodeUnits (singleton, toCharArray)
 import Jelly.Config (chainCounts, replayMoveShare)
-import Jelly.Core (Board, Grid, Pair, Phase(..), coloursOf, newCell, pairsOf, spawnX, spawnY)
+import Jelly.Core (Board, Grid, Pair, Phase(..), changeAt, coloursOf, newCell, pairsOf, spawnX, spawnY)
 import Jelly.Logic (Env, Ev(..), Step, lock, update)
 import Jelly.Records (BoardLog)
 
@@ -74,7 +74,7 @@ observe now evs b t0 =
 finalChains :: Tape -> Array Int
 finalChains t =
   if t.chain <= 0 then t.chains
-  else fromMaybe t.chains (modifyAt (min t.chain chainCounts - 1) (_ + 1) t.chains)
+  else changeAt (min t.chain chainCounts - 1) (_ + 1) t.chains
 
 -- | A grid as text: "." for an empty cell, else the colour's number.
 writeGrid :: Grid -> String
@@ -131,16 +131,14 @@ step env dt now log cur b
       let
         s = update env dt b
       in
-        if s.b.phase == Fall then { s: s { b = patched log cur.k s.b }, cursor: cur { since = now } }
-        else if not s.b.alive then { s: s { b = patched log cur.k s.b }, cursor: cur }
-        else { s, cursor: cur }
+        -- (garbage fell before the new pair appeared, or left no room for one)
+        { s: if s.b.phase == Fall || not s.b.alive then s { b = patched log cur.k s.b } else s
+        , cursor: if s.b.phase == Fall then cur { since = now } else cur
+        }
   | otherwise = case log.moves !! cur.k of
       Just m
         | now >= m.t ->
-            let
-              s = lock b { cur = map (_ { x = m.x, y = m.y, r = m.r }) b.cur, score = m.score }
-            in
-              { s, cursor: cur { k = cur.k + 1 } }
+            { s: lock b { cur = map (_ { x = m.x, y = m.y, r = m.r }) b.cur, score = m.score }, cursor: cur { k = cur.k + 1 } }
         | otherwise ->
             let
               f = toNumber (now - cur.since) / toNumber (max 1 (m.t - cur.since))

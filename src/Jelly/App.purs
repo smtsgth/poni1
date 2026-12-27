@@ -1,6 +1,6 @@
 -- | The running page's state, shared by the game flow, input and screens.
 module Jelly.App
-  ( App, Watching, G, newApp
+  ( App, Watching, G, GRow, newApp
   , PadSt, padReleased
   , follow, refresh, seatsInPlay, Own, loadOwn, loadSets, cpuNameAt, ruleOf, weightsOf, stylesOf, playsCard, envOf, ensurePairs
   , modifyBoard, stopSoftDrop, forFirstHuman
@@ -43,18 +43,20 @@ import Record (merge)
 type PadSt = { buttons :: Pad, repL :: Number, repR :: Number }
 
 -- | The choices (`Jelly.Settings`) and how the game stands.
-type G =
-  { | Choices
-      ( running :: Boolean
-      , paused :: Boolean
-      , elapsed :: Number -- ms since the game began
-      , keys :: Array Keys -- of each seat
-      , last :: Number -- when the last frame was drawn
-      , sideT :: Number -- ms since the side panel's numbers were last refreshed
-      , hold :: Maybe { act :: Action, t :: Number } -- touch button held down
-      , training :: Boolean -- the neural CPU is practising in the background
-      )
-  }
+type G = Record GRow
+
+-- | Its fields: every choice of the settings, and how the game stands.
+type GRow =
+  Choices
+    ( running :: Boolean
+    , paused :: Boolean
+    , elapsed :: Number -- ms since the game began
+    , keys :: Array Keys -- of each seat
+    , last :: Number -- when the last frame was drawn
+    , sideT :: Number -- ms since the side panel's numbers were last refreshed
+    , hold :: Maybe { act :: Action, t :: Number } -- touch button held down
+    , training :: Boolean -- the neural CPU is practising in the background
+    )
 
 -- | A replay being shown: where each board stands, how many times faster it runs, and what
 -- | follows once its end has been seen.

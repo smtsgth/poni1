@@ -7,11 +7,11 @@ module Jelly.Setup (wireControls) where
 
 import Prelude
 
-import Data.Array (elem, filter, mapWithIndex, null, updateAt, (!!), (..))
+import Data.Array (elem, filter, mapWithIndex, null, (!!), (..))
 import Data.Foldable (for_, traverse_)
 import Data.FoldableWithIndex (forWithIndex_)
 import Data.Int (fromString, round)
-import Data.Maybe (Maybe(..), fromMaybe, isJust)
+import Data.Maybe (Maybe(..), isJust)
 import Data.Number as Number
 import Data.Tuple (Tuple(..))
 import Effect (Effect)
@@ -19,6 +19,7 @@ import Effect.Ref as Ref
 import Jelly.App (App, G, draw, follow, randomTheme, seatsInPlay)
 import Jelly.Backgrounds (names, setPage, tileAt)
 import Jelly.Config (alarmRange, chainCounts, fallRange, maxMinChain, maxPlayers, neuralLevel, noMinChain, popRange, replaySpeeds, thinkBest, thinkLight, volumeRange, waitRange)
+import Jelly.Core (setAt)
 import Jelly.CpuCards (chooseWeights, wireCpus, wireNeural, wireSeatMenus)
 import Jelly.Dom as D
 import Jelly.Game (build, start, togglePause, watch)
@@ -52,13 +53,13 @@ wireControls app set = do
 wireSetup :: App -> G -> Effect Unit
 wireSetup app g = do
   segment (map (\n -> Tuple (Id.playersButton n) n) (1 .. maxPlayers)) g.players \n -> do
-    choose app S.playersChoice (\x -> _ { players = x }) n
+    choose @"players" app S.playersChoice n
     build app
   wholeSliderId Id.minChain Id.minChainLabel
     { range: wholeRange noMinChain maxMinChain
     , start: g.minChain
     , say: \n -> if n == noMinChain then T.noRule else T.ruleChoice n
-    , move: choose app S.minChainChoice (\x -> _ { minChain = x })
+    , move: choose @"minChain" app S.minChainChoice
     }
   for_ [ Id.start, Id.again ] \id -> D.onClickId id (start app)
   for_ [ Id.back, Id.menu, Id.quit ] \id -> D.onClickId id (showSetup app)
@@ -92,8 +93,8 @@ renderSeats app seats = do
 setSeat :: App -> Int -> { seat :: Seat, set :: Maybe Int } -> Effect Unit
 setSeat app i chosen = do
   g <- Ref.read app.g
-  choose app S.seatsChoice (\x -> _ { seats = x }) (fromMaybe g.seats (updateAt i chosen.seat g.seats))
-  choose app S.seatSetsChoice (\x -> _ { seatSets = x }) (fromMaybe g.seatSets (updateAt i chosen.set g.seatSets))
+  choose @"seats" app S.seatsChoice (setAt i chosen.seat g.seats)
+  choose @"seatSets" app S.seatSetsChoice (setAt i chosen.set g.seatSets)
   build app
 
 -- | Say what the chosen 連鎖縛り does (nothing when there is none), and when the neural CPUs do
@@ -192,20 +193,20 @@ renderTotals t = do
 wireSpeeds :: App -> G -> Effect Unit
 wireSpeeds app g = do
   segment [ Tuple Id.gridOn true, Tuple Id.gridOff false ] g.grid \on -> do
-    choose app S.gridChoice (\x -> _ { grid = x }) on
+    choose @"grid" app S.gridChoice on
     -- a paused game is not drawn each frame, so show the change now
     D.nowMs >>= draw app
   sliderId Id.popSlider Id.popLabel
-    { range: popRange, start: g.pop, say: inSeconds, move: choose app S.popChoice (\x -> _ { pop = x }) }
+    { range: popRange, start: g.pop, say: inSeconds, move: choose @"pop" app S.popChoice }
   sliderId Id.fallSlider Id.fallLabel
-    { range: fallRange, start: g.drop, say: inSeconds, move: choose app S.dropChoice (\x -> _ { drop = x }) }
+    { range: fallRange, start: g.drop, say: inSeconds, move: choose @"drop" app S.dropChoice }
   sliderId Id.waitSlider Id.waitLabel
-    { range: waitRange, start: g.wait, say: T.millis <<< round, move: choose app S.waitChoice (\x -> _ { wait = x }) }
+    { range: waitRange, start: g.wait, say: T.millis <<< round, move: choose @"wait" app S.waitChoice }
   wholeSliderId Id.alarmSlider Id.alarmLabel
-    { range: alarmRange, start: g.alarm, say: T.alarmFrom, move: choose app S.alarmChoice (\x -> _ { alarm = x }) }
-  segment (map (\k -> Tuple (Id.thinkButton k) k) (thinkLight .. thinkBest)) g.think (choose app S.thinkChoice (\x -> _ { think = x }))
-  segment [ Tuple Id.chainsOn true, Tuple Id.chainsOff false ] g.chains (choose app S.chainsChoice (\x -> _ { chains = x }))
-  segment [ Tuple Id.quickOn false, Tuple Id.quickOff true ] g.quick (choose app S.quickChoice (\x -> _ { quick = x }))
+    { range: alarmRange, start: g.alarm, say: T.alarmFrom, move: choose @"alarm" app S.alarmChoice }
+  segment (map (\k -> Tuple (Id.thinkButton k) k) (thinkLight .. thinkBest)) g.think (choose @"think" app S.thinkChoice)
+  segment [ Tuple Id.chainsOn true, Tuple Id.chainsOff false ] g.chains (choose @"chains" app S.chainsChoice)
+  segment [ Tuple Id.quickOn false, Tuple Id.quickOff true ] g.quick (choose @"quick" app S.quickChoice)
   where
   inSeconds ms = T.seconds (Number.round (ms / 10.0) / 100.0)
 
@@ -223,13 +224,13 @@ wireBackgrounds app g = do
         Nothing -> do
           t <- randomTheme
           Ref.modify_ (_ { theme = t }) app.g
-          choose app S.randomThemeChoice (\x -> _ { randomTheme = x }) true
+          choose @"randomTheme" app S.randomThemeChoice true
   -- the stylesheet puts the pattern under the boards and the settings (`css/tiles.css`)
   follow app (_.theme <$> Ref.read app.g) (D.bodyAttr "data-tile" <<< tileAt)
   setPage g.page
   menu Id.pageBackground (mapWithIndex (\i n -> { value: show i, label: n }) names) (show g.page) \v ->
     for_ (fromString v) \i -> do
-      choose app S.pageChoice (\x -> _ { page = x }) i
+      choose @"page" app S.pageChoice i
       setPage i
 
 -- | The music (all songs, one, or none, with each song's length) and the two volumes.

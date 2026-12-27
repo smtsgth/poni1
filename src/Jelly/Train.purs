@@ -16,14 +16,14 @@ module Jelly.Train
 
 import Prelude
 
-import Data.Array (filter, find, foldl, length, mapMaybe, mapWithIndex, replicate, snoc, updateAt, (!!), (..))
+import Data.Array (filter, find, foldl, length, mapMaybe, mapWithIndex, replicate, snoc, (!!), (..))
 import Data.Foldable (sum)
 import Data.Int (floor, round, toNumber)
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Number (abs)
 import Jelly.AI (Brain, learn, teacherWorth)
 import Jelly.Config (alarmAt, battleLimitMs, fallMs, memoryMax, neuralLevel, noMinChain, ordinaryTraits, popMs, practiceStepMs, replayedSteps, straying, teacherLevel, thinkLight, valueLimit)
-import Jelly.Core (Board, Experience, Pair, pairFrom, randoms)
+import Jelly.Core (Board, Experience, Pair, pairFrom, randoms, setAt)
 import Jelly.Logic (Env, Ev(..), newBoard, pairAt, resetBoard, update)
 import Jelly.Net (Net)
 import Jelly.Net as Net
@@ -146,7 +146,7 @@ remember e s = s { net = net, memory = memory, seen = s.seen + 1 }
   old k = s.memory !! ((s.seen * replayStride + k * replayOffset) `mod` max 1 (length s.memory))
   again = mapMaybe old (1 .. replayedSteps)
   net = foldl (\n x -> learn s.rate x n) (learn s.rate e s.net) again
-  memory = if length s.memory < memoryMax then snoc s.memory e else fromMaybe s.memory (updateAt (s.seen `mod` memoryMax) e s.memory)
+  memory = if length s.memory < memoryMax then snoc s.memory e else setAt (s.seen `mod` memoryMax) e s.memory
 
 -- ---- lessons from the teacher ----
 
@@ -183,7 +183,7 @@ collectValues own net seed ms = go start (map (const 0) start.boards) []
             in Just { f, v: max (-valueLimit) (min valueLimit (teacherWorth f res nx)) }
           _ -> Nothing
       in
-        { seen: fromMaybe acc.seen (updateAt b.idx b.qi acc.seen), out: acc.out <> mapMaybe judge moves }
+        { seen: setAt b.idx b.qi acc.seen, out: acc.out <> mapMaybe judge moves }
     _, _ -> acc
 
 -- | Teach the network, `passes` times over, to answer what the teacher thinks a board is worth
