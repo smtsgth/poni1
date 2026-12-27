@@ -9,7 +9,7 @@ import Prelude
 
 import Data.Array (elem, filter, length, mapWithIndex, null, updateAt, zip, (!!), (..))
 import Data.Foldable (for_, traverse_)
-import Data.Int (fromString, round, toNumber)
+import Data.Int (fromString, round)
 import Data.Maybe (Maybe(..), fromMaybe, isJust)
 import Data.Number as Number
 import Data.Tuple (Tuple(..))
@@ -33,7 +33,7 @@ import Jelly.Sound as A
 import Jelly.SoundMix (volumeTest)
 import Jelly.Text as T
 import Jelly.View (Panel(..), placeSettings, recordsTab, showPanel, showTab, tabs)
-import Jelly.Widgets (buttonRow, choose, menu, plainButton, segment, setRange, sliderId)
+import Jelly.Widgets (buttonRow, choose, menu, plainButton, segment, setRange, sliderId, wholeRange, wholeSliderId)
 
 -- | Connect everything.
 wireControls :: App -> Settings -> Effect Unit
@@ -55,11 +55,11 @@ wireSetup app g = do
     choose app S.playersChoice (\x -> _ { players = x }) n
     renderSetup app
     build app
-  sliderId Id.minChain Id.minChainLabel
-    { range: { lo: toNumber noMinChain, hi: toNumber maxMinChain, step: 1.0 }
-    , start: toNumber g.minChain
-    , say: \x -> let n = round x in if n == noMinChain then T.noRule else T.ruleChoice n
-    , move: \x -> choose app S.minChainChoice (\n -> _ { minChain = n }) (round x) *> renderNotes app
+  wholeSliderId Id.minChain Id.minChainLabel
+    { range: wholeRange noMinChain maxMinChain
+    , start: g.minChain
+    , say: \n -> if n == noMinChain then T.noRule else T.ruleChoice n
+    , move: \n -> choose app S.minChainChoice (\x -> _ { minChain = x }) n *> renderNotes app
     }
   for_ [ Id.start, Id.again ] \id -> D.onClickId id (start app)
   for_ [ Id.back, Id.menu, Id.quit ] \id -> D.onClickId id (showSetup app)
@@ -120,9 +120,7 @@ showSetup app = do
   Ref.modify_ (_ { running = false, paused = false }) app.g
   replayed <- isJust <$> Ref.read app.watching
   -- after a replay the boards are those of the replayed game
-  when replayed do
-    D.setHiddenId Id.speedBox true
-    build app
+  when replayed (build app)
   A.resume
   D.setHiddenId Id.pauseOverlay true
   placeSettings false
@@ -151,13 +149,8 @@ wireRecords app = do
   speeds <- D.byId Id.speedButtons
   pressSpeed <- buttonRow speeds (map (\n -> Tuple (T.replaySpeed n) n) replaySpeeds) Nothing \n ->
     Ref.modify_ (map (_ { speed = n })) app.watching
-  for_ [ Id.start, Id.again ] \id -> D.onClickId id (D.setHiddenId Id.speedBox true)
-  -- a replay starts at the plain speed
-  D.onClickId Id.recordList do
-    watching <- Ref.read app.watching
-    for_ watching \w -> do
-      D.setHiddenId Id.speedBox false
-      pressSpeed w.speed
+  -- a click in the list may have started a replay, which has a speed of its own
+  D.onClickId Id.recordList (Ref.read app.watching >>= traverse_ (pressSpeed <<< _.speed))
 
 -- | The best games of people or of CPUs by one measure, and the totals of all their games.
 renderRanking :: App -> Records.Who -> Records.Category -> Effect Unit
@@ -214,8 +207,8 @@ wireSpeeds app g = do
     { range: fallRange, start: g.drop, say: inSeconds, move: choose app S.dropChoice (\x -> _ { drop = x }) }
   sliderId Id.waitSlider Id.waitLabel
     { range: waitRange, start: g.wait, say: T.millis <<< round, move: choose app S.waitChoice (\x -> _ { wait = x }) }
-  sliderId Id.alarmSlider Id.alarmLabel
-    { range: alarmRange, start: toNumber g.alarm, say: T.alarmFrom <<< round, move: choose app S.alarmChoice (\x -> _ { alarm = x }) <<< round }
+  wholeSliderId Id.alarmSlider Id.alarmLabel
+    { range: alarmRange, start: g.alarm, say: T.alarmFrom, move: choose app S.alarmChoice (\x -> _ { alarm = x }) }
   segment (map (\k -> Tuple (Id.thinkButton k) k) (thinkLight .. thinkBest)) g.think \k -> do
     choose app S.thinkChoice (\x -> _ { think = x }) k
     renderNotes app

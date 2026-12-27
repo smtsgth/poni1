@@ -27,7 +27,7 @@ import Jelly.Players (Seat(..), cpuName, isOrdinary, seatChoice, seatChoices)
 import Jelly.Practice (addBrain, endPractice, imitate, keep, offerWeights, practice, progress, useBrain)
 import Jelly.Settings as S
 import Jelly.Text as T
-import Jelly.Widgets (buttonRow, choose, helpButton, hideBubble, plainButton, segment, showBubble, slider, sliderId)
+import Jelly.Widgets (buttonRow, choose, helpButton, hideBubble, plainButton, segment, showBubble, slider, wholeRange, wholeSliderId)
 
 -- ---- the ordinary CPUs' card ----
 
@@ -222,18 +222,18 @@ wireTrainer app = do
     saveLearn (not m.learn)
     keep app (_ { learn = not m.learn })
   games <- Ref.new (countAt gamesStart)
-  sliderId Id.nnCountSlider Id.nnCountLabel
-    { range: gamesRange, start: toNumber gamesStart, say: T.gameCount <<< countAt <<< round, move: \x -> Ref.write (countAt (round x)) games }
+  wholeSliderId Id.nnCountSlider Id.nnCountLabel
+    { range: gamesRange, start: gamesStart, say: T.gameCount <<< countAt, move: \pos -> Ref.write (countAt pos) games }
   -- a worker for each processor is what a machine can keep busy
   usual <- min maxWorkers <$> cores
   let atOnceSaved = S.atOnceChoice usual
   start <- S.get atOnceSaved
   atOnce <- Ref.new start
-  sliderId Id.nnAtOnceSlider Id.nnAtOnceLabel
-    { range: { lo: 1.0, hi: toNumber maxWorkers, step: 1.0 }
-    , start: toNumber start
-    , say: \x -> T.gamesAtOnce { usual, n: round x }
-    , move: \x -> Ref.write (round x) atOnce *> S.save atOnceSaved (round x)
+  wholeSliderId Id.nnAtOnceSlider Id.nnAtOnceLabel
+    { range: wholeRange 1 maxWorkers
+    , start
+    , say: \n -> T.gamesAtOnce { usual, n }
+    , move: \n -> Ref.write n atOnce *> S.save atOnceSaved n
     }
   size <- Ref.new practiceSizeMin
   segment (map (\k -> Tuple (Id.nnPracticeSize k) k) (practiceSizeMin .. maxPlayers)) practiceSizeMin (_ `Ref.write` size)

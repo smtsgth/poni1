@@ -213,6 +213,7 @@ setOut app bs vs = do
   watching <- isJust <$> Ref.read app.watching
   D.bodyClass "multi" (length bs > 1)
   D.bodyClass "watching" watching
+  D.setHiddenId Id.speedBox (not watching)
   applyTile app
   relayout app
 

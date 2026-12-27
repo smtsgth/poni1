@@ -2,13 +2,14 @@
 -- | and the bubble that explains a setting. `Jelly.Setup` and `Jelly.CpuCards` use them.
 module Jelly.Widgets
   ( choose, segment, buttonRow, plainButton
-  , Slider, slider, sliderId, setRange, menu
+  , Slider, SliderOf, slider, sliderId, wholeSliderId, wholeRange, setRange, menu
   , helpButton, showBubble, hideBubble
   ) where
 
 import Prelude
 
 import Data.Foldable (for_)
+import Data.Int (round, toNumber)
 import Data.Maybe (Maybe)
 import Data.Number as Number
 import Data.Number.Format (toString)
@@ -55,7 +56,9 @@ plainButton = D.create "button" [ Tuple "type" "button" ]
 
 -- | What a slider offers, where it stands at first, how the label beside it says that, and
 -- | what a move does.
-type Slider = { range :: Range, start :: Number, say :: Number -> String, move :: Number -> Effect Unit }
+type Slider = SliderOf Number
+
+type SliderOf a = { range :: Range, start :: a, say :: a -> String, move :: a -> Effect Unit }
 
 -- | Connect a slider and its label, two elements of the page.
 slider :: D.Element -> D.Element -> Slider -> Effect Unit
@@ -70,6 +73,15 @@ sliderId id labelId s = do
   el <- D.byId id
   label <- D.byId labelId
   slider el label s
+
+-- | The same for whole numbers.
+wholeSliderId :: String -> String -> SliderOf Int -> Effect Unit
+wholeSliderId id labelId s = sliderId id labelId
+  { range: s.range, start: toNumber s.start, say: s.say <<< round, move: s.move <<< round }
+
+-- | Every whole number from one to another.
+wholeRange :: Int -> Int -> Range
+wholeRange lo hi = { lo: toNumber lo, hi: toNumber hi, step: 1.0 }
 
 -- | Give a slider its limits and its value (in this order, or the browser would clamp it).
 setRange :: D.Element -> Range -> Number -> Effect Unit
