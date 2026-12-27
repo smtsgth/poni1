@@ -59,7 +59,7 @@
   "practiceStopped": "自己対戦学習をとめました",
   "learningReset": "学習をリセットしました",
   "deleted": "削除しました",
-  "backupName": "ponipoyo-brains",
+  "backupName": "neural-weights-all",
   "savedAll": "保存されている重みをすべてファイルに保存しました",
   "noWeightsInFile": "読み込めるニューラルネットワークがファイルにありません",
   "practicePointsBreak": " 対 ",

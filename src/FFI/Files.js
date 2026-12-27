@@ -1,7 +1,8 @@
 // Weight files: JSON and safetensors, read and written in the browser.
 // --- network files: plain JSON, readable by other tools -------------------
-// How the formats are named inside the files: one brain, and several.
-const ONE = "purujelly-brain", MANY = "purujelly-brains";
+// How the formats are named inside the files: one brain, and several. It is for people to read:
+// a file is told by what is in it, so those with the names of earlier versions can be read too.
+const ONE = "neural-weights", MANY = "neural-weights-list";
 // Whether a value is a real number (a file from elsewhere may hold anything).
 const finite = v => typeof v === "number" && isFinite(v);
 // Whether it is a list of exactly n such numbers.

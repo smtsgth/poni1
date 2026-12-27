@@ -142,15 +142,15 @@ place key n = { key, read: \s -> let i = fromMaybe 0 (fromString s) in if i >= 0
 
 -- | The high score of playing alone.
 hiChoice :: Choice Int
-hiChoice = whole "jelly-hi" 0 top 0
+hiChoice = whole "hi" 0 top 0
 
 -- | How many boards a game has.
 playersChoice :: Choice Int
-playersChoice = whole "jelly-n" 1 maxPlayers 1
+playersChoice = whole "n" 1 maxPlayers 1
 
 -- | The seat codes, comma-separated.
 seatsChoice :: Choice (Array Seat)
-seatsChoice = { key: "jelly-slots2", read, write: joinWith "," <<< map seatCode }
+seatsChoice = { key: "slots2", read, write: joinWith "," <<< map seatCode }
   where
   read s =
     let
@@ -162,11 +162,11 @@ seatsChoice = { key: "jelly-slots2", read, write: joinWith "," <<< map seatCode 
 -- | The numbers of the weights (`Jelly.Brains`), comma-separated, with nothing where none are
 -- | chosen.
 weightsChoice :: Choice (Array (Maybe Int))
-weightsChoice = perSeat "jelly-seatnn"
+weightsChoice = perSeat "seatnn"
 
 -- | The numbers of the kept sets of settings (from 0), in the same way.
 seatSetsChoice :: Choice (Array (Maybe Int))
-seatSetsChoice = perSeat "jelly-seatcpu"
+seatSetsChoice = perSeat "seatcpu"
 
 -- | A number, or none, for each of the four seats.
 perSeat :: String -> Choice (Array (Maybe Int))
@@ -176,15 +176,15 @@ perSeat key = { key, read, write: joinWith "," <<< map (maybe "" show) }
 
 -- | 連鎖縛り, off at first.
 minChainChoice :: Choice Int
-minChainChoice = whole "jelly-minchain" noMinChain maxMinChain noMinChain
+minChainChoice = whole "minchain" noMinChain maxMinChain noMinChain
 
 -- | The board's pattern, by its place in the menu.
 themeChoice :: Choice Int
-themeChoice = place "jelly-tile" (length tiles)
+themeChoice = place "tile" (length tiles)
 
 -- | Whether the board's pattern stays or changes with every game.
 randomThemeChoice :: Choice Boolean
-randomThemeChoice = { key: "jelly-bgmode", read: (_ == randomTile), write: if _ then randomTile else fixedTile }
+randomThemeChoice = { key: "bgmode", read: (_ == randomTile), write: if _ then randomTile else fixedTile }
 
 -- | How "stays" is written.
 fixedTile :: String
@@ -200,55 +200,55 @@ saveTheme t = save themeChoice t *> save randomThemeChoice false
 
 -- | The page's picture, by its place in the menu.
 pageChoice :: Choice Int
-pageChoice = place "jelly-pagebg" (length names)
+pageChoice = place "pagebg" (length names)
 
 -- | Dots on the board.
 gridChoice :: Choice Boolean
-gridChoice = switch "jelly-grid" true
+gridChoice = switch "grid" true
 
 -- | How long cleared jellies take to vanish.
 popChoice :: Choice Number
-popChoice = amount "jelly-pop" popRange popMs
+popChoice = amount "pop" popRange popMs
 
 -- | How long settling jellies take to fall a row.
 dropChoice :: Choice Number
-dropChoice = amount "jelly-drop" fallRange fallMs
+dropChoice = amount "drop" fallRange fallMs
 
 -- | CPUs without any pause.
 quickChoice :: Choice Boolean
-quickChoice = switch "jelly-quick" false
+quickChoice = switch "quick" false
 
 -- | The extra pause of CPUs.
 waitChoice :: Choice Number
-waitChoice = amount "jelly-wait" waitRange 0.0
+waitChoice = amount "wait" waitRange 0.0
 
 -- | How hard the neural CPU thinks.
 thinkChoice :: Choice Int
-thinkChoice = whole "jelly-think" thinkLight thinkBest thinkLight
+thinkChoice = whole "think" thinkLight thinkBest thinkLight
 
 -- | Whether the tactics CPU goes for long chains.
 chainsChoice :: Choice Boolean
-chainsChoice = switch "jelly-chains" true
+chainsChoice = switch "chains" true
 
 -- | From how much announced garbage a CPU that holds chains back pops.
 alarmChoice :: Choice Int
-alarmChoice = whole "jelly-alarm" (round alarmRange.lo) (round alarmRange.hi) alarmAt
+alarmChoice = whole "alarm" (round alarmRange.lo) (round alarmRange.hi) alarmAt
 
 -- | How many practice games run side by side: `usual`, what suits the machine, until it is chosen.
 atOnceChoice :: Int -> Choice Int
-atOnceChoice usual = whole "jelly-atonce" 1 maxWorkers usual
+atOnceChoice usual = whole "atonce" 1 maxWorkers usual
 
 -- | The music: all songs, one of them, or none.
 bgmChoice :: Choice Bgm
-bgmChoice = { key: "jelly-bgm", read: parseBgm, write: bgmCode }
+bgmChoice = { key: "bgm", read: parseBgm, write: bgmCode }
 
 -- | The volume of the music.
 volumeChoice :: Choice Number
-volumeChoice = amount "jelly-vol" volumeRange defaultVolume
+volumeChoice = amount "vol" volumeRange defaultVolume
 
 -- | The volume of the sound effects.
 sfxVolumeChoice :: Choice Number
-sfxVolumeChoice = amount "jelly-sfxvol" volumeRange defaultSfxVolume
+sfxVolumeChoice = amount "sfxvol" volumeRange defaultSfxVolume
 
 -- ---- how the ordinary CPUs play ----
 
@@ -303,19 +303,19 @@ knobs =
 
 -- | Which of the kept sets is chosen (to be saved to or called up), and their names.
 slotChoice :: Choice Int
-slotChoice = whole "jelly-cpus-slot" 0 (cpuSlots - 1) 0
+slotChoice = whole "cpus-slot" 0 (cpuSlots - 1) 0
 
 -- | The name of a set. An empty one goes back to the name it had at first.
 slotNameChoice :: Int -> Choice String
 slotNameChoice slot =
-  { key: "jelly-cpus-name-" <> show (slot + 1)
+  { key: "cpus-name-" <> show (slot + 1)
   , read: \s -> if trim s == "" then T.cpuSlotName (slot + 1) else take cpuSlotNameMax (trim s)
   , write: identity
   }
 
 -- | How they play now.
 currentStylesChoice :: Choice (Array Traits)
-currentStylesChoice = (stylesChoice 0) { key = "jelly-cpus-now" }
+currentStylesChoice = (stylesChoice 0) { key = "cpus-now" }
 
 -- | Whether anything has been saved to a set.
 hasStyles :: Int -> Effect Boolean
@@ -330,7 +330,7 @@ savedSets = do
 -- | A set of how each of them plays. Only what is not as usual is stored, by name ("delay:300,aim:5"),
 -- | with a semicolon between the strengths; so a name no longer known does no harm.
 stylesChoice :: Int -> Choice (Array Traits)
-stylesChoice slot = { key: if slot == 0 then "jelly-cpus" else "jelly-cpus-" <> show (slot + 1), read, write }
+stylesChoice slot = { key: if slot == 0 then "cpus" else "cpus-" <> show (slot + 1), read, write }
   where
   read s =
     let parts = split (Pattern ";") s

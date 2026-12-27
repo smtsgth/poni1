@@ -303,11 +303,11 @@ onPage { app, job } players first = game first
 -- | Where the longest chain found while practising the brain `id`, and the slot holding
 -- | the network that made it, are stored.
 bestChainKey :: Int -> String
-bestChainKey id = "jelly-bestchain-" <> show id
+bestChainKey id = "bestchain-" <> show id
 
 -- | Where the number of the brain that keeps a brain's best network is stored.
 bestSlotKey :: Int -> String
-bestSlotKey id = "jelly-bestslot-" <> show id
+bestSlotKey id = "bestslot-" <> show id
 
 -- | One more worker tries the network every `trialEvery` games, and the network with the
 -- | longest chain so far is kept in a slot of its own.

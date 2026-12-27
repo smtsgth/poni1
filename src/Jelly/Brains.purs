@@ -4,16 +4,16 @@
 -- | Brain number 0 is built into the app (`Jelly.Preset`): it is not stored, and it is never
 -- | changed (play does not teach it; training and copying work on a copy).
 -- |
--- | What is kept in the browser's local storage:
--- |   jelly-nn-ids          the brain numbers, comma-separated
--- |   jelly-nn-<id>         the brain, as base64 text of a safetensors file
--- |   jelly-nn-name-<id>    its name, as earlier versions kept it
--- |   jelly-nn-cur          the number of the brain in use
--- |   jelly-nnlearn         "1" if play teaches the brain (one setting for all brains; off
+-- | What is kept in the browser's local storage (`Dom.storeSet` puts a prefix before each name):
+-- |   nn-ids                the brain numbers, comma-separated
+-- |   nn-<id>               the brain, as base64 text of a safetensors file
+-- |   nn-name-<id>          its name, as earlier versions kept it
+-- |   nn-cur                the number of the brain in use
+-- |   nnlearn               "1" if play teaches the brain (one setting for all brains; off
 -- |                         unless chosen, as play weakens trained weights)
--- |   jelly-nnlearn-reset   "1" once the setting saved by earlier versions (on by itself)
+-- |   nnlearn-reset         "1" once the setting saved by earlier versions (on by itself)
 -- |                         has been turned off
--- |   jelly-builtin         "1" once the built-in weights have been made the brain in use
+-- |   builtin               "1" once the built-in weights have been made the brain in use
 -- | Older versions stored the network as JSON or as one line of numbers; `loadStored` still
 -- | reads those. Networks with fewer inputs than this game uses are widened (`Net.widen`).
 module Jelly.Brains
@@ -50,35 +50,35 @@ type Slot = { id :: Int, name :: String, games :: Int }
 
 -- | Where the list of brain numbers, the number in use and the other settings are stored.
 idsKey :: String
-idsKey = "jelly-nn-ids"
+idsKey = "nn-ids"
 
 -- | The number of the brain in use.
 currentKey :: String
-currentKey = "jelly-nn-cur"
+currentKey = "nn-cur"
 
 -- | Whether play teaches the brain in use.
 learnKey :: String
-learnKey = "jelly-nnlearn"
+learnKey = "nnlearn"
 
 -- | Set once the setting that earlier versions switched on by themselves has been undone.
 learnResetKey :: String
-learnResetKey = "jelly-nnlearn-reset"
+learnResetKey = "nnlearn-reset"
 
 -- | Set once the built-in brain has been made the one in use.
 builtinKey :: String
-builtinKey = "jelly-builtin"
+builtinKey = "builtin"
 
 -- | The one brain of the earliest versions.
 oldNetKey :: String
-oldNetKey = "jelly-nn"
+oldNetKey = "nn"
 
 -- | A brain itself: its network and games.
 slotKey :: Int -> String
-slotKey id = "jelly-nn-" <> show id
+slotKey id = "nn-" <> show id
 
 -- | A brain's name, as earlier versions kept it apart.
 nameKey :: Int -> String
-nameKey id = "jelly-nn-name-" <> show id
+nameKey id = "nn-name-" <> show id
 
 -- | The number of the built-in brain; the numbers of stored brains start at 1.
 builtinId :: Int

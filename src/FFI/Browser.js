@@ -13,7 +13,7 @@ export const gamepads = () => { try { return Array.from(navigator.getGamepads ? 
 let release = null;
 export const keepAwake = () => {
   if (release || !navigator.locks) return;
-  navigator.locks.request("purujelly-practice", () => new Promise(done => { release = done; })).catch(() => {});
+  navigator.locks.request("neural-practice", () => new Promise(done => { release = done; })).catch(() => {});
 };
 export const letSleep = () => { if (release) { release(); release = null; } };
 

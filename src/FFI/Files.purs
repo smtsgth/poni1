@@ -17,10 +17,10 @@ type Weights = { inp :: Int, hid :: Int, w1 :: Array Number, b1 :: Array Number,
 -- | What is kept of a brain: its name, games and network.
 type Brain = { name :: String, games :: Int, net :: Weights }
 
--- | One brain as JSON text for a file (format "purujelly-brain").
+-- | One brain as JSON text for a file (format "neural-weights").
 foreign import brainJson :: forall r. { name :: String, games :: Int, net :: Weights | r } -> String
 
--- | Several brains as one JSON text (format "purujelly-brains").
+-- | Several brains as one JSON text (format "neural-weights-list").
 foreign import brainsJson :: Array Brain -> String
 
 -- | The brains in a JSON text, one or many; anything malformed is left out.

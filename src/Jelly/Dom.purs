@@ -18,7 +18,7 @@ module Jelly.Dom
   , on, onClickId, onChange, onInput, onKeyDown, onKeyUp, onHold, onPointerDown, onResize, onWindow, onPoint, onPress, onHeldSlider, onAnyInput, onWheel
   -- window, timing, storage
   , windowSize, bounds, cssNumber, animate, nowMs, every, after
-  , storeGet, storeSet, storeRemove, flagText, isFlagOn, readOr
+  , storeGet, storeSet, storeRemove, adoptStore, flagText, isFlagOn, readOr
   -- game controllers
   , Pad, padIdle, gamepad
   ) where
@@ -26,13 +26,14 @@ module Jelly.Dom
 import Prelude
 
 import Control.Monad.Except (runExcept)
-import Data.Array (zip, (!!))
+import Data.Array (mapMaybe, range, zip, (!!))
 import Data.DateTime.Instant (unInstant)
-import Data.Either (Either(..), either)
+import Data.Either (Either(..), either, isLeft)
 import Data.Foldable (any, for_, traverse_)
 import Data.Int (toNumber)
-import Data.Maybe (Maybe(..), maybe)
+import Data.Maybe (Maybe(..), isNothing, maybe)
 import Data.Newtype (unwrap)
+import Data.String (Pattern(..), stripPrefix)
 import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..))
 import Effect (Effect)
@@ -62,7 +63,8 @@ import Web.HTML.HTMLInputElement as HI
 import Web.HTML.HTMLSelectElement as HS
 import Web.HTML.Window (document, innerHeight, innerWidth, localStorage, requestAnimationFrame)
 import Web.HTML.Window as Win
-import Web.Storage.Storage (getItem, removeItem, setItem)
+import Web.Storage.Storage (getItem, key, removeItem, setItem)
+import Web.Storage.Storage as Storage
 import Web.UIEvent.KeyboardEvent as KE
 import Web.UIEvent.MouseEvent as ME
 import Web.UIEvent.WheelEvent as WE
@@ -372,10 +374,37 @@ every ms f = void (Timer.setInterval ms f)
 after :: Int -> Effect Unit -> Effect Unit
 after ms f = void (Timer.setTimeout ms f)
 
+-- | What every name in the browser's storage begins with, as other pages of the same site share
+-- | it. It says what kind of game this is and not what the game is called, which may change.
+storePrefix :: String
+storePrefix = "drop4-"
+
+-- | What the names began with in earlier versions.
+oldStorePrefix :: String
+oldStorePrefix = "jelly-"
+
+-- | Bring what earlier versions saved under their names to the names of now, one by one, so that
+-- | no more room is needed than there was. What is there under a new name already is newer and
+-- | stays; the old one is then left alone. To be done before anything is read.
+adoptStore :: Effect Unit
+adoptStore = void $ try do
+  store <- window >>= localStorage
+  n <- Storage.length store
+  names <- traverse (_ `key` store) (range 0 (n - 1))
+  for_ (mapMaybe (_ >>= stripPrefix (Pattern oldStorePrefix)) names) \name -> do
+    let old = oldStorePrefix <> name
+    text <- getItem old store
+    there <- getItem (storePrefix <> name) store
+    for_ text \t -> when (isNothing there) do
+      removeItem old store
+      done <- try (setItem (storePrefix <> name) t store)
+      -- (if it cannot be written, nothing is lost)
+      when (isLeft done) (setItem old t store)
+
 -- | The saved text for a key, or the default when there is none or storage is not allowed.
 storeGet :: String -> String -> Effect String
 storeGet k d = do
-  r <- try (window >>= localStorage >>= getItem k)
+  r <- try (window >>= localStorage >>= getItem (storePrefix <> k))
   pure case r of
     Right (Just v) -> v
     _ -> d
@@ -390,11 +419,11 @@ isFlagOn = (_ == "1")
 
 -- | Save text under a key; a failure (storage full or not allowed) is ignored.
 storeSet :: String -> String -> Effect Unit
-storeSet k v = void $ try (window >>= localStorage >>= setItem k v)
+storeSet k v = void $ try (window >>= localStorage >>= setItem (storePrefix <> k) v)
 
 -- | Forget what is saved under a key.
 storeRemove :: String -> Effect Unit
-storeRemove k = void $ try (window >>= localStorage >>= removeItem k)
+storeRemove k = void $ try (window >>= localStorage >>= removeItem (storePrefix <> k))
 
 -- ---- game controllers ----
 

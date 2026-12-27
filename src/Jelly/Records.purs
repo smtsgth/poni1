@@ -89,12 +89,12 @@ emptyTotals = { games: 0, wins: 0, losses: 0, popped: 0, sent: 0, clears: 0, sec
 -- | Where the records of people, and of CPUs, are stored.
 recordsKey :: Who -> String
 recordsKey = case _ of
-  People -> "jelly-records"
-  Cpus -> "jelly-records-cpu"
+  People -> "records"
+  Cpus -> "records-cpu"
 
 -- | Where the replay of a game is stored, by the game's number.
 replayKey :: Int -> String
-replayKey id = "jelly-replay-" <> show id
+replayKey id = "replay-" <> show id
 
 -- | Read the records of people or of CPUs (empty ones if there are none).
 load :: Who -> Effect Records

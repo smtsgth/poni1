@@ -35,10 +35,11 @@ frame app now = do
   unless g.paused (draw app now)
   refresh app
 
--- | Read what is stored, connect the controls, set out the boards and start the frames. The game
+-- | Read what is stored (under the names of now), connect the controls, set out the boards and start the frames. The game
 -- | itself starts with the button on the setup screen.
 main :: Effect Unit
 main = do
+  D.adoptStore
   set <- Settings.load
   app <- newApp set
   wireControls app set
