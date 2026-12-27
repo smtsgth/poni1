@@ -12,7 +12,6 @@
 module Jelly.Game
   ( build, start, advance, togglePause
   , doInput
-  , updSide
   , watch
   ) where
 
@@ -23,7 +22,6 @@ import Data.Foldable (foldl, for_, traverse_)
 import Data.FoldableWithIndex (forWithIndex_)
 import Data.Int (floor, toNumber)
 import Data.Maybe (Maybe(..), fromMaybe, isJust, isNothing, maybe)
-import Data.Number (pow)
 import Data.Traversable (for, traverse)
 import Data.Tuple (Tuple(..))
 import Effect (Effect)
@@ -51,6 +49,7 @@ import Jelly.Sound as A
 import Jelly.SoundMix (chainBaseHz, chainChord, chainNote, chainNoteGapMs, chainRise, garbageSound, lockSound, loseSound, moveSound, turnSound)
 import Jelly.Text as T
 import Jelly.View (BoardView, Panel(..), banner, clearBoards, makeBoard, showPanel, placeSettings)
+import Jelly.Widgets (choose)
 
 -- ---- events ----
 
@@ -62,7 +61,7 @@ sfx = case _ of
   EvLock _ -> A.beep lockSound
   EvPop _ _ -> pure unit
   EvChain c -> forWithIndex_ chainChord \k st ->
-    D.after (k * chainNoteGapMs) (A.beep (chainNote (chainBaseHz * pow 2.0 (toNumber (st + c * chainRise) / 12.0))))
+    D.after (k * chainNoteGapMs) (A.beep (chainNote (chainBaseHz * A.semitones (st + c * chainRise))))
   EvGarbage -> A.beep garbageSound
   EvLose -> A.beep loseSound
   EvAttack _ -> pure unit
@@ -297,17 +296,20 @@ replayFrame app dt = do
         let r = step env dt now log cursor b
         Ref.modify_ (map \o -> o { cursors = setAt i r.cursor o.cursors }) app.watching
         applyStep app i r.s
-    -- the end: every board as the game left it, then what is to follow once that has been seen,
-    -- unless another game has been started meanwhile
-    when (now >= w.replay.length) do
-      Ref.modify_ (_ { running = false }) app.g
-      forWithIndex_ w.replay.boards \i log -> do
-        modifyBoard app i (finalBoard log)
-        withView app i (_ `banner` T.replayEnd)
-      D.after replayEndMs do
-        g <- Ref.read app.g
-        watching <- Ref.read app.watching
-        unless g.running (for_ watching _.after)
+    when (now >= w.replay.length) (endReplay app w.replay)
+
+-- | The end of a replay: every board as the game left it, then what is to follow once that has
+-- | been seen, unless another game has been started meanwhile.
+endReplay :: App -> Replay -> Effect Unit
+endReplay app replay = do
+  Ref.modify_ (_ { running = false }) app.g
+  forWithIndex_ replay.boards \i log -> do
+    modifyBoard app i (finalBoard log)
+    withView app i (_ `banner` T.replayEnd)
+  D.after replayEndMs do
+    g <- Ref.read app.g
+    watching <- Ref.read app.watching
+    unless g.running (for_ watching _.after)
 
 -- | Keep a finished game in the records, those of people and those of CPUs. `winner` is the board
 -- | that won a match, if one did.
@@ -352,11 +354,13 @@ outcome players bs
       [ w ] -> Winner w
       _ -> Going
 
--- | Stop the game and remember what the neural CPU saw; `hi` is the high score to keep.
-finish :: App -> Int -> Effect Unit
-finish app hi = do
-  Ref.modify_ (_ { running = false, hi = hi }) app.g
+-- | Stop the game and keep what is to be kept of it: what the neural CPU learned, and the results
+-- | (`winner` is the board that won, if one did).
+finish :: App -> Maybe Int -> Effect Unit
+finish app winner = do
+  Ref.modify_ (_ { running = false }) app.g
   rememberGame app
+  keepRecords app winner
 
 -- | Called when a board loses: show the result, and keep the high score (people only,
 -- | not CPUs). In a match the result also lists every board's best chain.
@@ -368,14 +372,11 @@ checkEnd app = do
     Going -> pure unit
     SoloOver b -> do
       -- (a CPU that plays alone sets no high score)
-      let hi = if isNothing b.cpu then max g.hi b.score else g.hi
-      finish app hi
-      S.save S.hiChoice hi
-      keepRecords app Nothing
+      when (isNothing b.cpu) $ choose @"hi" app S.hiChoice (max g.hi b.score)
+      finish app Nothing
       showPanel (ResultPanel T.gameOver (T.soloResult b.score b.maxChain))
     Winner w -> do
-      finish app g.hi
-      keepRecords app (Just w.idx)
+      finish app (Just w.idx)
       withView app w.idx (_ `banner` T.won)
       -- the winner's pair goes, and the word stays to be read for a moment before the result
       modifyBoard app w.idx (_ { phase = Idle, cur = Nothing })
@@ -384,8 +385,7 @@ checkEnd app = do
         (maybe T.congratulations T.cpuWon name
           <> T.longestChains (map (\x -> { player: playerName x.idx, chain: x.maxChain }) bs))
     Draw -> do
-      finish app g.hi
-      keepRecords app Nothing
+      finish app Nothing
       showPanel (ResultPanel T.draw "")
 
 -- | Pause a running game or let it go on: the overlay with the settings, the button's word and
@@ -400,13 +400,3 @@ togglePause app = do
     D.setHiddenId Id.pauseOverlay (not p)
     placeSettings p
     if p then A.suspend else A.resume
-
--- | Best chain and high score in the side panel (shown for one player).
-updSide :: App -> Effect Unit
-updSide app = do
-  g <- Ref.read app.g
-  bs <- Ref.read app.boards
-  let b0 = bs !! 0
-  D.setTextId Id.bestChain (show (fromMaybe 0 (map _.maxChain b0)))
-  D.setTextId Id.highScore (show (max g.hi (if g.players == 1 then fromMaybe 0 (map _.score b0) else 0)))
-

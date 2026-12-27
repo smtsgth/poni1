@@ -10,15 +10,15 @@
 module Jelly.Dom
   -- elements
   ( module Exports
-  , byId, create, addNew, appendTo, clear, setText, setAttr, setDisabled, onClick, setStyle, setHidden, isHidden
+  , byId, create, addNew, appendTo, addToHead, clear, setText, setAttr, setDisabled, onClick, setStyle, setHidden, isHidden
   , setValue, getValue, setOptions, stepSelect
   , setPressed, setTextId, setHiddenId, setPressedId
   , bodyClass, bodyAttr
   -- events
-  , onClickId, onChange, onInput, onKeyDown, onKeyUp, onHold, onPointerDown, onResize, onWindow, onPoint, onPress, onHeldSlider, onAnyInput, onWheel
+  , on, onClickId, onChange, onInput, onKeyDown, onKeyUp, onHold, onPointerDown, onResize, onWindow, onPoint, onPress, onHeldSlider, onAnyInput, onWheel
   -- window, timing, storage
   , windowSize, bounds, cssNumber, animate, nowMs, every, after
-  , storeGet, storeSet, storeRemove, flagText, isFlagOn
+  , storeGet, storeSet, storeRemove, flagText, isFlagOn, readOr
   -- game controllers
   , Pad, padIdle, gamepad
   ) where
@@ -29,7 +29,7 @@ import Control.Monad.Except (runExcept)
 import Data.Array (zip, (!!))
 import Data.DateTime.Instant (unInstant)
 import Data.Either (Either(..), either)
-import Data.Foldable (any, for_)
+import Data.Foldable (any, for_, traverse_)
 import Data.Int (toNumber)
 import Data.Maybe (Maybe(..), maybe)
 import Data.Newtype (unwrap)
@@ -55,7 +55,7 @@ import Web.DOM.ParentNode (children)
 import Web.Event.Event (Event, EventType(..), preventDefault, target)
 import Web.Event.EventTarget (EventTarget, addEventListener, eventListener)
 import Web.HTML (window)
-import Web.HTML.HTMLDocument (body, toDocument, toNonElementParentNode)
+import Web.HTML.HTMLDocument (body, head, toDocument, toNonElementParentNode)
 import Web.HTML.HTMLElement as HE
 import Web.HTML.HTMLButtonElement as HB
 import Web.HTML.HTMLInputElement as HI
@@ -94,6 +94,10 @@ addNew parent tag attrs txt = do
 -- | Put `child` at the end of `parent`.
 appendTo :: Element -> Element -> Effect Unit
 appendTo parent child = void $ appendChild (toNode child) (toNode parent)
+
+-- | Put an element into the page's head, as a script that is to be loaded.
+addToHead :: Element -> Effect Unit
+addToHead el = window >>= document >>= head >>= traverse_ \h -> appendTo (HE.toElement h) el
 
 -- | The element with this id. A missing one gives a detached stand-in, so a typo never crashes the
 -- | game.

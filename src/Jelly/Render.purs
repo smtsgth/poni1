@@ -321,17 +321,30 @@ blinking phase = phase - blinkEvery * toNumber (floor (phase / blinkEvery)) < bl
 -- | (`o.sq`) it gets wider and lower by turns, standing on the same ground.
 paintBlob :: Ctx -> Number -> Int -> BlobOpts -> Boolean -> Effect Unit
 paintBlob g s c o blink = do
-  let
-    k = palette c
-    r = s * radiusShare * o.scale
-    tt = 1.0 - o.sq
-    w = sin (tt * pi * squashSwings) * o.sq * squashDepth
-    sx = 1.0 + w
-    sy = 1.0 - w
   save g
-  translate g 0.0 (r * (1.0 - sy))
-  scale g sx sy
-  when (not o.faceOnly) do
+  translate g 0.0 (r * (1.0 - tall))
+  scale g wide tall
+  unless o.faceOnly body
+  when (not o.faceOnly || o.gloss) do
+    fillStyle g glossColour
+    oval g (r * gloss.x) (r * gloss.y) (r * gloss.w) (r * gloss.h) gloss.tilt
+  unless o.noFace do
+    fillStyle g faceColour
+    strokeStyle g faceColour
+    lineWidth g (r * jelly.line)
+    roundCaps g
+    if c == garb then crossedFace else face
+  restore g
+  where
+  { light, gloss, eye, crossedEye, waver, cheek } = jelly
+  k = palette c
+  r = s * radiusShare * o.scale
+  -- the squash: as much wider as it is lower
+  squash = sin ((1.0 - o.sq) * pi * squashSwings) * o.sq * squashDepth
+  wide = 1.0 + squash
+  tall = 1.0 - squash
+
+  body = do
     radialFill g (r * light.x) (r * light.y) (r * light.r) 0.0 0.0 (r * light.reach)
       [ { o: 0.0, c: k.l }, { o: light.middle, c: k.b }, { o: 1.0, c: k.d } ]
     beginPath g
@@ -342,35 +355,28 @@ paintBlob g s c o blink = do
       strokeStyle g heldRimColour
       lineWidth g (s * jelly.heldRim)
       stroke g
-  when (not o.faceOnly || o.gloss) do
-    fillStyle g glossColour
-    oval g (r * gloss.x) (r * gloss.y) (r * gloss.w) (r * gloss.h) gloss.tilt
-  when (not o.noFace) do
-    fillStyle g faceColour
-    strokeStyle g faceColour
-    lineWidth g (r * jelly.line)
-    roundCaps g
-    if c == garb then do
-      for_ [ -eyeSpread, eyeSpread ] \ex ->
-        crossLines g (ex * r - r * crossedEye.w) (r * crossedEye.top) (ex * r + r * crossedEye.w) (r * crossedEye.bottom)
-      beginPath g
-      moveTo g (-r * waver.w) (r * waver.y)
-      quadTo g (-r * waver.bend) (r * waver.up) 0.0 (r * waver.y)
-      quadTo g (r * waver.bend) (r * waver.down) (r * waver.w) (r * waver.y)
-      stroke g
-    else do
-      for_ [ -eyeSpread, eyeSpread ] \ex ->
-        oval g (ex * r) (eye.y * r) (r * eye.w) (r * if blink then eye.shut else eye.open) 0.0
-      let mouth = if o.worried then jelly.frown else jelly.smile
-      beginPath g
-      arc g 0.0 (r * mouth.y) (r * mouth.r) mouth.from mouth.to
-      stroke g
-      fillStyle g cheekColour
-      for_ [ -cheekSpread, cheekSpread ] \ex ->
-        oval g (ex * r) (r * cheek.y) (r * cheek.w) (r * cheek.h) 0.0
-  restore g
-  where
-  { light, gloss, eye, crossedEye, waver, cheek } = jelly
+
+  -- garbage: two crosses for eyes and a wavy mouth
+  crossedFace = do
+    for_ [ -eyeSpread, eyeSpread ] \ex ->
+      crossLines g (ex * r - r * crossedEye.w) (r * crossedEye.top) (ex * r + r * crossedEye.w) (r * crossedEye.bottom)
+    beginPath g
+    moveTo g (-r * waver.w) (r * waver.y)
+    quadTo g (-r * waver.bend) (r * waver.up) 0.0 (r * waver.y)
+    quadTo g (r * waver.bend) (r * waver.down) (r * waver.w) (r * waver.y)
+    stroke g
+
+  -- a jelly: eyes that blink, a mouth that says how the board stands, and cheeks
+  face = do
+    for_ [ -eyeSpread, eyeSpread ] \ex ->
+      oval g (ex * r) (eye.y * r) (r * eye.w) (r * if blink then eye.shut else eye.open) 0.0
+    let mouth = if o.worried then jelly.frown else jelly.smile
+    beginPath g
+    arc g 0.0 (r * mouth.y) (r * mouth.r) mouth.from mouth.to
+    stroke g
+    fillStyle g cheekColour
+    for_ [ -cheekSpread, cheekSpread ] \ex ->
+      oval g (ex * r) (r * cheek.y) (r * cheek.w) (r * cheek.h) 0.0
 
 -- ---- joined jellies ----
 
@@ -406,52 +412,44 @@ components grid = { comp, groups }
 -- | One jelly's body plus the pinched necks towards linked neighbours.
 shape :: Ctx -> Number -> Grid -> Int -> Int -> Number -> Effect Unit
 shape g s grid x y e = do
-  let
-    m = s * bodyShape.margin
-    rr = s * bodyShape.round
-    h0 = s * bodyShape.neck
-    hw = s * bodyShape.waist
-    fx = toNumber x
-    fy = toNumber y
-    -- the jelly's own square with round corners
-    x0 = fx * s + m - e
-    y0 = (fy - 1.0) * s + m - e
-    w = s - 2.0 * (m - e)
-    cx = middleX s x
-    cy = middleY s fy
-    -- the neck that joins two: `a0` is half its height at the jellies, `c` pulls the curves in
-    -- so that it is waisted in the middle
-    a0 = h0 + e
-    c = 2.0 * (hw + e) - a0
-    l2 = s * bodyShape.reach
+  -- the jelly's own square with round corners
   beginPath g
-  roundRect g x0 y0 w w (rr + e)
+  roundRect g (left + m - e) (top + m - e) w w (s * bodyShape.round + e)
   fill g
-  -- to the right
-  when (linked grid x y 1 0) do
-    let bx = (fx + 1.0) * s
-    beginPath g
-    moveTo g (bx - l2) (cy - a0)
-    quadTo g bx (cy - c) (bx + l2) (cy - a0)
-    lineTo g (bx + l2) (cy + a0)
-    quadTo g bx (cy + c) (bx - l2) (cy + a0)
-    closePath g
-    fill g
-  -- and down (each jelly draws only these two, so that no neck is drawn twice)
-  when (linked grid x y 0 1) do
-    let by = fy * s
-    beginPath g
-    moveTo g (cx - a0) (by - l2)
-    quadTo g (cx - c) by (cx - a0) (by + l2)
-    lineTo g (cx + a0) (by + l2)
-    quadTo g (cx + c) by (cx + a0) (by - l2)
-    closePath g
-    fill g
+  -- to the right and down (each jelly draws only these two, so that no neck is drawn twice)
+  when beside $ neck \along across -> { x: right + along, y: middleY s (toNumber y) + across }
+  when below $ neck \along across -> { x: middleX s x + across, y: bottom + along }
   -- four in a square: fill the hole in their middle
-  when (linked grid x y 1 0 && linked grid x y 0 1 && linked grid (x + 1) y 0 1 && linked grid x (y + 1) 1 0) do
+  when (beside && below && linked grid (x + 1) y 0 1 && linked grid x (y + 1) 1 0) do
     beginPath g
-    arc g ((fx + 1.0) * s) (fy * s) (s * bodyShape.middle + e) 0.0 wholeCircle
+    arc g right bottom (s * bodyShape.middle + e) 0.0 wholeCircle
     fill g
+  where
+  beside = linked grid x y 1 0
+  below = linked grid x y 0 1
+  -- the cell's edges (row 0 is above the top edge of the board)
+  left = toNumber x * s
+  right = (toNumber x + 1.0) * s
+  top = (toNumber y - 1.0) * s
+  bottom = toNumber y * s
+  m = s * bodyShape.margin
+  w = s - 2.0 * (m - e)
+  -- the neck that joins two: `half` is half its width at the jellies, `pull` draws the curves in so
+  -- that it is waisted in the middle, and it reaches `far` into each. `at` gives the point so far
+  -- along the way from one jelly to the other and so far to its side
+  half = s * bodyShape.neck + e
+  pull = 2.0 * (s * bodyShape.waist + e) - half
+  far = s * bodyShape.reach
+  neck at = do
+    beginPath g
+    point (moveTo g) (at (-far) (-half))
+    curve (at 0.0 (-pull)) (at far (-half))
+    point (lineTo g) (at far half)
+    curve (at 0.0 pull) (at (-far) half)
+    closePath g
+    fill g
+  point draw p = draw p.x p.y
+  curve by to = quadTo g by.x by.y to.x to.y
 
 -- | Which resting jellies can join, and their colours: the joined bodies depend only on this.
 pileKey :: Number -> Grid -> String

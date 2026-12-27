@@ -38,20 +38,18 @@ import Jelly.Sound as A
 import Jelly.SoundMix (arpFrom, arpOrder, doubleEvery, held, lookAhead, maxChordSteps, mix, ringOut, songGapMs, startDelay, voiceTop)
 import Jelly.Text as T
 
--- ---- timing ----
-
 -- ---- harmony ----
 
 -- | A perfect fifth in semitones.
 fifth :: Int
 fifth = 7
 
--- | The dominant chord and the seventh degree of the scale (raised over that chord in a
--- | minor key, as usual in a cadence).
+-- | The dominant chord, by its degree in the scale.
 dominant :: Int
 dominant = 5
 
--- | Its place in the scale, counted from 0.
+-- | The seventh degree of the scale, counted from 0. Over the dominant chord it is raised in a
+-- | minor key, as usual in a cadence.
 leadingTone :: Int
 leadingTone = 6
 

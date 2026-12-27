@@ -3,9 +3,8 @@
 -- | `main` loads the saved settings, builds the app state, connects every control, starts the
 -- | music scheduler (every `SoundMix.tickMs`) and the animation loop. Each frame (`frame`) does, in
 -- | order: read controllers, advance the game by the elapsed time (at most `maxFrameMs`, so a
--- | stalled tab does not make a huge jump), draw (not while paused), let the
--- | settings show what has changed (`App.refresh`) and, every `sidePanelEveryMs`, write the side
--- | panel's numbers.
+-- | stalled tab does not make a huge jump), draw (not while paused), and let the
+-- | settings and the side panel show what has changed (`App.refresh`).
 module Main (main) where
 
 import Prelude
@@ -16,9 +15,9 @@ import Jelly.App (App, draw, newApp, refresh, relayout)
 import Jelly.Backgrounds (setPageLater)
 import Jelly.Brains (rereadSlots)
 import Jelly.Dom as D
-import Jelly.Game (advance, build, updSide)
+import Jelly.Game (advance, build)
 import Jelly.Input (poll, wireKeys, wireTouch)
-import Jelly.Look (firstFrameMs, maxFrameMs, sidePanelEveryMs)
+import Jelly.Look (firstFrameMs, maxFrameMs)
 import Jelly.Music as Music
 import Jelly.Settings as Settings
 import Jelly.Setup (wireControls)
@@ -35,13 +34,6 @@ frame app now = do
   -- a paused game is hidden behind its overlay and does not change
   unless g.paused (draw app now)
   refresh app
-  -- the side panel numbers need not change every frame
-  g2 <- Ref.read app.g
-  let side = g2.sideT + dt
-  if side > sidePanelEveryMs then do
-    Ref.write g2 { sideT = 0.0 } app.g
-    updSide app
-  else Ref.write g2 { sideT = side } app.g
 
 -- | Read what is stored, connect the controls, set out the boards and start the frames. The game
 -- | itself starts with the button on the setup screen.
@@ -62,5 +54,4 @@ main = do
   D.every tickMs (Music.tick app.music)
   build app
   refresh app
-  updSide app
   D.animate (frame app)

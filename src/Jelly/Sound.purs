@@ -24,6 +24,7 @@ module Jelly.Sound
   , setVolume
   , setSfxVolume
   , beep
+  , semitones
   , loadInsts
   , note
   , Drum(..)
@@ -32,8 +33,7 @@ module Jelly.Sound
 
 import Prelude
 
-import Control.Monad.Except (runExcept)
-import Data.Array (foldl, replicate, sort, (!!))
+import Data.Array (replicate, sort)
 import Data.ArrayBuffer.Typed as TA
 import Data.ArrayBuffer.Types (Float32Array)
 import Data.Either (Either(..), either)
@@ -42,7 +42,7 @@ import Data.Foldable (for_)
 import Data.Int (floor, fromString, toNumber)
 import Data.Map (Map)
 import Data.Map as Map
-import Data.Maybe (Maybe(..), fromMaybe, isJust, maybe)
+import Data.Maybe (Maybe(..), fromMaybe, isJust, isNothing, maybe)
 import Data.Number (abs, pow)
 import Data.Traversable (for, traverse)
 import Data.Tuple (Tuple(..), fst)
@@ -61,18 +61,11 @@ import Foreign (Foreign, readString, unsafeToForeign)
 import Foreign.Index (readProp)
 import Foreign.Keys (keys)
 import Jelly.Config (defaultSfxVolume, defaultVolume)
+import Jelly.Core (bestBy)
+import Jelly.Dom as D
 import Jelly.SoundMix (Beep, compRatio, compThreshold, hatNoise, instrument, kickSound, noiseFilter, noiseSeconds, releaseTail, silence, snareBody, snareNoise, stopTail)
 import Promise.Aff (toAffE)
-import Web.DOM.Document (createElement)
-import Web.DOM.Element (setAttribute)
-import Web.DOM.Element as El
-import Web.DOM.Node (appendChild)
-import Web.Event.Event (EventType(..))
-import Web.Event.EventTarget (addEventListener, eventListener)
 import Web.HTML (window)
-import Web.HTML.HTMLDocument (head, toDocument)
-import Web.HTML.HTMLElement as HE
-import Web.HTML.Window (document)
 
 -- | The Web Audio objects: the context, the effects bus and the music bus.
 type Graph = { ac :: W.AudioContext, sfx :: W.Node, out :: W.Node }
@@ -230,47 +223,43 @@ loadInsts names ok bad = do
         r <- try (traverse joinFiber fibers)
         liftEffect $ either (const bad) (const ok) r
 
--- | Twelve semitones double the pitch.
-semitonesPerOctave :: Number
-semitonesPerOctave = 12.0
+-- | How many times as high a pitch is this many semitones up: twelve of them double it.
+semitones :: Int -> Number
+semitones n = pow 2.0 (toNumber n / 12.0)
 
 -- | Play a sample: instrument name, MIDI note number, start time (audio clock), how long
 -- | the key is held, velocity (0-1) and pan (-1 left to 1 right). The sample whose own
--- | note is nearest is used, sped up or slowed by 2^(semitones/12); after the key is
+-- | note is nearest is used, sped up or slowed to reach the pitch; after the key is
 -- | released the sound fades out over the instrument's release time.
 note :: String -> Int -> Number -> Number -> Number -> Number -> Effect Unit
-note name m t dur vel pan = do
+note name m t dur vel pan = withGraph \g -> do
   s <- Ref.read state
-  case s.graph, Map.lookup name s.insts of
-    Just g, Just inst -> case inst.notes !! 0 of
-      Nothing -> pure unit
-      Just n0 -> do
-        let
-          -- the recorded note nearest to the one wanted, played faster or slower to reach it
-          base = foldl (\b n -> if abs (toNumber (n - m)) < abs (toNumber (b - m)) then n else b) n0 inst.notes
-        for_ (Map.lookup base inst.buf) \buf -> do
-          src <- W.createBufferSource g.ac
-          W.setBuffer src buf
-          W.setValue (W.param "playbackRate" src) (pow 2.0 (toNumber (m - base) / semitonesPerOctave))
-          gn <- W.createGain g.ac
-          let
-            { rel, lv: loud } = instrument name
-            lv = vel * loud
-          -- full loudness while it is held, then fading out
-          W.setValueAtTime (volumeOf gn) lv t
-          W.setValueAtTime (volumeOf gn) lv (t + dur)
-          W.linearRamp (volumeOf gn) 0.0 (t + dur + rel)
-          W.connect src gn
-          -- (a note in the middle needs no panner)
-          if pan /= 0.0 then do
-            p <- W.createPanner g.ac
-            W.setValue (W.param "pan" p) pan
-            W.connect gn p
-            W.connect p g.out
-          else W.connect gn g.out
-          W.start src t
-          W.stop src (t + dur + rel + releaseTail)
-    _, _ -> pure unit
+  for_ (Map.lookup name s.insts >>= recorded) \{ base, buf } -> do
+    src <- W.createBufferSource g.ac
+    W.setBuffer src buf
+    W.setValue (W.param "playbackRate" src) (semitones (m - base))
+    gain <- W.createGain g.ac
+    -- full loudness while it is held, then fading out
+    W.setValueAtTime (volumeOf gain) loud t
+    W.setValueAtTime (volumeOf gain) loud (t + dur)
+    W.linearRamp (volumeOf gain) 0.0 (t + dur + rel)
+    W.connect src gain
+    -- (a note in the middle needs no panner)
+    if pan == 0.0 then W.connect gain g.out
+    else do
+      p <- W.createPanner g.ac
+      W.setValue (W.param "pan" p) pan
+      W.connect gain p
+      W.connect p g.out
+    W.start src t
+    W.stop src (t + dur + rel + releaseTail)
+  where
+  { rel, lv } = instrument name
+  loud = vel * lv
+  -- the recorded note nearest to the one wanted (the lower of two)
+  recorded inst = do
+    base <- bestBy (\n -> -(abs (toNumber (n - m)))) inst.notes
+    { base, buf: _ } <$> Map.lookup base inst.buf
 
 -- ---- drums ----
 
@@ -333,40 +322,32 @@ soundFontGlobal = "JELLY_SF"
 -- | Add a script tag and wait until it has loaded (or failed).
 loadScript :: String -> Aff Unit
 loadScript src = makeAff \cb -> do
-  doc <- window >>= document
-  el <- createElement "script" (toDocument doc)
-  setAttribute "src" src el
-  let tgt = El.toEventTarget el
+  el <- D.create "script" [ Tuple "src" src ] ""
   -- the task ends when the browser says that the script has run, or that it could not be had
-  ok <- eventListener \_ -> cb (Right unit)
-  bad <- eventListener \_ -> cb (Left (error ("cannot load " <> src)))
-  addEventListener (EventType "load") ok false tgt
-  addEventListener (EventType "error") bad false tgt
+  D.on "load" el \_ -> cb (Right unit)
+  D.on "error" el \_ -> cb (Left (error ("cannot load " <> src)))
   -- putting it on the page starts the loading
-  mh <- head doc
-  for_ mh \h -> appendChild (El.toNode el) (HE.toNode h)
+  D.addToHead el
   pure nonCanceler
 
 -- | window.JELLY_SF[name], an object of midi note -> base64 mp3
 soundFont :: String -> Effect (Maybe Foreign)
 soundFont name = do
   w <- window
-  pure $ either (const Nothing) Just $ runExcept do
+  pure $ D.readOr Nothing do
     sf <- readProp soundFontGlobal (unsafeToForeign w)
-    readProp name sf >>= \o -> keys o $> o
+    readProp name sf >>= \o -> keys o $> Just o
 
 -- | Fetch (once) and decode every note of the named instrument.
 fetchInst :: W.AudioContext -> String -> Aff Inst
 fetchInst ac name = do
   -- the file puts its notes in a global object; it is loaded unless that is there already
   have <- liftEffect (soundFont name)
-  when (not (isJust have)) (loadScript (soundDir <> name <> ".js"))
+  when (isNothing have) (loadScript (soundDir <> name <> ".js"))
   raw <- liftEffect (soundFont name >>= maybe (Ex.throwException (error ("no samples for " <> name))) pure)
-  ks <- either (const (pure [])) pure (runExcept (keys raw))
   -- one recording for each note, by its number; decoding takes the browser a moment
-  pairs <- for ks \k -> do
-    txt <- either (const (pure "")) pure (runExcept (readProp k raw >>= readString))
-    bytes <- liftEffect (base64Bytes txt)
+  pairs <- for (D.readOr [] (keys raw)) \k -> do
+    bytes <- liftEffect (base64Bytes (D.readOr "" (readProp k raw >>= readString)))
     buf <- toAffE (W.decodeAudioData ac bytes)
     pure (Tuple (fromMaybe 0 (fromString k)) buf)
   pure { notes: sort (map fst pairs), buf: Map.fromFoldable pairs }

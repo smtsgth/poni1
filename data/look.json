@@ -143,7 +143,6 @@
   ],
   "maxFrameMs": 50,
   "firstFrameMs": 16,
-  "sidePanelEveryMs": 200,
   "repaintDelayMs": 250,
   "pictureQuality": 0.85,
   "stampsMax": 400,

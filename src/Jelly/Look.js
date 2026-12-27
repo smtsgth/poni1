@@ -12,6 +12,6 @@ export const {
   hugeGarbage, largeGarbage, hugeIconsMax, narrowColumns, pictureMin, pictureMaxWidth,
   pictureMaxHeight, unitsAcross, unitMin, unitMax, tiles,
   resultDelayMs, replayEndMs, saidMs, bubbleGap,
-  maxFrameMs, firstFrameMs, sidePanelEveryMs, repaintDelayMs, pictureQuality, stampsMax,
+  maxFrameMs, firstFrameMs, repaintDelayMs, pictureQuality, stampsMax,
   stampRoom
 } = look;

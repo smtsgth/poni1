@@ -53,7 +53,6 @@ type GRow =
     , elapsed :: Number -- ms since the game began
     , keys :: Array Keys -- of each seat
     , last :: Number -- when the last frame was drawn
-    , sideT :: Number -- ms since the side panel's numbers were last refreshed
     , hold :: Maybe { act :: Action, t :: Number } -- touch button held down
     , training :: Boolean -- the neural CPU is practising in the background
     )
@@ -92,7 +91,7 @@ pairsAhead = 4
 -- | Build the state from the saved settings.
 newApp :: Settings -> Effect App
 newApp set = do
-  g <- Ref.new (merge set.choices { running: false, paused: false, elapsed: 0.0, keys: [], last: 0.0, sideT: 0.0, hold: Nothing, training: false })
+  g <- Ref.new (merge set.choices { running: false, paused: false, elapsed: 0.0, keys: [], last: 0.0, hold: Nothing, training: false })
   -- the boards and all that goes with them come with the first game (`Game.build`)
   boards <- Ref.new []
   views <- Ref.new []

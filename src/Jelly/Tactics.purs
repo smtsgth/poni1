@@ -15,7 +15,7 @@ module Jelly.Tactics
 
 import Prelude
 
-import Data.Array (concatMap, filter, find, foldl, length, range, snoc, take, (!!))
+import Data.Array (any, concatMap, filter, find, foldl, length, range, snoc, take, (!!))
 import Data.Int (toNumber)
 import Data.Int.Bits (complement, shl, zshr, (.&.), (.|.))
 import Data.Maybe (Maybe(..), fromMaybe, maybe)
@@ -416,27 +416,14 @@ look b minChain =
         let
           o = occupied t.after
         in
-          if maybe false (const true) (foldl (\f s -> if s.g == t.g && samePlane s.o o then Just true else f) Nothing acc.seen) then acc
+          if any (\seen -> seen.g == t.g && samePlane seen.o o) acc.seen then acc
           else
             let
               keep = maybe 0.0 _.g (bestOf 2 (triggers t.after (heightsOf t.after) 2 minChain))
               acc1 = acc { seen = snoc acc.seen { g: t.g, o } }
             in
               if keep > acc.keep || (keep == acc.keep && t.g > acc.g) then acc1 { g = t.g, keep = keep, l = t.l } else acc1
-    shape = foldl colourShape { horiz: 0, vert: 0, twos: 0, threes: 0 } (range 0 (nColors - 1))
-    colourShape acc c =
-      let
-        m = andP (colour b c) visibleBits
-        sizes s left =
-          if empty left then s
-          else
-            let
-              g = flood (lowest left) left
-              n = countP g
-            in
-              sizes (if n == 2 then s { twos = s.twos + 1 } else if n == 3 then s { threes = s.threes + 1 } else s) (without left g)
-      in
-        sizes (acc { horiz = acc.horiz + countP (andP m (rightP m)), vert = acc.vert + countP (andP m (upP m)) }) m
+    shape = shapeOf b
   in
     { h
     , maxh: foldl max 0 h
@@ -461,6 +448,28 @@ look b minChain =
     , restL: maybe 0 _.l rest
     , subL: sub.l
     }
+
+-- | How the colours lie: same-colour neighbours sideways and upwards, groups of two and three.
+shapeOf :: Bits -> { horiz :: Int, vert :: Int, twos :: Int, threes :: Int }
+shapeOf b = foldl add { horiz: 0, vert: 0, twos: 0, threes: 0 } (range 0 (nColors - 1))
+  where
+  add acc c =
+    let
+      m = andP (colour b c) visibleBits
+    in
+      sizes (acc { horiz = acc.horiz + countP (andP m (rightP m)), vert = acc.vert + countP (andP m (upP m)) }) m
+  -- one group after another
+  sizes acc left
+    | empty left = acc
+    | otherwise =
+        let
+          g = flood (lowest left) left
+          counted = case countP g of
+            2 -> acc { twos = acc.twos + 1 }
+            3 -> acc { threes = acc.threes + 1 }
+            _ -> acc
+        in
+          sizes counted (without left g)
 
 -- ---- the other board ----
 
@@ -689,7 +698,7 @@ choices sight hand pr = map describe (foldl reach [] targets)
     let
       m = drive h hand t.x t.r
     in
-      if foldl (\seen p -> seen || (p.at.x == m.x && p.at.r == m.r)) false acc then acc else snoc acc { want: t, at: m }
+      if any (\p -> p.at.x == m.x && p.at.r == m.r) acc then acc else snoc acc { want: t, at: m }
   describe p =
     let
       a = landing sight board sight.pending sight.carry pr p.at.x p.at.r

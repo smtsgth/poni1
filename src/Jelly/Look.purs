@@ -323,9 +323,6 @@ foreign import maxFrameMs :: Number
 -- | The first frame has no frame before it to measure from: it counts as one of a 60 Hz screen.
 foreign import firstFrameMs :: Number
 
--- | How often the numbers in the side panel are written again.
-foreign import sidePanelEveryMs :: Number
-
 -- | While the window is being resized the page's picture is painted only once no other size has
 -- | come for this long (ms).
 foreign import repaintDelayMs :: Int

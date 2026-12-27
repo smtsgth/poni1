@@ -7,11 +7,11 @@ module Jelly.Setup (wireControls) where
 
 import Prelude
 
-import Data.Array (elem, filter, mapWithIndex, null, (!!), (..))
+import Data.Array (elem, filter, head, mapWithIndex, null, (!!), (..))
 import Data.Foldable (for_, traverse_)
 import Data.FoldableWithIndex (forWithIndex_)
 import Data.Int (fromString, round)
-import Data.Maybe (Maybe(..), isJust)
+import Data.Maybe (Maybe(..), isJust, maybe)
 import Data.Number as Number
 import Data.Tuple (Tuple(..))
 import Effect (Effect)
@@ -42,6 +42,7 @@ wireControls app set = do
   g <- Ref.read app.g
   wireSetup app g
   wireSpeeds app g
+  followScores app
   wireBackgrounds app g
   wireSound app set
   wireCpus app
@@ -195,6 +196,20 @@ renderTotals t = do
 
 -- ---- the side panel ----
 
+-- | The best chain and the high score of a lone player, whose game may just be beating it.
+followScores :: App -> Effect Unit
+followScores app = follow app look \{ chain, high } -> do
+  D.setTextId Id.bestChain (show chain)
+  D.setTextId Id.highScore (show high)
+  where
+  look = do
+    g <- Ref.read app.g
+    first <- head <$> Ref.read app.boards
+    pure
+      { chain: maybe 0 _.maxChain first
+      , high: if g.players == 1 then max g.hi (maybe 0 _.score first) else g.hi
+      }
+
 -- | The dots on the board, the speed of the game, and how the CPUs act.
 wireSpeeds :: App -> G -> Effect Unit
 wireSpeeds app g = do
@@ -220,7 +235,7 @@ wireSpeeds app g = do
 wireBackgrounds :: App -> G -> Effect Unit
 wireBackgrounds app g = do
   menu Id.boardBackground
-    (mapWithIndex (\i t -> { value: show i, label: t.name }) tiles <> [ { value: S.randomTile, label: T.randomBackground } ])
+    (numbered (map _.name tiles) <> [ { value: S.randomTile, label: T.randomBackground } ])
     (if g.randomTheme then S.randomTile else show g.theme)
     \v -> do
       case fromString v of
@@ -234,10 +249,14 @@ wireBackgrounds app g = do
   -- the stylesheet puts the pattern under the boards and the settings (`css/tiles.css`)
   follow app (_.theme <$> Ref.read app.g) (D.bodyAttr "data-tile" <<< tileAt)
   setPage g.page
-  menu Id.pageBackground (mapWithIndex (\i n -> { value: show i, label: n }) names) (show g.page) \v ->
+  menu Id.pageBackground (numbered names) (show g.page) \v ->
     for_ (fromString v) \i -> do
       choose @"page" app S.pageChoice i
       setPage i
+
+-- | The items of a menu, each standing for its place in the list.
+numbered :: Array String -> Array { value :: String, label :: String }
+numbered = mapWithIndex \i label -> { value: show i, label }
 
 -- | The music (all songs, one, or none, with each song's length) and the two volumes.
 wireSound :: App -> Settings -> Effect Unit
