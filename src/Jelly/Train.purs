@@ -22,7 +22,7 @@ import Data.Int (floor, round, toNumber)
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Number (abs)
 import Jelly.AI (Brain, learn, teacherWorth)
-import Jelly.Config (alarmAt, battleLimitMs, fallMs, memoryMax, neuralLevel, noMinChain, ordinaryTraits, popMs, replayedSteps, straying, teacherLevel, thinkLight, valueLimit)
+import Jelly.Config (alarmAt, battleLimitMs, fallMs, memoryMax, neuralLevel, noMinChain, ordinaryTraits, popMs, practiceStepMs, replayedSteps, straying, teacherLevel, thinkLight, valueLimit)
 import Jelly.Core (Board, Experience, Pair, pairFrom, randoms)
 import Jelly.Logic (Env, Ev(..), newBoard, pairAt, resetBoard, update)
 import Jelly.Net (Net)
@@ -30,10 +30,6 @@ import Jelly.Net as Net
 import Jelly.Sim (blocked, features, moves, place, prior, toI)
 
 -- ---- self-play ----
-
--- | Milliseconds of game time per step. Coarser than on screen, which makes training faster.
-stepMs :: Number
-stepMs = 50.0
 
 -- | `n` pairs from a seed, the same for every board of a game (so a battle is fair).
 pairsFrom :: Int -> Int -> Array Pair
@@ -109,7 +105,7 @@ scores s = map _.score s.boards
 -- | Advance every board by one step, learning from what they report.
 -- | (The first spawn happens in `newBattle`, whose events are not needed.)
 tick :: SelfPlay -> SelfPlay
-tick s0 = (foldl stepBoard s0 (0 .. (length s0.boards - 1))) { elapsed = s0.elapsed + stepMs }
+tick s0 = (foldl stepBoard s0 (0 .. (length s0.boards - 1))) { elapsed = s0.elapsed + practiceStepMs }
 
 -- | One step of board `i` (if it still lives): update it, store it, handle its events.
 stepBoard :: SelfPlay -> Int -> SelfPlay
@@ -117,7 +113,7 @@ stepBoard s i = case s.boards !! i of
   Just b | b.alive ->
     let
       env = headless s.pairs (length s.boards) s.elapsed (sharedBrain s)
-      st = update env stepMs b
+      st = update env practiceStepMs b
     in
       foldl (react i) (s { boards = map (\o -> if o.idx == i then st.b else o) s.boards }) st.evs
   _ -> s
@@ -135,7 +131,7 @@ react i s = case _ of
 pickTarget :: Int -> SelfPlay -> Maybe Int
 pickTarget i s = case kept of
   Just t | chain > 1 -> Just t.idx
-  _ -> map _.idx (rivals !! (floor (s.elapsed / stepMs) `mod` max 1 (length rivals)))
+  _ -> map _.idx (rivals !! (floor (s.elapsed / practiceStepMs) `mod` max 1 (length rivals)))
   where
   me = s.boards !! i
   chain = fromMaybe 0 (map _.chain me)

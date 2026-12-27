@@ -540,3 +540,16 @@ foreign import volumeRange :: Range
 -- | Seeds for a game's random numbers are picked from 1 to this.
 seedMax :: Int
 seedMax = 2000000000
+
+-- ---- the pace of practice ----
+
+-- | Milliseconds of game time that one step of a practice game moves on (`Jelly.Train`). Coarser
+-- | than on screen, which makes training faster.
+foreign import practiceStepMs :: Number
+
+-- | Practice on the page runs in slices of about this many milliseconds, so that the page stays
+-- | alive.
+foreign import sliceMs :: Number
+
+-- | How many steps of a practice game are played between two looks at the clock.
+foreign import ticksPerCheck :: Int

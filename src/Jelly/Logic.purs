@@ -199,17 +199,20 @@ sightOf env b =
   , carry: b.carry
   , versus: env.players > 1
   , minChain: env.minChain
+  -- the board it attacks, or the first one left if that has lost
   , rival: map watched (case find (\o -> o.idx == b.target) env.rivals of
       Just o -> Just o
       Nothing -> head env.rivals)
   }
   where
   watched o =
+    -- what is popping is as good as gone
     { cells: map (maybe (-1) (\c -> if c.pop then -1 else c.c)) o.grid
     , settling: o.phase == Settle || o.phase == Pop
     , chain: o.chain
     , pending: o.pending
     , carry: o.carry
+    -- how long its pop still takes, in frames
     , frames: if o.phase == Pop then floor (max 0.0 (env.pop - o.popT) / screenFrameMs) + 1 else 1
     }
 
@@ -395,21 +398,25 @@ speed env b =
 update :: Env -> Number -> Board -> Step
 update env dt b0 =
   let
+    -- lights, words and squashed jellies move on whatever the board is doing
     unsquash c = if c.sq > 0.0 then c { sq = max 0.0 (c.sq - dt / squashMs) } else c
     b = b0 { parts = ageParticles dt b0.parts, texts = ageTexts dt b0.texts, grid = map (map unsquash) b0.grid }
   in
     case b.phase of
+      -- a pair is falling: a CPU acts first, and may have set it down by that
       Fall ->
         let
           st = if isJust b.cpu then think env dt b else quiet b
         in
           if st.b.phase /= Fall then st else appendEvs st.evs (fallTick env dt st.b)
+      -- jellies fall into the gaps; once all have landed, see whether something pops
       Settle ->
         let
           grid' = map (map (fallCell env.drop dt)) b.grid
           b' = b { grid = grid' }
         in
           if any (maybe false (\c -> c.oy < 0.0)) grid' then quiet b' else checkClear env b'
+      -- the vanishing ones are shown until their time is over, then the rest falls
       Pop ->
         let
           t = b.popT + dt

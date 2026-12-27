@@ -141,5 +141,8 @@
   "imitateRate": 0.005,
   "keptSamples": 12000,
   "reuseEvery": 3,
-  "teacherMs": 60000
+  "teacherMs": 60000,
+  "practiceStepMs": 50,
+  "sliceMs": 50,
+  "ticksPerCheck": 20
 }

@@ -1,7 +1,7 @@
 // The browser calls the PureScript libraries do not cover.
 // A canvas as the address of a picture, to be used in a style. JPEG, as a page-wide PNG would be
 // several times larger.
-export const toDataURL = (cv) => () => cv.toDataURL("image/jpeg", 0.85);
+export const toDataURL = quality => cv => () => cv.toDataURL("image/jpeg", quality);
 // A number that the stylesheet sets on the root as a custom property ("--side-w: 176px").
 export const cssNumber = (name) => () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)) || 0;
 // The controllers that are connected, with null in the empty places. Some browsers refuse to say.

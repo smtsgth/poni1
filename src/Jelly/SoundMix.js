@@ -5,5 +5,6 @@ export const {
   moveSound, turnSound, lockSound, garbageSound, loseSound, chainChord, chainNoteGapMs, chainRise,
   chainBaseHz, chainNoteSound, volumeTest, kickSound, snareNoise, hatNoise, snareBody,
   instruments, otherInstrument, compThreshold, compRatio, mix, held, ringOut, maxChordSteps,
-  voiceTop, arpFrom, doubleEvery, arpOrder, songGapMs
+  voiceTop, arpFrom, doubleEvery, arpOrder, songGapMs,
+  tickMs, lookAhead, startDelay, silence, stopTail, releaseTail, noiseSeconds
 } = sounds;

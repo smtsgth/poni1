@@ -62,6 +62,7 @@ import Effect.Ref as Ref
 import Effect.Unsafe (unsafePerformEffect)
 import Graphics.Canvas (CanvasElement, Context2D, LineCap(..), LineJoin(..), TextAlign(..))
 import Graphics.Canvas as G
+import Jelly.Look (pictureQuality, stampsMax)
 import Unsafe.Coerce (unsafeCoerce)
 import Web.DOM.Document (createElement)
 import Web.HTML (window)
@@ -275,11 +276,7 @@ segment c x0 y0 x1 y1 = do
   stroke c
 
 -- | Off-screen canvases painted once per key and size. Sizes change when the
--- | window does, so the store is emptied whenever it grows past `cacheMax`.
-cacheMax :: Int
-cacheMax = 400
-
--- | Those pictures, by key and size.
+-- | window does, so the store is emptied whenever it grows past `Look.stampsMax`.
 cache :: Ref (M.Map String CanvasElement)
 cache = unsafePerformEffect (Ref.new M.empty)
 
@@ -300,7 +297,7 @@ snapshot w h paint = do
   cv <- newCanvas w h
   ctx <- G.getContext2D cv
   paint ctx
-  toDataURL cv
+  toDataURL pictureQuality cv
 
 -- | Copy a whole canvas onto another with its top-left corner at (x, y).
 drawCanvas :: Ctx -> CanvasElement -> Number -> Number -> Effect Unit
@@ -317,7 +314,7 @@ offscreen key w h paint = do
       cv <- newCanvas w h
       ctx <- G.getContext2D cv
       paint ctx
-      Ref.write (M.insert k cv (if M.size m > cacheMax then M.empty else m)) cache
+      Ref.write (M.insert k cv (if M.size m > stampsMax then M.empty else m)) cache
       pure cv
 
 -- | Draw a w×h picture with its top-left corner at (x, y), painting it only the first time.

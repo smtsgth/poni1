@@ -16,7 +16,7 @@ import Data.Number as Number
 import Data.Tuple (Tuple(..))
 import Effect (Effect)
 import Effect.Ref as Ref
-import Jelly.App (App, G, applyTile, draw, follow, randomTheme, seatsInPlay)
+import Jelly.App (App, G, draw, follow, randomTheme, seatsInPlay)
 import Jelly.Backgrounds (names, setPage, tileAt)
 import Jelly.Config (alarmRange, chainCounts, fallRange, maxMinChain, maxPlayers, neuralLevel, noMinChain, popRange, replaySpeeds, thinkBest, thinkLight, volumeRange, waitRange)
 import Jelly.CpuCards (chooseWeights, wireCpus, wireNeural, wireSeatMenus)
@@ -224,10 +224,8 @@ wireBackgrounds app g = do
           t <- randomTheme
           Ref.modify_ (_ { theme = t }) app.g
           choose app S.randomThemeChoice (\x -> _ { randomTheme = x }) true
-      applyTile app
-  -- the sheets that the settings lie on have the boards' pattern too
-  follow app (_.theme <$> Ref.read app.g) \theme -> for_ [ Id.overlay, Id.pauseOverlay ] \id ->
-    D.byId id >>= \el -> D.setAttr el "data-tile" (tileAt theme)
+  -- the stylesheet puts the pattern under the boards and the settings (`css/tiles.css`)
+  follow app (_.theme <$> Ref.read app.g) (D.bodyAttr "data-tile" <<< tileAt)
   setPage g.page
   menu Id.pageBackground (mapWithIndex (\i n -> { value: show i, label: n }) names) (show g.page) \v ->
     for_ (fromString v) \i -> do

@@ -4,7 +4,7 @@ module Jelly.App
   , PadSt, padReleased
   , follow, refresh, seatsInPlay, Own, loadOwn, loadSets, cpuNameAt, ruleOf, weightsOf, stylesOf, playsCard, envOf, ensurePairs
   , modifyBoard, stopSoftDrop, forFirstHuman
-  , withView, draw, relayout, applyTile, randomTheme
+  , withView, draw, relayout, randomTheme
   ) where
 
 import Prelude
@@ -21,11 +21,10 @@ import Effect.Ref (Ref)
 import Effect.Ref as Ref
 import FFI.Worker (Worker)
 import Jelly.AI (Memory, brainOf)
-import Jelly.Backgrounds (tileAt)
 import Jelly.Brains (openBrain)
 import Jelly.Config (Traits, neuralLevel, noMinChain)
 import Jelly.Core (Board, Pair, nColors)
-import Jelly.Dom (Pad, padIdle, setAttr, setTextId)
+import Jelly.Dom (Pad, padIdle, setTextId)
 import Jelly.Ids as Id
 import Jelly.Logic (Action, Env)
 import Jelly.Look (tiles)
@@ -249,13 +248,6 @@ ensurePairs app = do
 -- | Run an action on the screen part of board `i`, if it exists.
 withView :: App -> Int -> (BoardView -> Effect Unit) -> Effect Unit
 withView app i f = Ref.read app.views >>= \vs -> for_ (vs !! i) f
-
--- | Give every board the tiled background that is chosen.
-applyTile :: App -> Effect Unit
-applyTile app = do
-  g <- Ref.read app.g
-  vs <- Ref.read app.views
-  for_ vs \v -> setAttr v.bg.el "data-tile" (tileAt g.theme)
 
 -- | One of the boards' patterns, picked at random.
 randomTheme :: Effect Int

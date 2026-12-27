@@ -73,6 +73,7 @@ drawCells layers g s now grid popT popLen danger = do
     cs = components grid
     key = pileKey s grid
   keys <- Ref.read layers.keys
+  -- the joined bodies are painted only when the pile has changed
   when (keys.pile /= key) do
     clearRect layers.pile 0.0 0.0 (toNumber cols * s) (toNumber visibleRows * s)
     drawBodies layers.pile s grid cs.groups
@@ -82,9 +83,11 @@ drawCells layers g s now grid popT popLen danger = do
     Nothing -> pure unit
     Just c -> do
       let py = middleY s (toNumber y + c.oy)
+      -- (rows above the edge are not drawn)
       when (py >= -s / 2.0) do
         let
           t = popT / max 1.0 popLen
+          -- a vanishing jelly wobbles for a while, then shrinks to nothing
           popped =
             if c.pop then
               opts
@@ -93,6 +96,8 @@ drawCells layers g s now grid popT popLen danger = do
                     else max 0.0 (1.0 - (t - popLook.wobble) / popLook.shrink) * popLook.shrinkFrom
                 }
             else opts
+          -- one that is joined to others has its body in the pile already: only its face is left, and
+          -- the gloss on those at the upper left of the group
           gid = fromMaybe (-1) (cs.comp !! ix x y)
           inGroup = gid >= 0 && fromMaybe 0 (map length (cs.groups !! gid)) > 1
           o = popped
@@ -182,12 +187,14 @@ drawTexts g s w b = do
   for_ b.texts \t -> do
     let
       k = t.t / textMs
+      -- it springs up past its size, then settles; `k` is the share of its time that is over
       sc
         | k < chainWord.grow = k / chainWord.grow * chainWord.peak
         | otherwise = chainWord.peak - chainWord.settleBy * min 1.0 ((k - chainWord.grow) / chainWord.settle)
       edge = s * chainWord.margin
     save g
     globalAlpha g (1.0 - max 0.0 ((k - chainWord.fadeFrom) / chainWord.fade))
+    -- kept inside the board at the sides, and rising
     translate g (min (max (t.x * s) edge) (w - edge)) (t.y * s - k * s * chainWord.rise)
     scale g sc sc
     lineWidth g (s * chainWord.outline)
@@ -404,17 +411,21 @@ shape g s grid x y e = do
     hw = s * bodyShape.waist
     fx = toNumber x
     fy = toNumber y
+    -- the jelly's own square with round corners
     x0 = fx * s + m - e
     y0 = (fy - 1.0) * s + m - e
     w = s - 2.0 * (m - e)
     cx = middleX s x
     cy = middleY s fy
+    -- the neck that joins two: `a0` is half its height at the jellies, `c` pulls the curves in
+    -- so that it is waisted in the middle
     a0 = h0 + e
     c = 2.0 * (hw + e) - a0
     l2 = s * bodyShape.reach
   beginPath g
   roundRect g x0 y0 w w (rr + e)
   fill g
+  -- to the right
   when (linked grid x y 1 0) do
     let bx = (fx + 1.0) * s
     beginPath g
@@ -424,6 +435,7 @@ shape g s grid x y e = do
     quadTo g bx (cy + c) (bx - l2) (cy + a0)
     closePath g
     fill g
+  -- and down (each jelly draws only these two, so that no neck is drawn twice)
   when (linked grid x y 0 1) do
     let by = fy * s
     beginPath g
@@ -433,6 +445,7 @@ shape g s grid x y e = do
     quadTo g (cx + c) by (cx + a0) (by - l2)
     closePath g
     fill g
+  -- four in a square: fill the hole in their middle
   when (linked grid x y 1 0 && linked grid x y 0 1 && linked grid (x + 1) y 0 1 && linked grid x (y + 1) 1 0) do
     beginPath g
     arc g ((fx + 1.0) * s) (fy * s) (s * bodyShape.middle + e) 0.0 wholeCircle
@@ -453,11 +466,13 @@ drawBodies g s grid groups =
     let
       first = fromMaybe 0 (members !! 0)
       k = palette (fromMaybe 0 (map _.c (cellIx grid first)))
+      -- the light goes over the whole group, so find its top and bottom
       ys = map (toNumber <<< rowOf) members
       top = (foldl min (toNumber rows) ys - 1.0) * s
       bot = foldl max 0.0 ys * s
       span = bot - top
     fillStyle g k.d
+    -- first a little larger in the dark tone, which leaves a rim, then the body on it
     for_ members \i -> shape g s grid (colOf i) (rowOf i) (s * rimShare)
     linearFill g 0.0 top 0.0 bot
       [ { o: 0.0, c: k.l }

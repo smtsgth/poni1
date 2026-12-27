@@ -201,6 +201,7 @@ read s =
   let
     ls = lines s
     h = numbers (fromMaybe "" (ls !! 0))
+    -- (what is missing at the end, from an earlier version, is 0)
     at i = fromMaybe 0 (h !! i)
     counted = numbers (fromMaybe "" (ls !! 1))
   in
@@ -212,6 +213,7 @@ read s =
     , entries: mapMaybe entry (drop 2 ls)
     }
   where
+  -- people's entries have no name
   entry line = case fields line of
     [ date, rest ] -> resultOf date "" rest
     [ date, rest, name ] -> resultOf date name rest
@@ -241,6 +243,7 @@ readReplay s = case uncons (lines s) of
     _, _ -> Nothing
   Nothing -> Nothing
   where
+  -- a line for each board; one that cannot be read is left out
   board line = case fields line of
     [ name, end, score, moves, patches ] -> { e: _, s: _ } <$> fromString end <*> fromString score <#> \n ->
       { name, end: n.e, score: n.s, moves: mapMaybe move (split (Pattern ";") moves), patches: mapMaybe patch (split (Pattern ";") patches) }

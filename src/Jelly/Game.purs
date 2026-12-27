@@ -32,7 +32,7 @@ import Effect.Ref as Ref
 import FFI.Browser as B
 import FFI.Worker as W
 import Jelly.AI (brainOf, classicPlan, neuralPlan, traits)
-import Jelly.App (App, applyTile, cpuNameAt, ensurePairs, envOf, forFirstHuman, loadOwn, modifyBoard, padReleased, randomTheme, relayout, ruleOf, seatsInPlay, stylesOf, weightsOf, withView)
+import Jelly.App (App, cpuNameAt, ensurePairs, envOf, forFirstHuman, loadOwn, modifyBoard, padReleased, randomTheme, relayout, ruleOf, seatsInPlay, stylesOf, weightsOf, withView)
 import Jelly.Config (answeredPauseMs, lookAheadWaitMs, neuralLevel, seedMax)
 import Jelly.Core (Board, Phase(..))
 import Jelly.Dom as D
@@ -219,7 +219,6 @@ setOut app bs vs = do
   D.bodyClass "multi" (length bs > 1)
   D.bodyClass "watching" watching
   D.setHiddenId Id.speedBox (not watching)
-  applyTile app
   relayout app
 
 -- ---- flow ----
@@ -240,7 +239,6 @@ begin app env = do
   g <- Ref.read app.g
   th <- if g.randomTheme then randomTheme else pure g.theme
   Ref.write g { theme = th, running = true, paused = false, elapsed = 0.0 } app.g
-  applyTile app
   pausePracticeForPlay app
   bs <- Ref.read app.boards
   for_ bs \b -> env b.idx >>= \e -> applyStep app b.idx (resetBoard e b)

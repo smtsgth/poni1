@@ -162,11 +162,14 @@ value names rs = go
     Call "sin" [ a ] -> Size <<< sin <$> size a
     Call "cos" [ a ] -> Size <<< cos <$> size a
     Call "floor" [ a ] -> Size <<< Number.floor <$> size a
+    -- the k-th of the numbers of the last "random" line
     Call "r" [ a ] -> (\k -> Size (fromMaybe 0.5 (rs !! floor k))) <$> size a
+    -- the first says which of the others, going round if it is past the last
     Call "pick" es -> do
       n <- es !! 0 >>= size
       es !! (1 + floor n `Int.rem` max 1 (length es - 1)) >>= go
     Call _ _ -> Nothing
+  -- where only a number makes sense
   size e = go e >>= case _ of
     Size n -> Just n
     Colour _ -> Nothing
@@ -216,7 +219,9 @@ run paper start steps = do
 -- | piece it is in.
 step :: Paper -> Ref Names -> Ref (Array Number) -> Step -> Effect Unit
 step paper@{ g, w, h } names rs (Step { line, word, args, inside }) = case word, args of
+  -- lines that name something are done here, as a name is not a value yet
   "let", [ Name n, e ] -> valueOf e >>= name n
+  -- the lines inside, once for each whole number; none if the first is past the last
   "for", [ Name n, a, b ] -> valuesOf [ a, b ] >>= case _ of
     [ Size from, Size to ] | from <= to -> for_ (range (floor from) (floor to)) \k -> do
       name n (Size (toNumber k))
@@ -229,6 +234,7 @@ step paper@{ g, w, h } names rs (Step { line, word, args, inside }) = case word,
       strokeStyle g c
       stroke g
     _ -> bad
+  -- every other line only has values
   _, _ -> valuesOf args >>= draw
   where
   bad :: forall a. Effect a
@@ -240,6 +246,7 @@ step paper@{ g, w, h } names rs (Step { line, word, args, inside }) = case word,
     maybe bad pure (value ns numbers e)
   valuesOf = traverse valueOf
   draw vs = case word, vs of
+    -- the whole picture, from the first colour at the top to the last at the bottom
     "sky", _ | Just cs <- traverse colour vs, length cs > 1 -> do
       linearFill g 0.0 0.0 0.0 h (mapWithIndex (\i c -> { o: toNumber i / toNumber (length cs - 1), c }) cs)
       fillRect g 0.0 0.0 w h
@@ -255,6 +262,8 @@ step paper@{ g, w, h } names rs (Step { line, word, args, inside }) = case word,
     "close", [] -> closePath g
     "fill", [ Colour c ] -> fillStyle g c *> fill g
     "random", [ Size seed, Size count ] -> Ref.write (randoms (floor seed) (floor count)) rs
+    -- not a word of the language, so a piece: do its lines with what it takes, beside the
+    -- page's own names (w, h, s) but none of the picture's
     _, _ -> case M.lookup word paper.drawings of
       Just d | length d.takes == length vs ->
         run paper (foldl (\ns (Tuple n v) -> M.insert n v ns) paper.page (zip d.takes vs)) d.steps

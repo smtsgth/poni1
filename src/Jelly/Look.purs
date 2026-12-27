@@ -312,3 +312,26 @@ type Tile = { code :: String, name :: String }
 
 -- | The board patterns in the order of the menu; the first is the usual one.
 foreign import tiles :: Array Tile
+
+-- ---- frames and pictures kept ----
+
+-- | The longest step one frame may take (ms): after a stall the game goes on from where it was,
+-- | rather than making up for it with one huge step.
+foreign import maxFrameMs :: Number
+
+-- | The first frame has no frame before it to measure from: it counts as one of a 60 Hz screen.
+foreign import firstFrameMs :: Number
+
+-- | How often the numbers in the side panel are written again.
+foreign import sidePanelEveryMs :: Number
+
+-- | While the window is being resized the page's picture is painted only once no other size has
+-- | come for this long (ms).
+foreign import repaintDelayMs :: Int
+
+-- | How exactly the page's picture is kept (0 to 1): lower is smaller, but shows blotches.
+foreign import pictureQuality :: Number
+
+-- | How many small pictures (jellies in every size and mood) are kept ready; past that the store
+-- | is emptied and filled anew.
+foreign import stampsMax :: Int

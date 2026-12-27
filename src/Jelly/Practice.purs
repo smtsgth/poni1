@@ -42,7 +42,7 @@ import FFI.Worker as W
 import Jelly.AI (Memory, learn)
 import Jelly.App (App, playsCard)
 import Jelly.Brains (learnSetting, newBrain, nextId, openBrain, saveSlot, setCurrent)
-import Jelly.Config (imitatePasses, imitateRate, keptSamples, learnRate, neuralLevel, practiceExplore, practiceRate, reuseEvery, seedMax, teacherMs, trialEvery)
+import Jelly.Config (imitatePasses, imitateRate, keptSamples, learnRate, neuralLevel, practiceExplore, practiceRate, reuseEvery, seedMax, sliceMs, teacherMs, ticksPerCheck, trialEvery)
 import Jelly.Core (Experience)
 import Jelly.Dom as D
 import Jelly.Ids as Id
@@ -263,15 +263,6 @@ progress :: String -> Effect Unit
 progress s = D.setTextId Id.nnProgress s *> D.setTextId Id.nnLiveText s
 
 -- ---- self-play on the page ----
-
--- | Practice on the page runs in slices of about this many milliseconds so the page stays
--- | alive; the clock is checked after every `ticksPerCheck` steps.
-sliceMs :: Number
-sliceMs = 50.0
-
--- | How many steps are played between two looks at the clock.
-ticksPerCheck :: Int
-ticksPerCheck = 20
 
 -- | Play the job's games from the `first`th on, one after another.
 onPage :: Run -> Int -> Int -> Effect Unit

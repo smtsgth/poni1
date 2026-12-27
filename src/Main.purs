@@ -1,7 +1,7 @@
 -- | Start-up and the frame loop.
 -- |
 -- | `main` loads the saved settings, builds the app state, connects every control, starts the
--- | music scheduler (every `Music.tickMs`) and the animation loop. Each frame (`frame`) does, in
+-- | music scheduler (every `SoundMix.tickMs`) and the animation loop. Each frame (`frame`) does, in
 -- | order: read controllers, advance the game by the elapsed time (at most `maxFrameMs`, so a
 -- | stalled tab does not make a huge jump), draw (not while paused), let the
 -- | settings show what has changed (`App.refresh`) and, every `sidePanelEveryMs`, write the side
@@ -18,21 +18,11 @@ import Jelly.Brains (rereadSlots)
 import Jelly.Dom as D
 import Jelly.Game (advance, build, updSide)
 import Jelly.Input (poll, wireKeys, wireTouch)
+import Jelly.Look (firstFrameMs, maxFrameMs, sidePanelEveryMs)
 import Jelly.Music as Music
 import Jelly.Settings as Settings
 import Jelly.Setup (wireControls)
-
--- | The longest step one frame may take (ms), and the step taken for the first one.
-maxFrameMs :: Number
-maxFrameMs = 50.0
-
--- | The first frame has no frame before it to measure from: it counts as one of a 60 Hz screen.
-firstFrameMs :: Number
-firstFrameMs = 16.0
-
--- | How often the numbers in the side panel are written again.
-sidePanelEveryMs :: Number
-sidePanelEveryMs = 200.0
+import Jelly.SoundMix (tickMs)
 
 -- | One animation frame at browser time `now` (ms).
 frame :: App -> Number -> Effect Unit
@@ -69,7 +59,7 @@ main = do
   -- another tab of the game has stored something: it may have been weights
   D.onWindow "storage" (const rereadSlots)
   Music.setMode app.music set.bgm
-  D.every Music.tickMs (Music.tick app.music)
+  D.every tickMs (Music.tick app.music)
   build app
   refresh app
   updSide app

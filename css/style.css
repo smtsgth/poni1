@@ -11,22 +11,6 @@
 /* A page with a painted background is always light, whatever the device is set to. */
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 body[data-page]{--ink:#2a1638;--panel:#fff8e6;color-scheme:light;background-attachment:fixed}
-/* The patterns under the boards, by the codes in data/look.json. */
-[data-tile=lemon]{background:radial-gradient(circle,rgba(255,255,255,.45) 0 7px,transparent 8px) 0 0/44px 44px,radial-gradient(circle,rgba(255,255,255,.3) 0 4px,transparent 5px) 22px 22px/44px 44px,#ffd23f}
-[data-tile=strawberry]{background:radial-gradient(ellipse 4px 6px,#ff8fb0 98%,transparent) 0 0/38px 38px,radial-gradient(ellipse 4px 6px,#ffb3c9 98%,transparent) 19px 19px/38px 38px,linear-gradient(#ffe3ec,#ffd0de)}
-[data-tile=soda]{background:radial-gradient(circle,transparent 9px,rgba(255,255,255,.75) 10px 12px,transparent 13px) 0 0/80px 80px,radial-gradient(circle,transparent 5px,rgba(255,255,255,.6) 6px 7px,transparent 8px) 40px 50px/80px 80px,linear-gradient(#d8fbff,#86dcef)}
-[data-tile=melon]{background:conic-gradient(#e2f7cf 25%,#cdeeb3 0 50%,#e2f7cf 0 75%,#cdeeb3 0) 0 0/56px 56px}
-[data-tile=sky]{background:radial-gradient(ellipse 70px 26px at 50% 50%,#fff 96%,transparent) 30px 60px/420px 300px,radial-gradient(ellipse 46px 20px at 50% 50%,#fff 96%,transparent) 250px 190px/420px 300px,radial-gradient(ellipse 36px 16px at 50% 50%,rgba(255,255,255,.9) 96%,transparent) 330px 20px/420px 300px,linear-gradient(#7fcbff,#d9f2ff 70%,#f2fbff)}
-[data-tile=candy]{background:repeating-linear-gradient(45deg,#ffd6e4 0 18px,#fff5f8 18px 36px)}
-[data-tile=gingham]{background:linear-gradient(90deg,rgba(255,130,150,.4) 50%,transparent 50%) 0 0/48px 48px,linear-gradient(rgba(255,130,150,.4) 50%,transparent 50%) 0 0/48px 48px,#fff}
-[data-tile=heart]{background:url("../images/tiles/heart.svg") 0 0/40px 40px,#ffe3ea}
-[data-tile=star]{background:url("../images/tiles/star.svg") 0 0/40px 40px,#fff3b8}
-[data-tile=flower]{background:url("../images/tiles/flower.svg") 0 0/40px 40px,#e6f7d4}
-[data-tile=clover]{background:url("../images/tiles/clover.svg") 0 0/40px 40px,#d8f5c8}
-[data-tile=wave]{background:url("../images/tiles/wave.svg") 0 0/40px 40px,#cdeeff}
-[data-tile=rainbow]{background:linear-gradient(#ffc9c9,#ffe0b8,#fff4b8,#d4f5c4,#c4e6ff,#dccbff)}
-[data-tile=note]{background:url("../images/tiles/note.svg") 0 0/40px 40px,#e8e1ff}
-[data-tile=scale]{background:radial-gradient(circle at 50% 0,transparent 17px,#9fdcf2 18px 20px,transparent 21px) 0 0/40px 40px,radial-gradient(circle at 0 50%,transparent 17px,#9fdcf2 18px 20px,transparent 21px) 0 0/40px 40px,#dff4fb}
 /* ---- the page ---- */
 *{box-sizing:border-box;min-width:0}
 /* What is hidden stays hidden, however its own rules lay it out. */

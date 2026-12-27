@@ -419,6 +419,9 @@ foreign import deleted :: String
 savedFile :: String -> String
 savedFile name = fill patterns.savedFile [ v "name" name ]
 
+-- | The name of the file that keeps all the weights (its ending is added).
+foreign import backupName :: String
+
 -- | After all of them were.
 foreign import savedAll :: String
 

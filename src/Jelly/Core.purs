@@ -270,12 +270,14 @@ byColumns none column = map (\i -> fromMaybe none (columns !! colOf i >>= (_ !! 
 -- | `member` cell to the neighbours `joined` to it. Cells are listed by cell index.
 regions :: Int -> (Int -> Int -> Boolean) -> (Int -> Int -> Int -> Int -> Boolean) -> Array (Array Int)
 regions top member joined = run do
+  -- (changed in place, inside `run`: this is done for every frame and every placement)
   seen <- STA.unsafeThaw (replicate (cols * rows) false)
   res <- STA.new
   for_ (top .. (rows - 1)) \y -> for_ (0 .. (cols - 1)) \x -> do
     s <- STA.peek (ix x y) seen
     when (s /= Just true && member x y) do
       _ <- STA.poke (ix x y) true seen
+      -- a cell not seen yet begins a group; it grows until no cell is left to look around
       stack <- STA.unsafeThaw [ ix x y ]
       grp <- STA.new
       while (map (_ > 0) (STA.length stack)) do
@@ -287,6 +289,7 @@ regions top member joined = run do
           for_ dirs \(Tuple ddx ddy) -> do
             let qx = px + ddx
             let qy = py + ddy
+            -- a neighbour on the board that belongs to this one joins, once
             when (qx >= 0 && qx < cols && qy >= top && qy < rows && joined px py qx qy) do
               sq <- STA.peek (ix qx qy) seen
               when (sq /= Just true) do

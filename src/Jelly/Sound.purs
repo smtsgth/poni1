@@ -61,7 +61,7 @@ import Foreign (Foreign, readString, unsafeToForeign)
 import Foreign.Index (readProp)
 import Foreign.Keys (keys)
 import Jelly.Config (defaultSfxVolume, defaultVolume)
-import Jelly.SoundMix (Beep, compRatio, compThreshold, hatNoise, instrument, kickSound, snareBody, snareNoise)
+import Jelly.SoundMix (Beep, compRatio, compThreshold, hatNoise, instrument, kickSound, noiseSeconds, releaseTail, silence, snareBody, snareNoise, stopTail)
 import Promise.Aff (toAffE)
 import Web.DOM.Document (createElement)
 import Web.DOM.Element (setAttribute)
@@ -96,22 +96,6 @@ state :: Ref State
 state = unsafePerformEffect $ Ref.new
   { graph: Nothing, vol: defaultVolume, sfxVol: defaultSfxVolume, noise: Nothing, insts: Map.empty, loading: Map.empty }
 
--- | A volume ramp ends here: an exponential ramp cannot reach 0.
-silence :: Number
-silence = 0.001
-
--- | A sound is stopped this long (s) after it has faded out.
-stopTail :: Number
-stopTail = 0.02
-
--- | A sampled note is stopped this long (s) after its release ends.
-releaseTail :: Number
-releaseTail = 0.05
-
--- | Seconds of noise made once for the snare and hat.
-noiseSeconds :: Number
-noiseSeconds = 0.4
-
 -- | How loud a gain is: what `W.createGain` makes.
 volumeOf :: W.Node -> W.Param
 volumeOf = W.param "gain"
@@ -135,6 +119,7 @@ init = quiet do
     Just g -> pure g
     Nothing -> do
       ac <- W.newContext
+      -- the effects go straight to the speakers, the music through a compressor
       sfx <- bus ac s.sfxVol
       W.connect sfx (W.destination ac)
       out <- bus ac s.vol
@@ -146,6 +131,7 @@ init = quiet do
       let g = { ac, sfx, out }
       Ref.modify_ (_ { graph = Just g }) state
       pure g
+  -- (a browser may have put the engine to sleep)
   W.resumeCtx g.ac
   where
   bus ac loud = do
@@ -258,6 +244,7 @@ note name m t dur vel pan = do
       Nothing -> pure unit
       Just n0 -> do
         let
+          -- the recorded note nearest to the one wanted, played faster or slower to reach it
           base = foldl (\b n -> if abs (toNumber (n - m)) < abs (toNumber (b - m)) then n else b) n0 inst.notes
         for_ (Map.lookup base inst.buf) \buf -> do
           src <- W.createBufferSource g.ac
@@ -267,10 +254,12 @@ note name m t dur vel pan = do
           let
             { rel, lv: loud } = instrument name
             lv = vel * loud
+          -- full loudness while it is held, then fading out
           W.setValueAtTime (volumeOf gn) lv t
           W.setValueAtTime (volumeOf gn) lv (t + dur)
           W.linearRamp (volumeOf gn) 0.0 (t + dur + rel)
           W.connect src gn
+          -- (a note in the middle needs no panner)
           if pan /= 0.0 then do
             p <- W.createPanner g.ac
             W.setValue (W.param "pan" p) pan

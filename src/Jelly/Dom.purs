@@ -404,10 +404,12 @@ gamepad i = do
     Nothing -> padIdle
     Just p -> either (const padIdle) identity (runExcept (readPad p))
   where
+  -- anything that is not as the standard says makes the controller an idle one
   readPad p = do
     buttons <- p ! "buttons"
     axes <- p ! "axes"
     let
+      -- a button or axis that this controller does not have counts as not pressed
       bt k = either (const false) identity (runExcept (buttons ! k >>= readProp "pressed" >>= readBoolean))
       ax k = either (const 0.0) identity (runExcept (axes ! k >>= readNumber))
     pure

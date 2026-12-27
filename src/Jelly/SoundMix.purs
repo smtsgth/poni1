@@ -135,3 +135,27 @@ foreign import arpOrder :: Array Int
 
 -- | The pause (ms) after a song before the next one starts.
 foreign import songGapMs :: Int
+
+-- ---- timing ----
+
+-- | How often (ms) the music looks whether there are notes to schedule (`Music.tick`).
+foreign import tickMs :: Int
+
+-- | Notes are scheduled this far (s) ahead of the audio clock. It must be longer than `tickMs`, and
+-- | by enough to bridge a page that is busy for a moment.
+foreign import lookAhead :: Number
+
+-- | A song starts this long (s) after its instruments are loaded.
+foreign import startDelay :: Number
+
+-- | A volume ramp ends here: an exponential ramp cannot reach 0.
+foreign import silence :: Number
+
+-- | A sound is stopped this long (s) after it has faded out.
+foreign import stopTail :: Number
+
+-- | A sampled note is stopped this long (s) after its release ends.
+foreign import releaseTail :: Number
+
+-- | Seconds of noise made once for the snare and hat.
+foreign import noiseSeconds :: Number

@@ -70,6 +70,7 @@ writeRequest = case _ of
 readRequest :: String -> Maybe Request
 readRequest msg = case fieldsOf msg of
   [ "P", i, q, t, m, e, s, cx, cr, ca, cb, na, nb, g, text ] -> do
+    -- (in each of these, one part that cannot be read makes the whole nothing)
     idx <- fromString i
     qi <- fromString q
     think <- fromString t
@@ -90,6 +91,7 @@ readRequest msg = case fieldsOf msg of
     colours <- traverse fromString (itemsOf ps)
     grid <- traverse fromString (itemsOf g)
     traits <- traverse Number.fromString (itemsOf tr) >>= traitsFrom
+    -- the pairs come as one list, the next one first
     { head: nx, tail: coming } <- uncons (pairsOf colours)
     pure (Read { idx, qi, minChain, seed, cur, nx, coming, grid, traits })
   [ "I", s, t, text ] -> do

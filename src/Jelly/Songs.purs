@@ -110,7 +110,10 @@ foreign import lastDegrees :: { a :: Int, b :: Int, c :: Int }
 
 -- | The semitones of the scale: natural minor or major.
 scaleOf :: Boolean -> Array Int
-scaleOf minor = if minor then [ 0, 2, 3, 5, 7, 8, 10 ] else [ 0, 2, 4, 5, 7, 9, 11 ]
+scaleOf minor = if minor then scales.minor else scales.major
+
+-- | Each scale's notes as semitones above the key, one for each degree (`degreesPerOctave`).
+foreign import scales :: { major :: Array Int, minor :: Array Int }
 
 -- | Semitones above the key for scale degree `d` (any integer: `/` and `mod` round down).
 semi :: Array Int -> Int -> Int

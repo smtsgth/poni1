@@ -3,5 +3,5 @@ import music from "../../data/songs.json" with { type: "json" };
 
 export const {
   songs, form, ending, modulateFrom, lowestDegree, highestDegree, firstDegrees, leaps, steps,
-  lastDegrees
+  lastDegrees, scales
 } = music;

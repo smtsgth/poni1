@@ -120,6 +120,24 @@ for (const s of songs)
       if (!(name === "bassP" ? /^[R358.]{16}$/ : /^[x.]{16}$/).test(bar))
         problems.push(`data/songs.json ${s.name} ${name}: should be 16 steps of ${name === "bassP" ? "R, 3, 5, 8" : "x"} and ".", but is "${bar}"`);
 
+for (const [name, scale] of Object.entries(JSON.parse(read("data/songs.json")).scales))
+  if (scale.length !== 7) problems.push(`data/songs.json scales.${name}: should have 7 notes, but has ${scale.length}`);
+
+// ---- what the data only names: the rules for the boards' patterns, and the recorded instruments ----
+
+const there = path => { try { read(path); return true; } catch { return false; } };
+const codes = JSON.parse(read("data/look.json")).tiles.map(t => t.code);
+const css = read("css/tiles.css");
+const rules = [...css.matchAll(/^\[data-tile=(\w+)\]/gm)].map(m => m[1]);
+for (const c of codes) if (!rules.includes(c)) problems.push(`css/tiles.css: no rule for the pattern "${c}" of data/look.json`);
+for (const r of rules) if (!codes.includes(r)) problems.push(`css/tiles.css: data/look.json has no pattern "${r}"`);
+for (const [, path] of css.matchAll(/url\("\.\.\/([^"]+)"\)/g)) if (!there(path)) problems.push(`css/tiles.css: ${path} is missing`);
+const known = JSON.parse(read("data/sounds.json")).instruments.map(i => i.name);
+for (const s of songs)
+  for (const part of ["lead", "alt", "chord", "bass", "arp", "pad"])
+    if (s[part] && !there(`sounds/${s[part]}.js`)) problems.push(`data/songs.json ${s.name} ${part}: sounds/${s[part]}.js is missing`);
+for (const name of known) if (!there(`sounds/${name}.js`)) problems.push(`data/sounds.json instruments: sounds/${name}.js is missing`);
+
 if (problems.length) {
   console.error("data files:\n  " + problems.join("\n  "));
   process.exit(1);

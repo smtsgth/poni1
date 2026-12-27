@@ -281,10 +281,6 @@ copyBrain app = do
   m <- Ref.read app.brain
   addBrain app \id -> m { id = id, name = T.copyOf m.name }
 
--- | The name of the files that keep all the weights.
-backupName :: String
-backupName = "ponijelly-brains"
-
 -- | Weight files: JSON or safetensors, one brain or all the saved ones; reading tells them apart.
 wireFiles :: App -> Effect Unit
 wireFiles app = do
@@ -296,7 +292,7 @@ wireFiles app = do
     progress (T.savedFile m.name)
   D.onClickId Id.nnSaveAll do
     all' <- brainsList
-    download safe backupName (F.brainsJson all') (F.brainsBytes all')
+    download safe T.backupName (F.brainsJson all') (F.brainsBytes all')
     progress T.savedAll
   D.onClickId Id.nnLoad $ F.pickBrains \found -> case fromFile found of
     [] -> progress T.noWeightsInFile

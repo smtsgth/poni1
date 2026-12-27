@@ -19,7 +19,6 @@ module Jelly.Music
   , setMode
   , start
   , tick
-  , tickMs
   , songTitles
   ) where
 
@@ -36,22 +35,10 @@ import Effect.Ref as Ref
 import Jelly.Dom (after)
 import Jelly.Songs (Part(..), Sec, Song, arrange, ch, chordAt, chordSemis, degreesPerOctave, introBars, octave, scaleOf, semi, songSeconds, songs, stepsPerBar, stepsPerBeat)
 import Jelly.Sound as A
-import Jelly.SoundMix (arpFrom, arpOrder, doubleEvery, held, maxChordSteps, mix, ringOut, songGapMs, voiceTop)
+import Jelly.SoundMix (arpFrom, arpOrder, doubleEvery, held, lookAhead, maxChordSteps, mix, ringOut, songGapMs, startDelay, voiceTop)
 import Jelly.Text as T
 
 -- ---- timing ----
-
--- | How often (ms) `tick` should be called.
-tickMs :: Int
-tickMs = 25
-
--- | Notes are scheduled this far (s) ahead of the audio clock.
-lookAhead :: Number
-lookAhead = 0.2
-
--- | A song starts this long (s) after its instruments are loaded.
-startDelay :: Number
-startDelay = 0.1
 
 -- ---- harmony ----
 
@@ -126,6 +113,7 @@ instsOf s = filter (_ /= "") [ s.lead, s.alt, s.chord, s.bass, s.arp, s.pad ]
 play :: Player -> Int -> Effect Unit
 play { state, notify } i = do
   st <- Ref.read state
+  -- from now on what an earlier start still brings is out of date
   let tok = st.token + 1
   Ref.write st { token = tok, playing = false, idx = i } state
   rdy <- A.ready
@@ -135,10 +123,12 @@ play { state, notify } i = do
       A.loadInsts (instsOf s)
         ( do
             cur <- Ref.read state
+            -- (another song may have been chosen while the instruments were fetched)
             when (cur.token == tok) do
               t <- A.now
               Ref.write cur { playing = true, secs = arrange s, si = 0, bar = 0, step = 0, nextT = t + startDelay } state
               notify (T.songPlaying s.name)
+              -- fetch what the song after this one needs, so that it can follow without a gap
               for_ (songs !! songAfter i) \next -> A.loadInsts (instsOf next) (pure unit) (pure unit)
         )
         (notify T.bgmFailed)

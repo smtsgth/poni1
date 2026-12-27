@@ -25,5 +25,6 @@ export const {
   imitatePasses, imitateRate, keptSamples, reuseEvery, teacherMs, threeBonus, unevenPenalty,
   priorScale, priorMin, priorMax, maxPresses, counterPointWeight, weightSpread, errorLimit,
   trialGames, trialPlayers, maxWorkers, gamesRange, gamesPerTen, gamesStart, practiceSizeMin,
-  imitateGamesMax, brainNameMax
+  imitateGamesMax, brainNameMax,
+  practiceStepMs, sliceMs, ticksPerCheck
 } = cpu;

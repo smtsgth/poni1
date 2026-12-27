@@ -60,5 +60,12 @@
   "arpFrom": 2,
   "doubleEvery": 3,
   "arpOrder": [ 0, 1, 2, 1, 2, 1, 0, 1 ],
-  "songGapMs": 1500
+  "songGapMs": 1500,
+  "tickMs": 25,
+  "lookAhead": 0.2,
+  "startDelay": 0.1,
+  "silence": 0.001,
+  "stopTail": 0.02,
+  "releaseTail": 0.05,
+  "noiseSeconds": 0.4
 }

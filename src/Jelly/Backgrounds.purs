@@ -1,4 +1,4 @@
--- | The backgrounds. The board has tiled patterns (`tiles`): stylesheet rules on
+-- | The backgrounds. The board has tiled patterns (`tiles`): rules of `css/tiles.css` on
 -- | `[data-tile=code]`, so changing them costs nothing, with only the grid dots painted over
 -- | them. The page has pictures (`data/paintings.json`, painted by `Jelly.Paintings`). Painting
 -- | one is slow, so it is painted once, at the size of the window, into a still image that lies
@@ -21,7 +21,7 @@ import Effect.Ref as Ref
 import Effect.Unsafe (unsafePerformEffect)
 import Jelly.Dom as D
 import Jelly.Gfx (snapshot)
-import Jelly.Look (pictureMaxHeight, pictureMaxWidth, pictureMin, tiles, unitMax, unitMin, unitsAcross)
+import Jelly.Look (pictureMaxHeight, pictureMaxWidth, pictureMin, repaintDelayMs, tiles, unitMax, unitMin, unitsAcross)
 import Jelly.Paintings (paint, pictures)
 
 -- ---- the board ----
@@ -35,10 +35,6 @@ tileAt i = maybe "" _.code (tiles !! i <|> head tiles)
 -- | The names of the page's pictures, in the order of the menu.
 names :: Array String
 names = map _.name pictures
-
--- | A request is painted only if no other one has come after this long (ms).
-repaintDelayMs :: Int
-repaintDelayMs = 250
 
 -- | Paint painting i for the current window and set it as the page background.
 setPage :: Int -> Effect Unit

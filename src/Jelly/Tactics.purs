@@ -278,6 +278,8 @@ fallFrames = [ 1, 9, 13, 15, 18, 20, 22, 24, 25, 27, 28, 30, 31, 32 ]
 popLink :: Bits -> Int -> Int -> Maybe Link
 popLink b only done =
   let
+    -- the jellies of each colour that go; `only` is the colour to look at, the others cannot have
+    -- changed (-1: look at all)
     vanish c = if only >= 0 && c /= only then none else vanishing (andP (colour b c) visibleBits)
     v0 = vanish 0
     v1 = vanish 1
@@ -288,6 +290,8 @@ popLink b only done =
     if empty gone then Nothing
     else
       let
+        -- count them up: jellies, colours, groups and the groups' bonuses. Fewer than two groups' worth
+        -- must be one group, so they need not be told apart
         tally acc v =
           let
             k = countP v
@@ -300,8 +304,10 @@ popLink b only done =
                 { n: acc.n + k, colours: acc.colours + 1, groups: acc.groups + gs.n, bonus: acc.bonus + gs.bonus }
         t = tally (tally (tally (tally { n: 0, colours: 0, groups: 0, bonus: 0 } v0) v1) v2) v3
         bonus = fromMaybe chainBonusMax (chainBonus !! done) + t.bonus + fromMaybe colourBonusMax (colourBonus !! t.colours)
+        -- garbage beside them goes too
         out = orP gone (andP (andP (around gone) b.gp) visibleBits)
         occ = occupied b
+        -- the longest way any jelly falls says how long settling takes
         fall m n = max (dropOf (m .&. 0xFFFF) (n .&. 0xFFFF)) (dropOf (m `zshr` 16) (n `zshr` 16))
         far = max (fall occ.a out.a) (max (fall occ.b out.b) (fall occ.c out.c))
       in
@@ -340,10 +346,13 @@ garbageOf points = toNumber points / toNumber pointsPerGarbage
 triggers :: Bits -> Array Int -> Int -> Int -> Array Trigger
 triggers b h most minChain = concatMap onColumn (range 0 (cols - 1))
   where
+  -- (a full column takes no jelly)
   onColumn x = let top = at6 h x in if top > rows - 2 then [] else concatMap (one x top) (range 0 (nColors - 1))
   one x top c =
     let
       m = andP (colour b c) visibleBits
+      -- add one more jelly at a time until they join enough of their colour above or beside; the
+      -- fewest that do it are what counts
       go k
         | k > most || top + k > rows - 1 = []
         | otherwise =
@@ -353,6 +362,7 @@ triggers b h most minChain = concatMap onColumn (range 0 (cols - 1))
               if empty (andP (around new) m) || countP (flood new (orP m new)) < groupSize then go (k + 1)
               else
                 let
+                  -- set it off, and see what it comes to
                   r = runChain (addColour b c new) c 0
                 in
                   [ { g: if r.chain < minChain then 0.0 else garbageOf r.points, l: r.chain, x: r.extra, k, after: r.board } ]
@@ -498,6 +508,7 @@ landing sight from pending carry pr x r =
   let
     h = heightsOf from
     cx = x + dxOf r
+    -- the board with the pair set down; upright, one jelly lies on the other
     put =
       if r == 0 || r == 2 then
         let
@@ -510,6 +521,7 @@ landing sight from pending carry pr x r =
       else addColour (addColour from pr.a (cellP x (at6 h x))) pr.b (cellP cx (at6 h cx))
     c = runChain put (-1) 0
     total = if sight.versus then (c.points + carry) / pointsPerGarbage else 0
+    -- garbage first cancels what is announced; the rest is sent, if the chain is long enough
     off = min total pending
     attack = if c.chain >= sight.minChain then total - off else 0
   in
@@ -676,6 +688,7 @@ plan :: Judge -> Sight -> Hand -> Pair -> Pair -> Int -> Maybe { x :: Int, r :: 
 plan judge sight hand pr nx seed =
   let
     v = rivalOf sight.minChain sight.rival
+    -- every place by the numbers that describe it, with noise for the weaker CPUs
     rate acc c =
       let
         Tuple s' n = nextRand acc.seed
@@ -683,6 +696,8 @@ plan judge sight hand pr nx seed =
       in
         { seed: s', rated: snoc acc.rated { c, v: r } }
     rated = bestFirst _.v (foldl rate { seed, rated: [] } (choices sight hand pr)).rated
+    -- the best of them again, with what the next pair could do from there; if every place of that
+    -- one loses, this place is worth much less
     ahead p =
       if p.v <= losing then p
       else
@@ -692,6 +707,7 @@ plan judge sight hand pr nx seed =
           p { v = if x <= losing then p.v - 100.0 else (1.0 - judge.mix) * p.v + judge.mix * x }
     choice = if judge.deep > 0 then bestBy _.v (map ahead (take judge.deep rated)) else rated !! 0
   in
+    -- nothing, if even the best loses
     choice >>= \p -> if p.v <= losing then Nothing else Just p.c.want
 
 -- ---- the two ways of rating a place ----

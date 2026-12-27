@@ -14,8 +14,8 @@ foreign import cssNumber :: String -> Effect Number
 -- | navigator.getGamepads(); entries may be null.
 foreign import gamepads :: Effect (Array Foreign)
 
--- | The picture on a canvas as an image address.
-foreign import toDataURL :: CanvasElement -> Effect String
+-- | The picture on a canvas as an image address, kept as exactly as the number says (0 to 1).
+foreign import toDataURL :: Number -> CanvasElement -> Effect String
 
 -- | Keep the tab from being frozen while it is in the background (practice goes on).
 foreign import keepAwake :: Effect Unit
