@@ -18,7 +18,7 @@ export const {
   maxTries, lookAheadWaitMs, answeredPauseMs, waitRange, alarmAt, alarmRange, sideLinkWorth,
   stackLinkWorth, tallFrom, tallPenalty, spawnTallFrom, spawnTallPenalty, nextTallFrom,
   nextTallPenalty, deepAim, buildWorth, lookRoots, lookBeam, ordinaryClearPoints, chainWorth,
-  clearedWorth, popInDangerWorth, shortPopCost, dangerChainWorth, spreadPenalty,
+  clearedWorth, popInDangerWorth, shortPopCost, dangerChainWorth, spreadPenalty, keepLowPenalty, dangerSpare,
   classicBoardShare, longChain, shortChainCost, tallDanger, seedWeight, waysWeight,
   teacherNextShare, teacherBeam, usualLooks, strongLooks, teacherMix, boardShare, nextShare,
   hiddenUnits, discount, rewardMax, deathReward, learningExplore, learnRate, battleLimitMs,

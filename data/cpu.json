@@ -99,6 +99,8 @@
   "shortPopCost": -30,
   "dangerChainWorth": 300,
   "spreadPenalty": 4,
+  "keepLowPenalty": 40,
+  "dangerSpare": 2,
   "classicBoardShare": 0.5,
   "longChain": 8,
   "shortChainCost": 0.6,

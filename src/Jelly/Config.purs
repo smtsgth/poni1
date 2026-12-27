@@ -216,8 +216,8 @@ type Traits =
   , nextLow :: Number -- how much the height they leave counts against them (times `low`)
   , aim :: Int -- the shortest chain it goes for (1: it pops whatever it can)
   , links :: Number -- how much neighbours of one colour count (1: as below)
-  , low :: Number -- how much a tall or uneven stack counts against a board (1: as below)
-  , danger :: Int -- from this height of the middle column it pops whatever it can (0: never by height)
+  , low :: Number -- how much a tall or uneven stack counts against a board (1: as below; more: every jelly on the board does too)
+  , danger :: Int -- from this height of the middle column (or a little more of any other) it pops whatever it can (0: never by height)
   , tactics :: Int -- 1: it decides with the tactics' eyes instead of `aim`, `links`, `low` and `danger`
   }
 
@@ -379,6 +379,14 @@ foreign import dangerChainWorth :: Int
 
 -- | Costs each row between the tallest and the shortest column.
 foreign import spreadPenalty :: Int
+
+-- | What `Traits.low` beyond 1 adds: this for every jelly left on the board, so that popping is
+-- | worth more than building. (To press for flatness instead keeps colours apart, which with
+-- | garbage about ends in a higher stack.)
+foreign import keepLowPenalty :: Int
+
+-- | The other columns may stand this many rows higher than `Traits.danger` says for the middle one.
+foreign import dangerSpare :: Int
 
 -- | How much the board a placement leaves counts beside the best the next pair could do
 -- | from it (when the CPU reads ahead).

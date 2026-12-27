@@ -24,7 +24,7 @@ import Data.Foldable (maximum, minimum, sum)
 import Data.Int (floor, toNumber)
 import Data.Maybe (Maybe(..), fromMaybe, maybe)
 import Data.Tuple (Tuple(..))
-import Jelly.Config (Traits, boardShare, buildWorth, chainWorth, classicBoardShare, clearedWorth, counterPointWeight, dangerChainWorth, deathReward, deepAim, discount, hiddenUnits, learningExplore, longChain, lookBeam, lookRoots, lostWorth, maxTries, neuralLevel, nextShare, nextTallFrom, nextTallPenalty, noRating, ordinaryClearPoints, popInDangerWorth, quickPauseMs, rewardMax, seedWeight, shortChainCost, shortPopCost, sideLinkWorth, spawnTallFrom, spawnTallPenalty, spreadPenalty, stackLinkWorth, strongLevel, strongLooks, strongTraits, tacticLevel, tacticLooks, tacticMix, tacticNoiseScale, tacticOrdinaryLooks, tallDanger, tallFrom, tallPenalty, teacherBeam, teacherLevel, teacherMix, teacherNextShare, thinkBest, thinkLight, thinkStrong, usualLooks, waysWeight)
+import Jelly.Config (Traits, boardShare, buildWorth, chainWorth, classicBoardShare, clearedWorth, counterPointWeight, dangerChainWorth, dangerSpare, deathReward, deepAim, discount, hiddenUnits, keepLowPenalty, learningExplore, longChain, lookBeam, lookRoots, lostWorth, maxTries, neuralLevel, nextShare, nextTallFrom, nextTallPenalty, noRating, ordinaryClearPoints, popInDangerWorth, quickPauseMs, rewardMax, seedWeight, shortChainCost, shortPopCost, sideLinkWorth, spawnTallFrom, spawnTallPenalty, spreadPenalty, stackLinkWorth, strongLevel, strongLooks, strongTraits, tacticLevel, tacticLooks, tacticMix, tacticNoiseScale, tacticOrdinaryLooks, tallDanger, tallFrom, tallPenalty, teacherBeam, teacherLevel, teacherMix, teacherNextShare, thinkBest, thinkLight, thinkStrong, usualLooks, waysWeight)
 import Jelly.Core (AiPlan, Experience, Grid, Pair, Piece, bestBy, bestFirst, cols, dxOf, nextRand, spawnX)
 import Jelly.Net (Net)
 import Jelly.Net as Net
@@ -159,13 +159,16 @@ judge tr minChain danger g0 m a b = map score (place g0 m a b)
       tall = sum (map (\x -> max 0 (h x - tallFrom) * tallPenalty) (0 .. (cols - 1)))
       centre = max 0 (h spawnX - spawnTallFrom) * spawnTallPenalty + max 0 (h (spawnX + 1) - nextTallFrom) * nextTallPenalty
       spread = (fromMaybe 0 (maximum hs) - fromMaybe 0 (minimum hs)) * spreadPenalty
-      -- what has been built up and not yet set off
+      -- what has been built up and not yet set off (in danger there is no time for
+      -- it, and it counts less to a CPU told to keep low)
       built
-        | reach == 0 = 0.0
-        | otherwise = let n = longestSeed g in toNumber (n * n * reach) * buildWorth
+        | reach == 0 || danger = 0.0
+        | otherwise = let n = longestSeed g in toNumber (n * n * reach) * buildWorth / max 1.0 tr.low
       pops = chainV + dangerV + built
       linked = toNumber (touching.beside * sideLinkWorth + touching.above * stackLinkWorth) * tr.links
-      height = toNumber (tall + centre + spread) * tr.low
+      -- a CPU told to keep lower than usual minds every jelly that is left
+      left = toNumber (sum hs * keepLowPenalty)
+      height = toNumber (tall + centre + spread) * tr.low + left * max 0.0 (tr.low - 1.0)
       v = pops + linked - height
     in
       { g, v: if blocked g then lostWorth else v, chain: r.chain, pops, links: linked, low: height }
@@ -176,7 +179,9 @@ judge tr minChain danger g0 m a b = map score (place g0 m a b)
 classicPlan :: Int -> Traits -> IGrid -> Piece -> Pair -> Array Pair -> Int -> AiPlan
 classicPlan minChain tr g0 cur nx coming seed =
   let
-    danger = tr.danger > 0 && (fromMaybe 0 (heights g0 !! spawnX)) >= tr.danger
+    stands = heights g0
+    danger = tr.danger > 0
+      && (fromMaybe 0 (stands !! spawnX) >= tr.danger || fromMaybe 0 (maximum stands) >= tr.danger + dangerSpare)
     heeds = tr.nextChain > 0.0 || tr.nextLinks > 0.0 || tr.nextLow > 0.0
     ahead = if heeds then take tr.depth ([ nx ] <> coming) else []
     -- what a board reached by a pair ahead is worth
