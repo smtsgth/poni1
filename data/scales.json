@@ -1,5 +1,5 @@
 {
-  "tacticUnits": { "first": 64, "second": 32 },
+  "tacticUnits": { "first": 64, "second": 32, "leak": 0.02 },
   "neuralScales": {
     "garbage": 20,
     "twos": 8,

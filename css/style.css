@@ -1,21 +1,12 @@
-/* The colours of the page: the first of each pair is for a light setting, the second for a dark one. */
-:root{color-scheme:light dark;--bg:light-dark(#ffd23f,#241a3a);--ink:light-dark(#2a1638,#fff4d6);--case:#ff5d8f;--well:#1b2142;--panel:light-dark(#fff8e6,#332654);--acc:#2fd3e0}
-/* A button that is chosen, dark lettering, the edge of a button that is not chosen, and the two typefaces. */
-:root{--picked:#ffd23f;--dark:#2a1638;--edge:#ffc2d3;--title:"Mochiy Pop One",sans-serif;--text:"Zen Maru Gothic",sans-serif}
-/* The sizes that Jelly.View also reads to size the boards: set them here only. */
-:root{--side-w:176px;--stage-gap:14px;--board-gap:12px;--well-pad:6px;--preview-gap:8px;--narrow:0}
-@media(max-width:759px){
-  /* --narrow tells Jelly.View that the page is laid out for a phone. */
-  :root{--narrow:1}
-}
-/* A page with a painted background is always light, whatever the device is set to. */
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-body[data-page]{--ink:#2a1638;--panel:#fff8e6;color-scheme:light;background-attachment:fixed}
+/* Where everything goes and how large it is. The colours, typefaces and shared sizes (the names that
+   begin with --) are in css/theme.css. */
 /* ---- the page ---- */
 *{box-sizing:border-box;min-width:0}
 /* What is hidden stays hidden, however its own rules lay it out. */
 [hidden]{display:none!important}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Zen Maru Gothic",system-ui,sans-serif;overflow-x:clip;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:12px 12px 24px;-webkit-user-select:none;user-select:none}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--text);overflow-x:clip;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:12px 12px 24px;-webkit-user-select:none;user-select:none}
+/* (The picture stays where it is when the page scrolls.) */
+body[data-page]{background-attachment:fixed}
 
 /* The boards beside the side panel, and one board (.pl): its name and score (.ph), the garbage
    on its way (.gar), then the well with the next pairs beside it (.pb). */
@@ -26,19 +17,19 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Zen Maru Got
 .ph .nm{overflow:hidden;text-overflow:ellipsis}
 .ph .sc{flex-shrink:0;font:18px var(--title);font-variant-numeric:tabular-nums}
 .gar{height:22px;display:flex;gap:3px;align-items:center;justify-content:center}
-/* Garbage icons: one jelly, a large one for several, a huge red one for many. */
-.gar i{display:block;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#c3c6d6 55%,#6f7388)}
-.gar .g1{width:11px;height:11px}
-.gar .g6{width:18px;height:18px}
-.gar .g30{width:22px;height:22px;background:radial-gradient(circle at 35% 30%,#fff,#ff8fb0 55%,#b8164a)}
+/* Garbage icons: one jelly, a large one for several, a huge red one for many (how many: data/look.json). */
+.gar i{display:block;border-radius:50%;background:radial-gradient(circle at 35% 30%,var(--garbage-light),var(--garbage) 55%,var(--garbage-rim))}
+.gar .small{width:11px;height:11px}
+.gar .large{width:18px;height:18px}
+.gar .huge{width:22px;height:22px;--garbage:var(--huge);--garbage-rim:var(--huge-rim)}
 body:not(.multi) .gar{display:none}
 .pb{display:flex;gap:var(--preview-gap);align-items:flex-start}
 /* The background canvas (.bgl) lies under the board's own (.cv); .bov is the word over it. */
-.well{position:relative;border-radius:14px;overflow:hidden;padding:var(--well-pad);background:var(--well);box-shadow:inset 0 0 0 4px #10142c}
+.well{position:relative;border-radius:14px;overflow:hidden;padding:var(--well-pad);background:var(--well);box-shadow:inset 0 0 0 4px var(--well-edge)}
 .cv{display:block;position:relative;touch-action:none}
 .bgl{position:absolute;left:var(--well-pad);top:var(--well-pad)}
 .nx{display:block;background:var(--panel);border-radius:12px}
-.bov{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:28px var(--title);color:#fff;background:rgba(16,20,44,.55);text-shadow:0 3px 0 #1b2142}
+.bov{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:28px var(--title);color:var(--word);background:var(--word-veil);text-shadow:0 3px 0 var(--well)}
 /* ---- the side panel ---- */
 .side{display:flex;flex-direction:column;gap:10px;width:var(--side-w);flex-shrink:0}
 .main{position:relative;min-width:min(440px,calc(100vw - 48px));min-height:540px;display:flex;justify-content:center}
@@ -49,25 +40,28 @@ body.multi .solo{display:none}
 .box label+label,.box #now+label{margin-top:8px}
 .box label{display:block;font-size:13px;font-weight:900;text-align:start}
 /* ---- menus, sliders and buttons ---- */
-select,input[type=range]{width:100%;font:500 16px var(--text);min-height:40px;border-radius:10px;border:2px solid var(--well);background:#fff;color:var(--dark);margin-top:2px}
+select,input[type=range]{width:100%;font:500 16px var(--text);min-height:40px;border-radius:10px;border:2px solid var(--well);background:var(--paper);color:var(--dark);margin-top:2px}
 #nnlivetxt{font-size:12px;margin:4px 0;overflow-wrap:anywhere}
 #now{font-size:13px;margin-top:4px;opacity:.8;overflow-wrap:anywhere}
-.side button,.ovb button{font:900 15px var(--text);border:0;border-radius:14px;min-height:44px;background:#7fe3ee;color:var(--dark);cursor:pointer;padding:0 16px}
-.side button,.box button{box-shadow:0 3px 0 #3fb4c4}
-button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.side button,.ovb button{font:900 15px var(--text);border:0;border-radius:14px;min-height:44px;background:var(--plain);color:var(--dark);cursor:pointer;padding:0 16px}
+.side button,.box button{box-shadow:0 3px 0 var(--plain-shade)}
+/* The button that is chosen looks the same everywhere; those that have an edge get a dark one. */
+:is(.nnbox,.ovb .tabs,.ovb :is(#reccats,#recwho),#np,.seg,.side #speeds) button[aria-pressed=true]{background:var(--picked);color:var(--dark)}
+:is(.nnbox,.ovb .tabs,.ovb :is(#reccats,#recwho)) button[aria-pressed=true]{border-color:var(--dark)}
+button:focus-visible,select:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 /* ---- what covers the boards: .ov is the sheet, .ovb the box on it ----
    Under the settings the sheet has the boards' pattern (data-tile, set by Jelly.Setup); under a result
    it has its own, which lets the boards show a little. */
-.ov:has(#result:not([hidden])){background:repeating-linear-gradient(135deg,rgba(255,252,240,.97) 0 26px,rgba(255,236,244,.97) 26px 52px)}
-.ov{position:absolute;inset:0;display:flex;color:var(--dark);border-radius:18px;padding:16px;z-index:5;overflow:auto;box-shadow:inset 0 0 0 6px #fff}
+.ov:has(#result:not([hidden])){background:repeating-linear-gradient(135deg,var(--stripe1) 0 26px,var(--stripe2) 26px 52px)}
+.ov{position:absolute;inset:0;display:flex;color:var(--dark);border-radius:18px;padding:16px;z-index:5;overflow:auto;box-shadow:inset 0 0 0 6px var(--paper)}
 .ovb{margin:auto;display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center;max-width:460px}
-.ovb h2{font:34px/1.1 var(--title);margin:0;color:#ff5d8f;text-shadow:0 3px 0 #fff,0 5px 0 rgba(42,22,56,.15)}
+.ovb h2{font:34px/1.1 var(--title);margin:0;color:var(--headline);text-shadow:0 3px 0 var(--headline-rim),0 5px 0 var(--headline-shade)}
 .ovb p{margin:0;font-size:14px;line-height:1.7}
-.ovb .big{font:22px var(--title);padding:10px 30px;border-radius:999px;background:var(--picked);color:var(--dark);box-shadow:0 5px 0 #c99a00}
+.ovb .big{font:22px var(--title);padding:10px 30px;border-radius:999px;background:var(--picked);color:var(--dark);box-shadow:0 5px 0 var(--picked-shade)}
 /* ---- the match's tab: number of players, seats, 連鎖縛り ---- */
 #np{display:flex;gap:8px}
-#np button{width:56px;height:56px;font:22px var(--title);border-radius:16px;background:#fff;color:var(--dark);border:3px solid var(--edge);box-shadow:0 4px 0 var(--edge)}
-#np button[aria-pressed=true]{background:var(--picked);color:var(--dark);border-color:var(--dark);box-shadow:0 4px 0 var(--dark)}
+#np button{width:56px;height:56px;font:22px var(--title);border-radius:16px;background:var(--paper);color:var(--dark);border:3px solid var(--edge);box-shadow:0 4px 0 var(--edge)}
+#np button[aria-pressed=true]{border-color:var(--dark);box-shadow:0 4px 0 var(--dark)}
 .slot span{color:var(--dark)}
 #slots{display:flex;flex-direction:column;gap:6px;width:100%;max-width:460px}
 .slot{display:grid;grid-template-columns:3em 1fr;align-items:center;gap:8px;font-weight:900}
@@ -87,9 +81,8 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-o
   .seat select+select{min-height:32px}
 }
 /* ---- the cards of the CPUs: the neural one's, then the ordinary ones' ---- */
-.nnbox{display:flex;flex-direction:column;align-items:center;gap:6px;width:100%;background:rgba(255,255,255,.6);border-radius:14px;padding:8px 10px;font-size:13px}
-.nnbox button{font:900 13px var(--text);border-radius:14px;cursor:pointer;min-height:36px;padding:0 12px;background:#fff;color:var(--dark);border:2px solid var(--edge)}
-.nnbox button[aria-pressed=true]{background:var(--picked);border-color:var(--dark)}
+.nnbox{display:flex;flex-direction:column;align-items:center;gap:6px;width:100%;background:var(--haze);border-radius:14px;padding:8px 10px;font-size:13px}
+.nnbox button{font:900 13px var(--text);border-radius:14px;cursor:pointer;min-height:36px;padding:0 12px;background:var(--paper);color:var(--dark);border:2px solid var(--edge)}
 .nncount{display:block;width:100%;font-size:13px;font-weight:900;margin-top:6px;text-align:center}
 .nncount input{display:block;width:90%;margin:4px auto 0}
 .nnbox input:not([type=range]){width:8em;min-height:36px;font:500 14px var(--text);border-radius:10px;border:2px solid var(--well);padding:0 8px}
@@ -125,7 +118,7 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-o
 .nnbox .help{min-height:20px;width:20px;padding:0;margin-left:4px;border-radius:50%;font-size:11px;line-height:1;position:relative;vertical-align:1px;cursor:help}
 .help::after{content:"";position:absolute;inset:-7px}
 /* The bubble; --tip is where its point is, set by Jelly.Widgets. */
-#bubble{position:fixed;left:0;top:0;z-index:20;width:max-content;max-width:min(260px,calc(100vw - 16px));padding:8px 12px;border-radius:12px;background:var(--dark);color:#fff8e6;font-size:13px;font-weight:500;line-height:1.5;box-shadow:0 4px 12px rgba(42,22,56,.35);pointer-events:none}
+#bubble{position:fixed;left:0;top:0;z-index:20;width:max-content;max-width:min(260px,calc(100vw - 16px));padding:8px 12px;border-radius:12px;background:var(--dark);color:var(--light);font-size:13px;font-weight:500;line-height:1.5;box-shadow:0 4px 12px var(--bubble-shade);pointer-events:none}
 #bubble::after{content:"";position:absolute;left:var(--tip);border:7px solid transparent;transform:translateX(-50%)}
 #bubble.above::after{top:100%;border-top-color:var(--dark)}
 #bubble.below::after{bottom:100%;border-bottom-color:var(--dark)}
@@ -134,11 +127,10 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-o
 .row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
 /* ---- the touch buttons, and the pairs of buttons in the settings (.seg) ---- */
 .pad{display:grid;grid-template-columns:repeat(5,minmax(0,64px));gap:8px;margin-top:16px;justify-content:center;width:100%}
-.pad button{height:58px;border:0;border-radius:18px;background:var(--panel);color:var(--ink);font:32px var(--title);box-shadow:0 5px 0 rgba(0,0,0,.25);touch-action:none;cursor:pointer}
+.pad button{height:58px;border:0;border-radius:18px;background:var(--panel);color:var(--ink);font:32px var(--title);box-shadow:0 5px 0 var(--shade);touch-action:none;cursor:pointer}
 .seg{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}
 .seg button{padding:0 4px}
-.seg button[aria-pressed=true]{background:var(--picked);color:var(--dark)}
-.pad button:active{transform:translateY(3px);box-shadow:0 2px 0 rgba(0,0,0,.25)}
+.pad button:active{transform:translateY(3px);box-shadow:0 2px 0 var(--shade)}
 /* The settings: tabs, one shown at a time, so that the setup and pause screens fit the window. */
 /* While they are open the side panel and the touch buttons go, and the boards keep their size out of
    sight, so that the settings have the whole window. */
@@ -153,36 +145,33 @@ body:has(#ov:not([hidden]) #setup:not([hidden]),#pov:not([hidden])) .pad,body.wa
 .slot-settings{flex:1;min-height:0;width:100%;display:flex}
 #settings{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
 .tabs{display:flex;flex-wrap:wrap;gap:4px;justify-content:center}
-.ovb .tabs button{min-height:36px;padding:0 12px;font-size:13px;border-radius:999px;background:#fff;border:2px solid var(--edge)}
-.ovb .tabs button[aria-pressed=true]{background:var(--picked);border-color:var(--dark)}
+.ovb .tabs button{min-height:36px;padding:0 12px;font-size:13px;border-radius:999px;background:var(--paper);border:2px solid var(--edge)}
 /* A game under way has its players: no match tab there, and no records. */
 #paused #tab0,#paused #tab5{display:none}
 /* The records: only the list scrolls. CPUs' entries have a name more (.named). */
 #panel5{height:100%;min-height:0;gap:4px}
 #reclist{flex:1;min-height:80px;overflow:auto;width:100%;max-width:640px;margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:3px}
-#reclist li{display:grid;grid-template-columns:2.6em 1fr auto auto auto;gap:8px;align-items:center;background:#fff;color:var(--dark);border-radius:10px;padding:2px 8px;font-size:13px;font-weight:900}
+#reclist li{display:grid;grid-template-columns:2.6em 1fr auto auto auto;gap:8px;align-items:center;background:var(--paper);color:var(--dark);border-radius:10px;padding:2px 8px;font-size:13px;font-weight:900}
 #reclist.named li{grid-template-columns:2.6em 7em 1fr auto auto auto}
 #reclist li.empty{display:block;margin:auto;padding:24px 28px;border:3px dashed var(--edge);border-radius:18px;font-size:17px;line-height:1.7;text-align:center;white-space:pre-line}
 #rectotals:empty{display:none}
 .ovb :is(#reclist,#reccats,#recwho) button{min-height:30px;padding:0 10px;font-size:12px;box-shadow:none}
-.ovb :is(#reccats,#recwho) button{background:#fff;border:2px solid var(--edge)}
-.ovb :is(#reccats,#recwho) button[aria-pressed=true]{background:var(--picked);border-color:var(--dark)}
+.ovb :is(#reccats,#recwho) button{background:var(--paper);border:2px solid var(--edge)}
 #reccats,#recwho{gap:4px}
 #panel5 p{font-size:12px;line-height:1.5}
 #speeds{gap:4px;margin-top:4px}
 .side #speeds button{min-width:44px;padding:0 6px}
-.side #speeds button[aria-pressed=true]{background:var(--picked)}
 /* Each tab's content; what does not fit scrolls in here. */
 .panels{flex:1;min-height:0;overflow:auto;padding:2px}
 .panel{display:flex;flex-direction:column;align-items:center;gap:8px;min-height:100%}
 /* Words that lie on the pattern itself get a light ground; its margin is a shadow, which moves nothing. */
-.panel>p,.slot>span,.rule label,.rule p{--ground:rgba(255,255,255,.82);background:var(--ground);box-shadow:0 0 0 4px var(--ground);border-radius:6px}
+.panel>p,.slot>span,.rule label,.rule p{background:var(--ground);box-shadow:0 0 0 4px var(--ground);border-radius:6px}
 /* The match's tab starts at the same height however many seats and notes it shows. */
 #panel0{padding-top:max(0px,calc((100vh - 640px)*.4))}
 .panels:has(#panel0:not([hidden])){scrollbar-gutter:stable both-edges}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;width:100%;align-items:start}
 .stack{display:flex;flex-direction:column;gap:10px}
-#settings .box{color:var(--dark);--panel:#fff;box-shadow:0 2px 0 rgba(0,0,0,.12)}
+#settings .box{color:var(--dark);--panel:var(--paper);box-shadow:0 2px 0 var(--box-shade)}
 #panel4 .credit{margin-top:auto;margin-bottom:4px}
 .credit{font-size:13px;margin-top:12px;text-align:center;max-width:640px}
 .credit a{color:inherit}

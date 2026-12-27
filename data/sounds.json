@@ -10,10 +10,11 @@
   "chainBaseHz": 440,
   "chainNoteSound": { "sec": 0.12, "wave": "sine", "vol": 0.07, "slide": 0 },
   "volumeTest": { "hz": 660, "sec": 0.12, "wave": "sine", "vol": 0.2, "slide": 1.5 },
-  "kickSound": { "from": 140, "to": 42, "sweep": 0.13, "vol": 0.9, "decay": 0.3, "length": 0.32 },
+  "kickSound": { "wave": "sine", "from": 140, "to": 42, "sweep": 0.13, "vol": 0.9, "decay": 0.3, "length": 0.32 },
+  "noiseFilter": "highpass",
   "snareNoise": { "decay": 0.16, "cutoff": 1200, "vol": 0.4 },
   "hatNoise": { "decay": 0.045, "cutoff": 7000, "vol": 0.13 },
-  "snareBody": { "hz": 190, "vol": 0.25, "decay": 0.08, "length": 0.1 },
+  "snareBody": { "wave": "triangle", "hz": 190, "vol": 0.25, "decay": 0.08, "length": 0.1 },
   "instruments": [
     { "name": "marimba", "rel": 0.15, "lv": 0.9 },
     { "name": "glockenspiel", "rel": 0.5, "lv": 0.35 },

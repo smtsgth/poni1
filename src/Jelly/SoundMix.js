@@ -3,7 +3,7 @@ import sounds from "../../data/sounds.json" with { type: "json" };
 
 export const {
   moveSound, turnSound, lockSound, garbageSound, loseSound, chainChord, chainNoteGapMs, chainRise,
-  chainBaseHz, chainNoteSound, volumeTest, kickSound, snareNoise, hatNoise, snareBody,
+  chainBaseHz, chainNoteSound, volumeTest, kickSound, noiseFilter, snareNoise, hatNoise, snareBody,
   instruments, otherInstrument, compThreshold, compRatio, mix, held, ringOut, maxChordSteps,
   voiceTop, arpFrom, doubleEvery, arpOrder, songGapMs,
   tickMs, lookAhead, startDelay, silence, stopTail, releaseTail, noiseSeconds

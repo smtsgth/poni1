@@ -61,10 +61,14 @@ foreign import volumeTest :: Beep
 
 -- ---- drums ----
 
--- | The kick: a sine falling from `from` to `to` Hz over `sweep` s, fading over `decay` s.
-foreign import kickSound :: { from :: Number, to :: Number, sweep :: Number, vol :: Number, decay :: Number, length :: Number }
+-- | The kick: a tone (`wave` is its shape, as Web Audio names them) falling from `from` to `to` Hz over `sweep` s, fading over `decay` s.
+foreign import kickSound :: { wave :: String, from :: Number, to :: Number, sweep :: Number, vol :: Number, decay :: Number, length :: Number }
 
--- | The snare and hat are high-passed noise (`cutoff` Hz) fading over `decay` s.
+-- | What is done to the noise of the snare and hat, as Web Audio names it: "highpass" leaves out
+-- | what is lower than the `cutoff`.
+foreign import noiseFilter :: String
+
+-- | The snare and hat are such noise (`cutoff` in Hz) fading over `decay` s.
 type NoiseHit = { decay :: Number, cutoff :: Number, vol :: Number }
 
 -- | The noise of the snare.
@@ -73,8 +77,8 @@ foreign import snareNoise :: NoiseHit
 -- | The noise of the hat.
 foreign import hatNoise :: NoiseHit
 
--- | The body of the snare: a short triangle tone under the noise.
-foreign import snareBody :: { hz :: Number, vol :: Number, decay :: Number, length :: Number }
+-- | The body of the snare: a short tone under the noise.
+foreign import snareBody :: { wave :: String, hz :: Number, vol :: Number, decay :: Number, length :: Number }
 
 -- ---- instruments ----
 

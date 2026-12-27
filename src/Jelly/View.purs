@@ -77,7 +77,7 @@ boardsHost = byId Id.boards
 
 -- ---- layout (in CSS pixels unless noted) ----
 
--- | What the stylesheet (`css/style.css`) sets that the board sizes depend on: whether the
+-- | What the stylesheet (`css/theme.css`) sets that the board sizes depend on: whether the
 -- | layout is the narrow one, the room the side panel and the gap beside it take, the gap
 -- | between boards, and what a board's padding and the gap before its preview add to its
 -- | width.
@@ -185,9 +185,9 @@ drawView v z now env b = do
       -- the fewest icons for the number: the huge ones first (only so many fit), then large, then
       -- small ones
       p = b.pending
-      icons = replicate (min hugeIconsMax (p / hugeGarbage)) "g30"
-        <> replicate ((p `mod` hugeGarbage) / largeGarbage) "g6"
-        <> replicate (p `mod` largeGarbage) "g1"
+      icons = replicate (min hugeIconsMax (p / hugeGarbage)) "huge"
+        <> replicate ((p `mod` hugeGarbage) / largeGarbage) "large"
+        <> replicate (p `mod` largeGarbage) "small"
     clear v.garbage
     for_ icons \c -> addNew v.garbage "i" [ Tuple "class" c ] ""
   Ref.write { score: b.score, pending: b.pending, next } v.shown

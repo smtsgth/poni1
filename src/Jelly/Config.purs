@@ -602,8 +602,9 @@ foreign import trialSeedStep :: Int
 -- they are not for tuning: a change here spoils the weights that come with the game
 -- (`data/weights.json`) and those that players have trained.
 
--- | How many units the two hidden layers of the tactics' network have.
-foreign import tacticUnits :: { first :: Int, second :: Int }
+-- | How many units the two hidden layers of the tactics' network have, and how much of a negative
+-- | sum a unit lets through (`leak`).
+foreign import tacticUnits :: { first :: Int, second :: Int, leak :: Number }
 
 -- | The neural CPU's (`Jelly.Sim.features`).
 foreign import neuralScales ::

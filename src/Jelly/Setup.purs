@@ -52,6 +52,7 @@ wireControls app set = do
 -- | The number of players, 連鎖縛り, and the buttons that start a game or leave it.
 wireSetup :: App -> G -> Effect Unit
 wireSetup app g = do
+  -- another number of players needs other boards, which are shown behind the settings at once
   segment (map (\n -> Tuple (Id.playersButton n) n) (1 .. maxPlayers)) g.players \n -> do
     choose @"players" app S.playersChoice n
     build app
@@ -64,6 +65,7 @@ wireSetup app g = do
   for_ [ Id.start, Id.again ] \id -> D.onClickId id (start app)
   for_ [ Id.back, Id.menu, Id.quit ] \id -> D.onClickId id (showSetup app)
   for_ (0 .. (tabs - 1)) \k -> D.onClickId (Id.tabButton k) (showTab k)
+  -- what depends on the choices is drawn again when they change
   follow app (seatsInPlay <$> Ref.read app.g) (renderSeats app)
   wireSeatMenus app
   followNotes app
@@ -157,6 +159,7 @@ renderRanking app who c = do
   D.clear list
   D.setAttr list "class" (if who == Records.Cpus then "named" else "")
   let best = Records.ranking c records.entries
+  -- an empty list says why it is empty
   when (null best) do
     let
       why
@@ -166,9 +169,11 @@ renderRanking app who c = do
     void $ D.addNew list "li" [ Tuple "class" "empty" ] why
   forWithIndex_ best \i e -> do
     row <- D.addNew list "li" [] ""
+    -- (only CPUs' entries have a name; the stylesheet makes room for it by "named")
     let name = if who == Records.Cpus then [ e.name ] else []
     for_ ([ show (i + 1), c.say (c.value e) ] <> name <> [ T.match e, e.date ]) \text ->
       D.addNew row "span" [] text
+    -- the replay may be gone, as only so much is kept
     kept <- Records.hasReplay e.replay
     button <- plainButton (if kept then T.watch else T.noReplay)
     D.setDisabled button (not kept)

@@ -1,0 +1,65 @@
+/* What the page is painted with: every colour, typeface and shared size. css/style.css says where each
+   goes; the boards' patterns are in css/tiles.css, and what is painted on the boards in data/look.json. */
+
+/* Of light-dark(a, b), a is for a device set to light and b for one set to dark. */
+:root{
+  color-scheme:light dark;
+  --bg:light-dark(#ffd23f,#241a3a);      /* behind everything, where no picture is */
+  --ink:light-dark(#2a1638,#fff4d6);     /* lettering */
+  --panel:light-dark(#fff8e6,#332654);   /* the boxes beside and below the boards */
+  --dark:#2a1638;                        /* lettering on what is always light */
+  --light:#fff8e6;                       /* and on what is always dark */
+  --paper:#fff;                          /* fields, buttons and the settings' boxes */
+  --haze:rgba(255,255,255,.6);           /* the cards of the CPUs, which let the pattern through */
+  --ground:rgba(255,255,255,.82);        /* under words that lie on the pattern itself */
+
+  /* the title and the results */
+  --headline:#ff5d8f;
+  --headline-rim:#fff;
+  --headline-shade:rgba(42,22,56,.15);
+  --stripe1:rgba(255,252,240,.97);       /* the stripes under a result, which let the boards show a little */
+  --stripe2:rgba(255,236,244,.97);
+
+  /* buttons: each with the shade below it */
+  --picked:#ffd23f;                      /* the one that is chosen, and the big ones */
+  --picked-shade:#c99a00;
+  --plain:#7fe3ee;                       /* the ordinary ones */
+  --plain-shade:#3fb4c4;
+  --edge:#ffc2d3;                        /* the edge of one that is not chosen */
+  --focus:#2fd3e0;                       /* the ring around what the keyboard is on */
+  --shade:rgba(0,0,0,.25);               /* under a touch button */
+  --box-shade:rgba(0,0,0,.12);           /* under a box of the settings */
+  --bubble-shade:rgba(42,22,56,.35);     /* under the bubble that explains a setting */
+
+  /* the boards */
+  --well:#1b2142;                        /* where the jellies fall, and the edge of menus */
+  --well-edge:#10142c;
+  --word:#fff;                           /* the big word over a board, and the veil behind it */
+  --word-veil:rgba(16,20,44,.55);
+  /* garbage that has been announced: from the light to the rim, usual and huge */
+  --garbage-light:#fff;
+  --garbage:#c3c6d6;
+  --garbage-rim:#6f7388;
+  --huge:#ff8fb0;
+  --huge-rim:#b8164a;
+
+  /* the typefaces, for headings and numbers and for all the rest */
+  --title:"Mochiy Pop One",sans-serif;
+  --text:"Zen Maru Gothic",system-ui,sans-serif;
+
+  /* The sizes that Jelly.View also reads to size the boards: set them here only. */
+  --side-w:176px;
+  --stage-gap:14px;
+  --board-gap:12px;
+  --well-pad:6px;
+  --preview-gap:8px;
+  --narrow:0;
+}
+@media(max-width:759px){
+  /* This tells Jelly.View that the page is laid out for a phone (as css/style.css does at this width). */
+  :root{--narrow:1}
+}
+/* A page with a painted background is always light, whatever the device is set to. */
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+body[data-page]{--ink:var(--dark);--panel:var(--light);color-scheme:light}

@@ -61,7 +61,7 @@ import Foreign (Foreign, readString, unsafeToForeign)
 import Foreign.Index (readProp)
 import Foreign.Keys (keys)
 import Jelly.Config (defaultSfxVolume, defaultVolume)
-import Jelly.SoundMix (Beep, compRatio, compThreshold, hatNoise, instrument, kickSound, noiseSeconds, releaseTail, silence, snareBody, snareNoise, stopTail)
+import Jelly.SoundMix (Beep, compRatio, compThreshold, hatNoise, instrument, kickSound, noiseFilter, noiseSeconds, releaseTail, silence, snareBody, snareNoise, stopTail)
 import Promise.Aff (toAffE)
 import Web.DOM.Document (createElement)
 import Web.DOM.Element (setAttribute)
@@ -297,18 +297,18 @@ data Drum = Kick | Snare | Hat
 drum :: Drum -> Number -> Number -> Effect Unit
 drum ty t v = withGraph \g -> case ty of
   Kick -> tone g g.out t
-    { wave: "sine", hz: kickSound.from, glide: Just { hz: kickSound.to, sec: kickSound.sweep }, vol: v * kickSound.vol, decay: kickSound.decay, length: kickSound.length }
+    { wave: kickSound.wave, hz: kickSound.from, glide: Just { hz: kickSound.to, sec: kickSound.sweep }, vol: v * kickSound.vol, decay: kickSound.decay, length: kickSound.length }
   Hat -> hiss g hatNoise
   Snare -> do
     hiss g snareNoise
-    tone g g.out t { wave: "triangle", hz: snareBody.hz, glide: Nothing, vol: v * snareBody.vol, decay: snareBody.decay, length: snareBody.length }
+    tone g g.out t { wave: snareBody.wave, hz: snareBody.hz, glide: Nothing, vol: v * snareBody.vol, decay: snareBody.decay, length: snareBody.length }
   where
-  -- noise without its low part
+  -- noise without its low part (`noiseFilter`)
   hiss g hit = do
     src <- W.createBufferSource g.ac
     f <- W.createBiquadFilter g.ac
     noiseBuffer g >>= W.setBuffer src
-    W.setType f "highpass"
+    W.setType f noiseFilter
     W.setValue (W.param "frequency" f) hit.cutoff
     W.connect src f
     fading g g.out t (v * hit.vol) hit.decay >>= W.connect f

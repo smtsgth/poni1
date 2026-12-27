@@ -307,9 +307,12 @@ replayFrame app dt = do
       bs <- Ref.read app.boards
       cursors <- maybe w.cursors _.cursors <$> Ref.read app.watching
       for_ (bs !! i) \b -> for_ (cursors !! i) \cursor -> do
+        -- (the boards take their turn one after the other, as in the game)
         let r = step env dt now log cursor b
         Ref.modify_ (map \o -> o { cursors = setAt i r.cursor o.cursors }) app.watching
         applyStep app i r.s
+    -- the end: every board as the game left it, then what is to follow once that has been seen,
+    -- unless another game has been started meanwhile
     when (now >= w.replay.length) do
       Ref.modify_ (_ { running = false }) app.g
       forWithIndex_ w.replay.boards \i log -> do
@@ -378,6 +381,7 @@ checkEnd app = do
   when g.running case outcome g.players bs of
     Going -> pure unit
     SoloOver b -> do
+      -- (a CPU that plays alone sets no high score)
       let hi = if isNothing b.cpu then max g.hi b.score else g.hi
       finish app hi
       S.save S.hiChoice hi
@@ -387,6 +391,7 @@ checkEnd app = do
       finish app g.hi
       keepRecords app (Just w.idx)
       withView app w.idx (_ `banner` T.won)
+      -- the winner's pair goes, and the word stays to be read for a moment before the result
       modifyBoard app w.idx (_ { phase = Idle, cur = Nothing })
       name <- traverse (cpuNameAt app w.idx) w.cpu
       D.after resultDelayMs $ showPanel $ ResultPanel (T.winner (playerName w.idx))

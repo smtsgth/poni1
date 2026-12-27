@@ -144,7 +144,7 @@ P で一時停止。スマホでは画面下のボタン（盤面タップで回
 
 ## 構成（PureScript）
 
-ゲームは PureScript で書かれています。描画（Canvas）と画面部品（DOM）は PureScript のライブラリで扱います。PureScript のライブラリがないもの（Web Audio、ゲームパッド、CSS の値の読み取りなど）は、小さな JavaScript（FFI）を通します。画面の寸法（サイドパネルの幅や盤の間隔など）は `css/style.css` で決め、盤の大きさの計算はその値を読み取ります。
+ゲームは PureScript で書かれています。描画（Canvas）と画面部品（DOM）は PureScript のライブラリで扱います。PureScript のライブラリがないもの（Web Audio、ゲームパッド、CSS の値の読み取りなど）は、小さな JavaScript（FFI）を通します。画面の寸法（サイドパネルの幅や盤の間隔など）は `css/theme.css` で決め、盤の大きさの計算はその値を読み取ります。
 
 ### データファイル
 
@@ -166,7 +166,8 @@ P で一時停止。スマホでは画面下のボタン（盤面タップで回
 | `sounds/*.js` | BGM 用の楽器サンプル | |
 | `images/tiles/*.svg` | 盤面の柄の絵（ハート・ほし・おはな・クローバー・なみ・おんぷ） | |
 | `images/title-*.svg` | 題名の両わきの絵（ゼリーのポニーと、つみ重なったゼリー） | |
-| `css/style.css` | 画面の見た目 | |
+| `css/theme.css` | 画面の色・書体・盤まわりの寸法（1つずつ名前と説明付き） | |
+| `css/style.css` | 画面の部品の配置と大きさ（色は `css/theme.css` の名前で書く） | |
 | `css/tiles.css` | 盤面の柄15種類の絵柄（名前と順番は `data/look.json` の `tiles`。足すときは両方に書く） | |
 
 - `data/` を変えたら `npm run build` で作り直します（JSON はビルドのときに `js/` に入るので、ページをファイルから直接開いても動きます）。`css/` `images/` `sounds/` はそのまま読み込まれるので、作り直しは不要です。

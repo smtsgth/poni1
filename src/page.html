@@ -9,6 +9,7 @@
 <meta name="claude:search" content="{{description}}">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Mochiy+Pop+One&family=Zen+Maru+Gothic:wght@500;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/theme.css">
 <link rel="stylesheet" href="css/tiles.css">
 <link rel="stylesheet" href="css/style.css">
 </head>
@@ -36,7 +37,7 @@
 <!-- 対戦: how many players, who sits where, 連鎖縛り. The seats are written by Jelly.Setup. -->
 <section class="panel" id="panel0">
         <p>{{howToPlay}}</p>
-        <div id="np"><button id="np1" data-n="1">1</button><button id="np2" data-n="2">2</button><button id="np3" data-n="3">3</button><button id="np4" data-n="4">4</button></div>
+        <div id="np"><button id="np1">1</button><button id="np2">2</button><button id="np3">3</button><button id="np4">4</button></div>
         <div id="slots"></div>
         <p id="weightsnote"></p>
         <div class="rule"><label>{{minChain}}<input type="range" id="minchain"><b id="minchainv"></b></label><p id="minchainnote"></p></div>
@@ -69,7 +70,7 @@
 <div class="nnbox">
   <div id="cpuslots" role="group" aria-label="{{cpuSlots}}"></div>
   <div class="row cpuhead">
-    <label class="slotname">{{cpuSlotName}}<input id="cpuslotname" maxlength="8"></label>
+    <label class="slotname">{{cpuSlotName}}<input id="cpuslotname"></label>
     <div class="row"><button type="button" id="cpusave"></button><button type="button" id="cpuload"></button></div>
     <div class="row" role="group" aria-label="{{cpuLevels}}"><button id="cpu0" aria-pressed="false"></button><button id="cpu1" aria-pressed="false"></button><button id="cpu2" aria-pressed="false"></button></div>
   </div>
@@ -92,7 +93,7 @@
   <label class="nncount" id="nnatonce">{{practiceAtOnce}}<b id="nnatoncev"></b><input type="range" id="nnatoncer"></label>
   <div class="row">
     <button id="nnlearn" aria-pressed="true"></button>
-    <span id="nnplayers" role="group" aria-label="{{practicePlayers}}"><button id="nnp2" data-n="2" aria-pressed="true">{{practiceTwo}}</button><button id="nnp3" data-n="3" aria-pressed="false">{{practiceThree}}</button><button id="nnp4" data-n="4" aria-pressed="false">{{practiceFour}}</button></span>
+    <span id="nnplayers" role="group" aria-label="{{practicePlayers}}"><button id="nnp2" aria-pressed="true">{{practiceTwo}}</button><button id="nnp3" aria-pressed="false">{{practiceThree}}</button><button id="nnp4" aria-pressed="false">{{practiceFour}}</button></span>
     <button id="nntrain">{{practiceSelf}}</button>
     <button id="nnimit">{{practiceImitate}}</button>
     <button id="nnstop" hidden>{{practiceStop}}</button>

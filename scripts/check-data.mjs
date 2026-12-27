@@ -132,6 +132,12 @@ const rules = [...css.matchAll(/^\[data-tile=(\w+)\]/gm)].map(m => m[1]);
 for (const c of codes) if (!rules.includes(c)) problems.push(`css/tiles.css: no rule for the pattern "${c}" of data/look.json`);
 for (const r of rules) if (!codes.includes(r)) problems.push(`css/tiles.css: data/look.json has no pattern "${r}"`);
 for (const [, path] of css.matchAll(/url\("\.\.\/([^"]+)"\)/g)) if (!there(path)) problems.push(`css/tiles.css: ${path} is missing`);
+const style = read("css/style.css"), theme = read("css/theme.css").replace(/\/\*[^]*?\*\//g, "");
+const named = new Set([...theme.matchAll(/(--[\w-]+):/g)].map(m => m[1])), view = read("src/Jelly/View.purs");
+for (const [, name] of (theme + css + style).matchAll(/var\((--[\w-]+)/g))
+  if (!named.has(name) && name !== "--tip") problems.push(`css/theme.css: ${name} is used but not set`);
+for (const name of named)
+  if (!`${theme}${style}`.includes(`var(${name})`) && !view.includes(`"${name}"`)) problems.push(`css/theme.css ${name}: nothing uses this name`);
 const known = JSON.parse(read("data/sounds.json")).instruments.map(i => i.name);
 for (const s of songs)
   for (const part of ["lead", "alt", "chord", "bass", "arp", "pad"])

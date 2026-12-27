@@ -5,7 +5,7 @@ export const base64Bytes = text => () => bytes(text);
 export const floats = text => Array.from(new Float32Array(bytes(text)));
 
 // One layer: `inputs` to `out` units, weights at `w[at]` (all of one input's together), offsets after them.
-const layer = (w, at, inputs, out) => {
+const layer = (leak, w, at, inputs, out) => {
   // start from the offsets and add what each input brings; an input of 0 brings nothing
   const offsets = at + inputs.length * out;
   const sums = w.slice(offsets, offsets + out);
@@ -14,14 +14,14 @@ const layer = (w, at, inputs, out) => {
     if (x !== 0) for (let j = 0, k = at + i * out; j < out; j++, k++) sums[j] += x * w[k];
   }
   // what is negative passes only weakly
-  return sums.map(s => (s > 0 ? s : 0.02 * s));
+  return sums.map(s => (s > 0 ? s : leak * s));
 };
 
-export const layers = w => hidden1 => hidden2 => inputs => {
+export const layers = leak => w => hidden1 => hidden2 => inputs => {
   // the weights lie one layer after the other in `w`: skip what the layers before have used
-  const first = layer(w, 0, inputs, hidden1);
+  const first = layer(leak, w, 0, inputs, hidden1);
   const at = (inputs.length + 1) * hidden1;
-  const second = layer(w, at, first, hidden2);
+  const second = layer(leak, w, at, first, hidden2);
   const out = at + (hidden1 + 1) * hidden2;
   // the output: its offset, then the second layer weighed
   let sum = w[out + hidden2];

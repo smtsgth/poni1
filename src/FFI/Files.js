@@ -1,12 +1,14 @@
 // Weight files: JSON and safetensors, read and written in the browser.
 // --- network files: plain JSON, readable by other tools -------------------
+// How the formats are named inside the files: one brain, and several.
+const ONE = "purujelly-brain", MANY = "purujelly-brains";
 // Whether a value is a real number (a file from elsewhere may hold anything).
 const finite = v => typeof v === "number" && isFinite(v);
 // Whether it is a list of exactly n such numbers.
 const numbers = (a, n) => Array.isArray(a) && a.length === n && a.every(finite);
 // A brain as it is written in a file: weights of the first layer (all of one hidden unit's
 // together), its offsets, weights of the output and its offset.
-const plain = b => ({ format: "purujelly-brain", version: 1, name: b.name, games: b.games, inputs: b.net.inp, hidden: b.net.hid, w1: b.net.w1, b1: b.net.b1, w2: b.net.w2, b2: b.net.b2 });
+const plain = b => ({ format: ONE, version: 1, name: b.name, games: b.games, inputs: b.net.inp, hidden: b.net.hid, w1: b.net.w1, b1: b.net.b1, w2: b.net.w2, b2: b.net.b2 });
 // The way back, with every size checked: null when it is not a brain. A missing name or number
 // of games does no harm.
 const tidy = o => {
@@ -18,7 +20,7 @@ const tidy = o => {
 };
 // indented, as people may open these files
 export const brainJson = b => JSON.stringify(plain(b), null, 1);
-export const brainsJson = bs => JSON.stringify({ format: "purujelly-brains", version: 1, brains: bs.map(plain) }, null, 1);
+export const brainsJson = bs => JSON.stringify({ format: MANY, version: 1, brains: bs.map(plain) }, null, 1);
 // A file may hold one brain, several under "brains", or a bare list of them; those that cannot
 // be read are left out.
 export const parseBrains = text => {
@@ -63,7 +65,7 @@ const dataOf = (b, p) => p === "b2" ? [b.net.b2] : b.net[p];
 // games go into the metadata, which the format allows to be text only.
 const safetensors = (bs, prefixed, wide) => {
   const width = wide ? 8 : 4;
-  const header = { __metadata__: { format: prefixed ? "purujelly-brains" : "purujelly-brain" } };
+  const header = { __metadata__: { format: prefixed ? MANY : ONE } };
   // First the header: where each tensor will lie, counted from the end of the header.
   let size = 0;
   const entries = [];
@@ -86,7 +88,9 @@ const safetensors = (bs, prefixed, wide) => {
   const view = new DataView(out.buffer);
   view.setBigUint64(0, BigInt(head.length), true);
   out.set(head, 8);
-  entries.forEach(([at, data]) => data.forEach((v, k) => (wide ? view.setFloat64 : view.setFloat32).call(view, 8 + head.length + at + k * width, v, true)));
+  const put = wide ? view.setFloat64 : view.setFloat32;
+  const base = 8 + head.length;
+  for (const [at, data] of entries) data.forEach((v, k) => put.call(view, base + at + k * width, v, true));
   return out;
 };
 export const brainBytes = b => safetensors([b], false, false);
@@ -94,9 +98,11 @@ export const brainsBytes = bs => safetensors(bs, true, false);
 // The numbers of one tensor, or null if it is of another type than these two, its size does not
 // fit its shape, or it would reach past the end of the file.
 const readTensor = (view, base, t) => {
-  const bytes = t.dtype === "F32" ? 4 : t.dtype === "F64" ? 8 : 0;
+  const bytes = { F32: 4, F64: 8 }[t.dtype];
   const [from, to] = t.data_offsets || [];
-  if (!bytes || !Number.isInteger(from) || !Number.isInteger(to) || to - from !== bytes * t.shape.reduce((x, y) => x * y, 1) || base + to > view.byteLength) return null;
+  if (!bytes || !Number.isInteger(from) || !Number.isInteger(to)) return null;
+  const count = t.shape.reduce((x, y) => x * y, 1);
+  if (to - from !== bytes * count || base + to > view.byteLength) return null;
   const out = [];
   for (let at = base + from; at < base + to; at += bytes) out.push(bytes === 4 ? view.getFloat32(at, true) : view.getFloat64(at, true));
   return out;
@@ -106,6 +112,7 @@ const readTensor = (view, base, t) => {
 const fromSafetensors = buffer => {
   try {
     const view = new DataView(buffer);
+    // the length of the header; what is no such file mostly gives nonsense here
     const n = Number(view.getBigUint64(0, true));
     if (n < 2 || 8 + n > buffer.byteLength) return [];
     const header = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 8, n)));
@@ -120,6 +127,7 @@ const fromSafetensors = buffer => {
         if (!t || !Array.isArray(t.shape)) return null;
         got[p] = readTensor(view, base, t);
       }
+      // the shape of w1 tells the sizes; `tidy` checks that the others agree
       if (w1.shape.length !== 2 || parts.some(p => !got[p]) || got.b2.length !== 1) return null;
       return tidy({ name: meta[pre + "name"], games: Number(meta[pre + "games"]), inputs: w1.shape[1], hidden: w1.shape[0], w1: got.w1, b1: got.b1, w2: got.w2, b2: got.b2[0] });
     }).filter(x => x);

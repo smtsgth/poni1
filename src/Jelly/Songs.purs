@@ -17,6 +17,7 @@ module Jelly.Songs
 import Prelude
 
 import Data.Array (drop, filter, foldl, length, mapWithIndex, snoc, zipWith, (!!), (..))
+import Data.FoldableWithIndex (foldlWithIndex)
 import Data.Int (floor, round, toNumber)
 import Data.Map as M
 import Data.Maybe (Maybe(..), fromMaybe)
@@ -66,7 +67,7 @@ octave = 12
 
 -- ---- the form of a song ----
 
--- | A theme is this many bars; what `genMelody` does in each of them is written there.
+-- | A theme is this many bars, in four phrases (`Phrase`).
 themeBars :: Int
 themeBars = 8
 
@@ -188,63 +189,79 @@ clampD v
   | v > highestDegree = highestDegree - (v - highestDegree)
   | otherwise = v
 
--- | 8-bar melody: motif (bars 1-2), sequence (3-4), restatement (5-6), cadence (7-8).
+-- | What the bars of a theme do, two by two: they set out a motif, move it to another chord, bring
+-- | it back as it was, and come to a close.
+data Phrase = Motif | Moved | Again | Close
+
+-- | How many bars each of them has.
+phraseBars :: Int
+phraseBars = themeBars / 4
+
+-- | The phrase that bar `bar` of a theme (from 0) belongs to.
+phraseOf :: Int -> Phrase
+phraseOf bar = case bar / phraseBars of
+  0 -> Motif
+  1 -> Moved
+  2 -> Again
+  _ -> Close
+
+-- | The melody of a theme over the chords `prog`, drawn from `seed` and ending on the degree
+-- | `endDeg`; `alt` gives it another close, for a theme that comes again.
 genMelody :: Song -> Array (Array Int) -> Int -> Int -> Boolean -> M.Map Int MNote
-genMelody s prog seed endDeg alt =
-  let
-    oneNote = "x..............." -- a bar with one note at its start
-    Tuple c0 s1 = pick oneNote s.cells seed
-    Tuple c1 s2 = pick oneNote s.cells s1
-    Tuple c6 s3 = pick oneNote s.cells s2
-    -- the degree the melody starts from
-    Tuple d0 s4 = pick 4 firstDegrees s3
-    -- the rhythm of each bar: two cells by turns, a third before the end, then the cadence
-    rh = [ c0, c1, c0, c1, c0, c1, c6, s.cad ]
-    -- the degrees of a chord's root, third and fifth
-    tones deg = [ deg - 1, deg + 1, deg + 3 ]
-    doBar st0 bar =
+genMelody s prog seed endDeg alt = (foldl oneBar begin (0 .. (themeBars - 1))).notes
+  where
+  -- what is drawn first: three rhythms of a bar, and the degree the melody starts from
+  Tuple c0 s1 = pick s.cad s.cells seed
+  Tuple c1 s2 = pick s.cad s.cells s1
+  Tuple c6 s3 = pick s.cad s.cells s2
+  Tuple d0 s4 = pick 0 firstDegrees s3
+  begin = { seed: s4, d: d0, motif: [], shift: 0, k: 0, notes: M.empty }
+
+  -- the rhythm of each bar: two cells by turns, a third before the end, then the cadence
+  rhythms = [ c0, c1, c0, c1, c0, c1, c6, s.cad ]
+
+  -- the degrees of the root, third and fifth of the chord at a step of a bar
+  tones bar step = let deg = chordAt prog bar step in [ deg - 1, deg + 1, deg + 3 ]
+
+  -- one bar: make ready for the phrase if it begins here, then add the notes of its rhythm
+  oneBar st bar =
+    let
+      phrase = phraseOf bar
+      ready = if bar `mod` phraseBars == 0 then beginPhrase phrase bar st else st
+      notes = cellEv (fromMaybe s.cad (rhythms !! bar))
+      isLast i = bar == themeBars - 1 && i == length notes - 1
+    in
+      foldlWithIndex (\i acc note -> addNote (isLast i) phrase bar acc note) ready notes
+
+  beginPhrase phrase bar st = case phrase of
+    Motif -> st
+    -- moved so that it begins on a note of the chord here
+    Moved -> let first = fromMaybe 0 (st.motif !! 0) in st { shift = near first (tones bar 0) - first, k = 0 }
+    Again -> st { k = 0 }
+    -- a theme that comes again draws other numbers for its close
+    Close -> if alt then st { seed = seed * 7 + 99 } else st
+
+  addNote isLast phrase bar st (Tuple step len) =
+    -- the very last note is the one the theme ends on, held for half a bar at least
+    if isLast then put (max len (stepsPerBar / 2)) (near st.d [ endDeg ]) st
+    else case phrase of
+      Motif -> let new = fresh in put len new.d st { seed = new.seed, motif = snoc st.motif new.d }
+      -- the motif moved, set right on the beats
+      Moved -> let base = clampD (fromMaybe 0 (st.motif !! st.k) + st.shift) in put len (if onBeat then near base chord else base) next
+      Again -> put len (fromMaybe st.d (st.motif !! st.k)) next
+      Close -> let new = fresh in put len new.d st { seed = new.seed }
+    where
+    onBeat = step `mod` stepsPerBeat == 0
+    chord = tones bar step
+    -- the motif's next note has been used
+    next = st { k = st.k + 1 }
+    -- a new note: a leap to a note of the chord on a beat, a step between beats
+    fresh =
       let
-        -- the second A draws other numbers for its last two bars
-        st1 = if bar == 6 && alt then st0 { seed = seed * 7 + 99 } else st0
-        -- bars 3-4 are the motif again, moved so that it begins on a note of their chord;
-        -- bars 5-6 are the motif as it was
-        st2 =
-          if bar == 2 then st1 { shift = near (fromMaybe 0 (st1.motif !! 0)) (tones (chordAt prog 2 0)) - fromMaybe 0 (st1.motif !! 0), k = 0 }
-          else if bar == 4 then st1 { k = 0 }
-          else st1
-        evs = cellEv (fromMaybe s.cad (rh !! bar))
-        nEv = length evs
-        doEv st (Tuple i (Tuple step len)) =
-          let
-            ts = tones (chordAt prog bar step)
-            strong = step `mod` stepsPerBeat == 0
-          in
-            -- the very last note is the one the theme ends on, held for half a bar at least
-            if bar == 7 && i == nEv - 1 then
-              let nd = near st.d [ endDeg ] in add st step (max len (stepsPerBar / 2)) nd
-            -- new notes: a leap to a note of the chord on a beat, a step between beats
-            else if bar < 2 || bar >= 6 then
-              let
-                Tuple j s' = pick 0 (if strong then leaps else steps) st.seed
-                nd = if strong then near (st.d + j) ts else clampD (st.d + j)
-              in
-                add (st { seed = s', motif = if bar < 2 then snoc st.motif nd else st.motif }) step len nd
-            -- the motif moved, set right on the beats
-            else if bar < 4 then
-              let
-                base = clampD (fromMaybe 0 (st.motif !! st.k) + st.shift)
-                nd = if strong then near base ts else base
-              in
-                add (st { k = st.k + 1 }) step len nd
-            else
-              add (st { k = st.k + 1 }) step len (fromMaybe st.d (st.motif !! st.k))
-          where
-          add stt stp ln nd = stt { d = nd, notes = M.insert (bar * stepsPerBar + stp) { len: ln, d: nd } stt.notes }
+        Tuple by seed' = pick 0 (if onBeat then leaps else steps) st.seed
       in
-        foldl doEv st2 (mapWithIndex Tuple evs)
-    final = foldl doBar { seed: s4, d: d0, motif: [], shift: 0, k: 0, notes: M.empty } (0 .. (themeBars - 1))
-  in
-    final.notes
+        { seed: seed', d: if onBeat then near (st.d + by) chord else clampD (st.d + by) }
+    put held d to = to { d = d, notes = M.insert (bar * stepsPerBar + step) { len: held, d } to.notes }
 
 -- ---- arrangement ----
 

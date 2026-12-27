@@ -733,7 +733,7 @@ dot xs from step ys n k acc =
 
 -- | The log odds of winning from a place, by the network with weights `w`.
 netRate :: Array Number -> Array Number -> Number
-netRate w = layers w tacticUnits.first tacticUnits.second
+netRate w = layers tacticUnits.leak w tacticUnits.first tacticUnits.second
 
 -- | The weighted sum of the numbers.
 linearRate :: Array Number -> Array Number -> Number

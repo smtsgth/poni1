@@ -22,7 +22,7 @@ import FFI.Files as F
 import FFI.Worker (cores)
 import Jelly.App (App, G, follow, loadSets, seatsInPlay)
 import Jelly.Brains (brainsList, builtinId, defaultName, deleteSlot, fromFile, newBrain, saveLearn, slots)
-import Jelly.Config (Traits, brainNameMax, cpuSlots, gamesPerTen, gamesRange, gamesStart, imitateGamesMax, maxPlayers, maxWorkers, neuralLevel, ordinaryTraits, practiceSizeMin, usualLevel)
+import Jelly.Config (Traits, brainNameMax, cpuSlotNameMax, cpuSlots, gamesPerTen, gamesRange, gamesStart, imitateGamesMax, maxPlayers, maxWorkers, neuralLevel, ordinaryTraits, practiceSizeMin, usualLevel)
 import Jelly.Core (changeAt)
 import Jelly.Dom as D
 import Jelly.Ids as Id
@@ -69,6 +69,7 @@ wireCpuSlots app redraw = do
   name <- D.byId Id.cpuSlotName
   saver <- D.byId Id.cpuSave
   loader <- D.byId Id.cpuLoad
+  D.setAttr name "maxlength" (show cpuSlotNameMax)
   D.setText saver T.save
   D.setText loader T.load
   buttons <- for (0 .. (cpuSlots - 1)) \k -> do
@@ -286,6 +287,7 @@ copyBrain app = do
 wireFiles :: App -> Effect Unit
 wireFiles app = do
   safe <- Ref.new false
+  -- the form that is chosen holds for both ways of saving
   segment [ Tuple Id.nnJson false, Tuple Id.nnSafetensors true ] false (_ `Ref.write` safe)
   D.onClickId Id.nnSave do
     m <- Ref.read app.brain
@@ -295,6 +297,8 @@ wireFiles app = do
     all' <- brainsList
     download safe T.backupName (F.brainsJson all') (F.brainsBytes all')
     progress T.savedAll
+  -- each brain that is read gets a number of its own here, so nothing is written over; they do not
+  -- learn until that is switched on
   D.onClickId Id.nnLoad $ F.pickBrains \found -> case fromFile found of
     [] -> progress T.noWeightsInFile
     brains -> do
