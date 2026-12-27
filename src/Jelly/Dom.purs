@@ -15,7 +15,7 @@ module Jelly.Dom
   , setPressed, setTextId, setHiddenId, setPressedId
   , bodyClass, bodyAttr
   -- events
-  , onClickId, onChange, onInput, onKeyDown, onKeyUp, onHold, onPointerDown, onResize, onPoint, onPress, onHeldSlider, onAnyInput
+  , onClickId, onChange, onInput, onKeyDown, onKeyUp, onHold, onPointerDown, onResize, onWindow, onPoint, onPress, onHeldSlider, onAnyInput
   -- window, timing, storage
   , windowSize, bounds, cssNumber, animate, nowMs, every, after
   , storeGet, storeSet, storeRemove, flagText, isFlagOn
@@ -26,13 +26,14 @@ module Jelly.Dom
 import Prelude
 
 import Control.Monad.Except (runExcept)
-import Data.Array ((!!))
+import Data.Array (zip, (!!))
 import Data.DateTime.Instant (unInstant)
 import Data.Either (Either(..), either)
 import Data.Foldable (any, for_)
 import Data.Int (toNumber)
 import Data.Maybe (Maybe(..), maybe)
 import Data.Newtype (unwrap)
+import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..))
 import Effect (Effect)
 import Effect.Exception (try)
@@ -45,10 +46,12 @@ import Jelly.Keys (padControls, stickAxis, stickThreshold)
 import Web.DOM.DOMTokenList as DTL
 import Web.DOM.Document (createElement)
 import Web.DOM.Element (Element) as Exports
-import Web.DOM.Element (Element, classList, setAttribute, tagName, toEventTarget, toNode)
+import Web.DOM.Element (Element, classList, getAttribute, setAttribute, tagName, toEventTarget, toNode, toParentNode)
 import Web.DOM.Element as El
-import Web.DOM.Node (appendChild, setTextContent)
+import Web.DOM.HTMLCollection (toArray)
+import Web.DOM.Node (appendChild, setTextContent, textContent)
 import Web.DOM.NonElementParentNode (getElementById)
+import Web.DOM.ParentNode (children)
 import Web.Event.Event (Event, EventType(..), preventDefault, target)
 import Web.Event.EventTarget (addEventListener, eventListener)
 import Web.HTML (window)
@@ -136,11 +139,18 @@ setValue el v = case HS.fromElement el, HI.fromElement el of
   _, Just i -> HI.setValue v i
   _, _ -> pure unit
 
--- | Replace the choices of a select box.
+-- | Replace the choices of a select box. If only what they are called has changed, they stay and
+-- | get their new words, so that a menu that is open is not disturbed.
 setOptions :: Element -> Array { value :: String, label :: String } -> Effect Unit
 setOptions sel opts = do
-  clear sel
-  for_ opts \o -> addNew sel "option" [ Tuple "value" o.value ] o.label
+  old <- children (toParentNode sel) >>= toArray
+  values <- traverse (getAttribute "value") old
+  if values == map (Just <<< _.value) opts then for_ (zip old opts) \(Tuple el o) -> do
+    words <- textContent (toNode el)
+    when (words /= o.label) (setText el o.label)
+  else do
+    clear sel
+    for_ opts \o -> addNew sel "option" [ Tuple "value" o.value ] o.label
 
 -- | Whether a button looks pressed.
 setPressed :: Element -> Boolean -> Effect Unit

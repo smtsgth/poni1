@@ -181,7 +181,7 @@ P で一時停止。スマホでは画面下のボタン（盤面タップで回
 | --- | --- |
 | **ゲームの流れ** | |
 | `src/Main.purs` | 起動と毎フレームの流れ |
-| `src/Jelly/App.purs` | 動作中の状態（盤・設定・画面の大きさ）と共通の小道具 |
+| `src/Jelly/App.purs` | 動作中の状態（盤・設定・画面の大きさ）と共通の小道具。状態が変わると表示が自動で変わるしくみ（`follow`・`refresh`）もここ |
 | `src/Jelly/Game.purs` | 対戦の進行（盤づくり・開始・操作・攻撃・勝ち負け・一時停止） |
 | `src/Jelly/Records.purs` | 成績（順位表・通算）とリプレイの保存・読み込み |
 | `src/Jelly/Replay.purs` | 対戦中の記録の取り方と、リプレイの打ち直し |
@@ -204,12 +204,12 @@ P で一時停止。スマホでは画面下のボタン（盤面タップで回
 | `src/Jelly/Preset.purs` | 組み込みの重みの読み込み（値は `data/weights.json`） |
 | `src/Jelly/Brains.purs` | 重みの保存場所（複数の枠を localStorage に。新規・複製・削除・名前変更・切り替え、ファイルからの読み込み。以前の形式の保存も読めます） |
 | `src/Jelly/Train.purs` | 画面なしの対戦：自己対戦での学習と、手本の点数集め |
-| `src/Jelly/Practice.purs` | 練習の進め方（複数 Worker の並列実行・ページ上・学習の記録）と、学習カードの表示 |
+| `src/Jelly/Practice.purs` | 練習の進め方（複数 Worker の並列実行・ページ上・学習の記録） |
 | `src/Jelly/Protocol.purs` | ページと Web Worker がやり取りするメッセージの形式 |
 | `src/Worker.purs` | Web Worker（`js/worker.js`）。1試合ぶんの自己対戦や先読みを受け持つ |
 | **画面と設定** | |
 | `src/Jelly/Setup.purs` | 設定画面の対戦・ゲーム・表示と音・成績のタブと、サイドパネルのボタンやスライダー |
-| `src/Jelly/CpuCards.purs` | 通常CPUのタブ（強さごとの設定と保存枠）と、ニューラル学習のタブ |
+| `src/Jelly/CpuCards.purs` | 通常CPUのタブ（強さごとの設定と保存枠）と、ニューラル学習のタブ、席のメニューの中身 |
 | `src/Jelly/Widgets.purs` | 設定画面の部品（ボタンの列、スライダー、メニュー、説明の吹き出し） |
 | `src/Jelly/Settings.purs` | 次回も残る設定の読み書きと、通常CPUで変えられる項目の一覧 |
 | `src/Jelly/Input.purs` | キーボード・ゲームパッド・画面ボタン |

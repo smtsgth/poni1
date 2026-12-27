@@ -1,9 +1,9 @@
 -- | The controls of the page: the setup screen, the records and the settings that are not about
 -- | the CPUs' cards (those are in `Jelly.CpuCards`, the keys that play the game in
 -- | `Jelly.Input`). The buttons, sliders and menus are in `src/page.html`; this module finds each
--- | by its id (`Jelly.Ids`) and connects it. A choice is put into the game's state (`app.g`),
--- | saved (`Jelly.Settings`) and shown.
-module Jelly.Setup (wireControls, renderSetup) where
+-- | by its id (`Jelly.Ids`) and connects it. A choice is put into the game's state (`app.g`)
+-- | and saved (`Jelly.Settings`); what depends on it shows it by itself (`App.follow`).
+module Jelly.Setup (wireControls) where
 
 import Prelude
 
@@ -16,24 +16,23 @@ import Data.Number as Number
 import Data.Tuple (Tuple(..))
 import Effect (Effect)
 import Effect.Ref as Ref
-import Jelly.App (App, G, applyTile, draw, randomTheme, seatsInPlay)
+import Jelly.App (App, G, applyTile, draw, follow, randomTheme, seatsInPlay)
 import Jelly.Backgrounds (names, setPage)
 import Jelly.Config (alarmRange, chainCounts, fallRange, maxMinChain, maxPlayers, neuralLevel, noMinChain, popRange, replaySpeeds, thinkBest, thinkLight, volumeRange, waitRange)
-import Jelly.CpuCards (chooseWeights, offerSeats, wireCpus, wireNeural)
+import Jelly.CpuCards (chooseWeights, wireCpus, wireNeural, wireSeatMenus)
 import Jelly.Dom as D
 import Jelly.Game (build, start, togglePause, watch)
 import Jelly.Ids as Id
 import Jelly.Look (tiles)
 import Jelly.Music as Music
 import Jelly.Players (Seat(..), controlsHelp, parseChoice, playerName)
-import Jelly.Practice (offerWeights, renderBrain)
 import Jelly.Records as Records
 import Jelly.Settings (Settings)
 import Jelly.Settings as S
 import Jelly.Sound as A
 import Jelly.SoundMix (volumeTest)
 import Jelly.Text as T
-import Jelly.View (Panel(..), matchTab, placeSettings, recordsTab, showPanel, showTab, tabs)
+import Jelly.View (Panel(..), placeSettings, recordsTab, showPanel, showTab, tabs)
 import Jelly.Widgets (buttonRow, choose, menu, plainButton, segment, setRange, sliderId, wholeRange, wholeSliderId)
 
 -- | Connect everything.
@@ -54,33 +53,32 @@ wireSetup :: App -> G -> Effect Unit
 wireSetup app g = do
   segment (map (\n -> Tuple (Id.playersButton n) n) (1 .. maxPlayers)) g.players \n -> do
     choose app S.playersChoice (\x -> _ { players = x }) n
-    renderSetup app
     build app
   wholeSliderId Id.minChain Id.minChainLabel
     { range: wholeRange noMinChain maxMinChain
     , start: g.minChain
     , say: \n -> if n == noMinChain then T.noRule else T.ruleChoice n
-    , move: \n -> choose app S.minChainChoice (\x -> _ { minChain = x }) n *> renderNotes app
+    , move: choose app S.minChainChoice (\x -> _ { minChain = x })
     }
   for_ [ Id.start, Id.again ] \id -> D.onClickId id (start app)
   for_ [ Id.back, Id.menu, Id.quit ] \id -> D.onClickId id (showSetup app)
   for_ (0 .. (tabs - 1)) \k -> D.onClickId (Id.tabButton k) (showTab k)
-  -- the weights may have learned, or been reset, since their menus were filled
-  D.onClickId (Id.tabButton matchTab) (offerWeights app)
+  follow app (seatsInPlay <$> Ref.read app.g) (renderSeats app)
+  wireSeatMenus app
+  followNotes app
   wireRecords app
   for_ [ Id.pause, Id.resume ] \id -> D.onClickId id (togglePause app)
 
--- | Show a seat menu per player, the controls line, what 連鎖縛り does, and the weights in use.
-renderSetup :: App -> Effect Unit
-renderSetup app = do
-  seats <- seatsInPlay <$> Ref.read app.g
+-- | A row for each player, with the menus of the seat (`CpuCards.wireSeatMenus` fills them), and
+-- | the line that says which keys they have.
+renderSeats :: App -> Array Seat -> Effect Unit
+renderSeats app seats = do
   host <- D.byId Id.seats
   D.clear host
   forWithIndex_ seats \i seat -> do
     row <- D.addNew host "div" [ Tuple "class" "slot" ] ""
     void $ D.addNew row "span" [] (playerName i)
     menus <- D.addNew row "div" [ Tuple "class" "seat" ] ""
-    -- (the menus are filled below)
     let
       select id label change = do
         el <- D.addNew menus "select" [ Tuple "id" id, Tuple "aria-label" label ] ""
@@ -89,10 +87,6 @@ renderSetup app = do
     when (seat == Cpu neuralLevel) $ select (Id.seatWeights i) (T.weightsFor (playerName i)) \v ->
       chooseWeights app (mapWithIndex \k w -> if k == i then fromString v else w) *> build app
   D.setTextId Id.controlsLine (controlsHelp seats)
-  renderNotes app
-  renderBrain app
-  offerWeights app
-  offerSeats app
 
 -- | Change who sits at board `i`, and by which kept set of settings an ordinary CPU plays.
 setSeat :: App -> Int -> { seat :: Seat, set :: Maybe Int } -> Effect Unit
@@ -100,19 +94,20 @@ setSeat app i chosen = do
   g <- Ref.read app.g
   choose app S.seatsChoice (\x -> _ { seats = x }) (fromMaybe g.seats (updateAt i chosen.seat g.seats))
   choose app S.seatSetsChoice (\x -> _ { seatSets = x }) (fromMaybe g.seatSets (updateAt i chosen.set g.seatSets))
-  renderSetup app
   build app
 
 -- | Say what the chosen 連鎖縛り does (nothing when there is none), and when the neural CPUs do
 -- | not use their weights.
-renderNotes :: App -> Effect Unit
-renderNotes app = do
-  g <- Ref.read app.g
-  D.setTextId Id.weightsNote (if g.think == thinkBest && elem (Cpu neuralLevel) (seatsInPlay g) then T.weightsUnused else "")
-  D.setTextId Id.minChainNote
-    if g.minChain <= noMinChain then ""
-    else if g.players == 1 then T.ruleAlone
-    else T.ruleNote g.minChain
+followNotes :: App -> Effect Unit
+followNotes app = do
+  follow app (weightsNote <$> Ref.read app.g) (D.setTextId Id.weightsNote)
+  follow app (ruleNote <$> Ref.read app.g) (D.setTextId Id.minChainNote)
+  where
+  weightsNote g = if g.think == thinkBest && elem (Cpu neuralLevel) (seatsInPlay g) then T.weightsUnused else ""
+  ruleNote g
+    | g.minChain <= noMinChain = ""
+    | g.players == 1 = T.ruleAlone
+    | otherwise = T.ruleNote g.minChain
 
 -- | Leave a game for the setup screen, or a replay for the records it was chosen from.
 showSetup :: App -> Effect Unit
@@ -126,7 +121,6 @@ showSetup app = do
   placeSettings false
   when replayed (showTab recordsTab)
   showPanel SetupPanel
-  renderSetup app
 
 -- ---- the records ----
 
@@ -209,9 +203,7 @@ wireSpeeds app g = do
     { range: waitRange, start: g.wait, say: T.millis <<< round, move: choose app S.waitChoice (\x -> _ { wait = x }) }
   wholeSliderId Id.alarmSlider Id.alarmLabel
     { range: alarmRange, start: g.alarm, say: T.alarmFrom, move: choose app S.alarmChoice (\x -> _ { alarm = x }) }
-  segment (map (\k -> Tuple (Id.thinkButton k) k) (thinkLight .. thinkBest)) g.think \k -> do
-    choose app S.thinkChoice (\x -> _ { think = x }) k
-    renderNotes app
+  segment (map (\k -> Tuple (Id.thinkButton k) k) (thinkLight .. thinkBest)) g.think (choose app S.thinkChoice (\x -> _ { think = x }))
   segment [ Tuple Id.chainsOn true, Tuple Id.chainsOff false ] g.chains (choose app S.chainsChoice (\x -> _ { chains = x }))
   segment [ Tuple Id.quickOn false, Tuple Id.quickOff true ] g.quick (choose app S.quickChoice (\x -> _ { quick = x }))
   where

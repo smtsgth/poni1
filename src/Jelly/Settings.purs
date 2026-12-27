@@ -11,19 +11,20 @@ module Jelly.Settings
   , hiChoice, playersChoice, seatsChoice, weightsChoice, seatSetsChoice, minChainChoice
   , randomThemeChoice, pageChoice, gridChoice
   , popChoice, dropChoice, quickChoice, waitChoice, thinkChoice, chainsChoice, alarmChoice
-  , stylesChoice, currentStylesChoice, hasStyles, slotChoice, slotNameChoice, Knob, Kind(..), knobs
+  , stylesChoice, currentStylesChoice, hasStyles, savedSets, slotChoice, slotNameChoice, Knob, Kind(..), knobs
   , atOnceChoice, bgmChoice, volumeChoice, sfxVolumeChoice
   ) where
 
 import Prelude
 
-import Data.Array (find, foldl, length, mapMaybe, mapWithIndex, zipWith, (!!), (..))
+import Data.Array (filterA, find, foldl, length, mapMaybe, mapWithIndex, zipWith, (!!), (..))
 import Data.Tuple (Tuple(..))
 import Data.Int (fromString, round, toNumber)
 import Data.Maybe (Maybe(..), fromMaybe, maybe)
 import Data.Number as Number
 import Data.Number.Format (toString)
 import Data.String (Pattern(..), joinWith, split, take, trim)
+import Data.Traversable (for)
 import Effect (Effect)
 import Jelly.AI (Memory)
 import Jelly.Backgrounds (names)
@@ -319,6 +320,12 @@ currentStylesChoice = (stylesChoice 0) { key = "jelly-cpus-now" }
 -- | Whether anything has been saved to a set.
 hasStyles :: Int -> Effect Boolean
 hasStyles slot = (_ /= "") <$> storeGet (stylesChoice slot).key ""
+
+-- | The sets that have been saved to, with their names.
+savedSets :: Effect (Array { set :: Int, name :: String })
+savedSets = do
+  sets <- filterA hasStyles (0 .. (cpuSlots - 1))
+  for sets \set -> { set, name: _ } <$> get (slotNameChoice set)
 
 -- | A set of how each of them plays. Only what is not as usual is stored, by name ("delay:300,aim:5"),
 -- | with a semicolon between the strengths; so a name no longer known does no harm.

@@ -3,22 +3,24 @@
 -- | `main` loads the saved settings, builds the app state, connects every control, starts the
 -- | music scheduler (every `Music.tickMs`) and the animation loop. Each frame (`frame`) does, in
 -- | order: read controllers, advance the game by the elapsed time (at most `maxFrameMs`, so a
--- | stalled tab does not make a huge jump), draw (not while paused) and, every
--- | `sidePanelEveryMs`, refresh the side panel's numbers.
+-- | stalled tab does not make a huge jump), draw (not while paused), let the
+-- | settings show what has changed (`App.refresh`) and, every `sidePanelEveryMs`, write the side
+-- | panel's numbers.
 module Main (main) where
 
 import Prelude
 
 import Effect (Effect)
 import Effect.Ref as Ref
-import Jelly.App (App, draw, newApp, relayout)
+import Jelly.App (App, draw, newApp, refresh, relayout)
 import Jelly.Backgrounds (setPageLater)
+import Jelly.Brains (rereadSlots)
 import Jelly.Dom as D
 import Jelly.Game (advance, build, updSide)
 import Jelly.Input (poll, wireKeys, wireTouch)
 import Jelly.Music as Music
 import Jelly.Settings as Settings
-import Jelly.Setup (renderSetup, wireControls)
+import Jelly.Setup (wireControls)
 
 -- | The longest step one frame may take (ms), and the step taken for the first one.
 maxFrameMs :: Number
@@ -42,6 +44,7 @@ frame app now = do
   advance app dt
   -- a paused game is hidden behind its overlay and does not change
   unless g.paused (draw app now)
+  refresh app
   -- the side panel numbers need not change every frame
   g2 <- Ref.read app.g
   let side = g2.sideT + dt
@@ -63,9 +66,11 @@ main = do
     relayout app
     g <- Ref.read app.g
     setPageLater g.page
+  -- another tab of the game has stored something: it may have been weights
+  D.onWindow "storage" (const rereadSlots)
   Music.setMode app.music set.bgm
   D.every Music.tickMs (Music.tick app.music)
   build app
-  renderSetup app
+  refresh app
   updSide app
   D.animate (frame app)

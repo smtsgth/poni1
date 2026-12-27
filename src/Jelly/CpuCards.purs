@@ -1,15 +1,17 @@
 -- | The cards of the settings that are about the CPUs: how each strength of the ordinary ones
 -- | plays, with the sets of settings kept for them, and the neural CPU's weights and learning
--- | (the work itself is in `Jelly.Practice` and `Jelly.Brains`).
-module Jelly.CpuCards (wireCpus, wireNeural, chooseWeights, offerSeats) where
+-- | (the work itself is in `Jelly.Practice` and `Jelly.Brains`); and the menus of the seats that
+-- | offer what is kept on these cards. What the cards and menus show follows the state by itself
+-- | (`App.follow`).
+module Jelly.CpuCards (wireCpus, wireNeural, wireSeatMenus, chooseWeights) where
 
 import Prelude
 
-import Data.Array (filter, filterA, find, head, length, modifyAt, null, (!!), (..))
+import Data.Array (any, cons, filter, find, head, length, modifyAt, null, (!!), (..))
 import Data.Foldable (for_)
 import Data.FoldableWithIndex (forWithIndex_)
 import Data.Int (floor, fromString, round, toNumber)
-import Data.Maybe (Maybe(..), fromMaybe)
+import Data.Maybe (Maybe(..), fromMaybe, maybe)
 import Data.Number (log, log10e, pow)
 import Data.Traversable (for)
 import Data.Tuple (Tuple(..))
@@ -18,14 +20,14 @@ import Effect.Ref (Ref)
 import Effect.Ref as Ref
 import FFI.Files as F
 import FFI.Worker (cores)
-import Jelly.App (App, loadSets, seatsInPlay)
+import Jelly.App (App, G, follow, loadSets, seatsInPlay)
 import Jelly.Brains (brainsList, builtinId, defaultName, deleteSlot, fromFile, newBrain, saveLearn, slots)
-import Jelly.Config (Traits, brainNameMax, cpuSlots, gamesPerTen, gamesRange, gamesStart, imitateGamesMax, maxPlayers, maxWorkers, ordinaryTraits, practiceSizeMin, usualLevel)
+import Jelly.Config (Traits, brainNameMax, cpuSlots, gamesPerTen, gamesRange, gamesStart, imitateGamesMax, maxPlayers, maxWorkers, neuralLevel, ordinaryTraits, practiceSizeMin, usualLevel)
 import Jelly.Dom as D
 import Jelly.Ids as Id
 import Jelly.Look (saidMs)
 import Jelly.Players (Seat(..), cpuName, isOrdinary, seatChoice, seatChoices)
-import Jelly.Practice (addBrain, endPractice, imitate, keep, offerWeights, practice, progress, useBrain)
+import Jelly.Practice (addBrain, endPractice, imitate, keep, practice, progress, useBrain)
 import Jelly.Settings as S
 import Jelly.Text as T
 import Jelly.Widgets (buttonRow, choose, helpButton, hideBubble, plainButton, segment, showBubble, slider, wholeRange, wholeSliderId)
@@ -43,6 +45,12 @@ wireCpus app = do
   renderKnobs app usualLevel
   D.onAnyInput hideBubble
   wireCpuSlots app (Ref.read shown >>= renderKnobs app)
+  -- the way back shows only when there is something to undo
+  follow app
+    (Ref.read shown >>= \lv -> { lv, changed: _ } <<< (\g -> g.styles !! lv /= ordinaryTraits !! lv) <$> Ref.read app.g)
+    \{ lv, changed } -> do
+      D.setTextId Id.cpuReset (T.resetCpu (cpuName lv))
+      D.setHiddenId Id.cpuReset (not changed)
   D.onClickId Id.cpuReset do
     lv <- Ref.read shown
     for_ (ordinaryTraits !! lv) \usual -> setStyle app lv (const usual)
@@ -63,29 +71,27 @@ wireCpuSlots app redraw = do
   D.setText saver T.save
   D.setText loader T.load
   buttons <- for (0 .. (cpuSlots - 1)) \k -> do
-    button <- S.get (S.slotNameChoice k) >>= plainButton
+    button <- plainButton ""
     D.appendTo host button
     pure (Tuple k button)
   let
     chosen = _.styleSlot <$> Ref.read app.g
-    press on = do
-      for_ buttons \(Tuple k button) -> D.setPressed button (k == on)
-      S.get (S.slotNameChoice on) >>= D.setValue name
-      -- nothing to call up from a set never saved to
-      S.hasStyles on >>= \kept -> D.setDisabled loader (not kept)
     -- say for a moment that it was done
     done button said plain = do
       D.setText button said
       D.after saidMs (D.setText button plain)
-  chosen >>= press
-  for_ buttons \(Tuple k button) -> D.onClick button do
-    choose app S.slotChoice (\x -> _ { styleSlot = x }) k
-    press k
+  follow app chosen \slot -> do
+    for_ buttons \(Tuple k button) -> D.setPressed button (k == slot)
+    -- (not each time the name changes: it is being typed here then)
+    S.get (S.slotNameChoice slot) >>= D.setValue name
+  for_ buttons \(Tuple k button) -> do
+    follow app (S.get (S.slotNameChoice k)) (D.setText button)
+    D.onClick button (choose app S.slotChoice (\x -> _ { styleSlot = x }) k)
+  -- nothing to call up from a set never saved to
+  follow app (chosen >>= S.hasStyles) (D.setDisabled loader <<< not)
   D.onClick saver do
     now <- Ref.read app.g
     S.save (S.stylesChoice now.styleSlot) now.styles
-    D.setDisabled loader false
-    offerSeats app
     -- seats that play by this set follow at once
     loadSets app
     done saver T.saved T.save
@@ -97,28 +103,6 @@ wireCpuSlots app redraw = do
   D.onInput name \text -> do
     slot <- chosen
     S.save (S.slotNameChoice slot) text
-    title <- S.get (S.slotNameChoice slot)
-    for_ buttons \(Tuple k button) -> when (k == slot) (D.setText button title)
-    offerSeats app
-
--- | Fill the menu of who sits at each board (`Jelly.Setup` makes the menus): a person, the CPUs
--- | as they play now, and the ordinary ones as each set that has been saved to has them.
-offerSeats :: App -> Effect Unit
-offerSeats app = do
-  g <- Ref.read app.g
-  sets <- filterA S.hasStyles (0 .. (cpuSlots - 1))
-  named <- for sets \k -> { set: Just k, name: _ } <$> S.get (S.slotNameChoice k)
-  let
-    plain = map (\c -> { value: seatChoice c.seat Nothing, label: c.label }) seatChoices
-    kept = named >>= \s -> levels <#> \lv ->
-      { value: seatChoice (Cpu lv) s.set, label: T.cpu (T.cpuWithSet (cpuName lv) s.name) }
-  forWithIndex_ (seatsInPlay g) \i seat -> do
-    menu <- D.byId (Id.seatMenu i)
-    D.setOptions menu (plain <> kept)
-    -- say where the sets would be
-    when (null sets) $ void $ D.addNew menu "option" [ Tuple "disabled" "" ] T.noSets
-    let set = if isOrdinary seat then find (\k -> join (g.seatSets !! i) == Just k) sets else Nothing
-    D.setValue menu (seatChoice seat set)
 
 -- | The sliders of one strength, one for each of `Settings.knobs`.
 renderKnobs :: App -> Int -> Effect Unit
@@ -127,8 +111,6 @@ renderKnobs app lv = do
   D.clear host
   g <- Ref.read app.g
   for_ (g.styles !! lv) \tr -> for_ (ordinaryTraits !! lv) \usual -> for_ S.knobs (addKnob app host lv tr usual)
-  D.setTextId Id.cpuReset (T.resetCpu (cpuName lv))
-  showReset app lv
 
 -- | Add one setting to the card: its name, a button that explains it, what it is set to with its
 -- | buttons, and its slider below. `tr` is how the strength plays now, `usual` how it did at first.
@@ -181,13 +163,6 @@ setStyle :: App -> Int -> (Traits -> Traits) -> Effect Unit
 setStyle app lv change = do
   g <- Ref.read app.g
   choose app S.currentStylesChoice (\x -> _ { styles = x }) (fromMaybe g.styles (modifyAt lv change g.styles))
-  showReset app lv
-
--- | The way back shows only when there is something to undo.
-showReset :: App -> Int -> Effect Unit
-showReset app lv = do
-  g <- Ref.read app.g
-  D.setHiddenId Id.cpuReset (g.styles !! lv == ordinaryTraits !! lv)
 
 -- ---- the neural CPU's card ----
 
@@ -197,6 +172,31 @@ wireNeural app = do
   wireTrainer app
   wireSlots app
   wireFiles app
+  followBrain app
+
+-- | Show the weights in use on their card and the state of its buttons; while practice runs,
+-- | what must not be used meanwhile is hidden.
+followBrain :: App -> Effect Unit
+followBrain app = follow app look \{ id: current, name, games, learn, training, stored } -> do
+  D.setTextId Id.nnStat (T.learnedGames games)
+  -- the built-in weights are never changed, so what would change them is off or hidden
+  let fixed = current == builtinId
+  D.setPressedId Id.nnLearn learn
+  D.setTextId Id.nnLearn (T.learnButton { fixed, learn })
+  -- the saved brains (one nobody has saved yet still appears), the one in use, and its name
+  let saved = if any (\s -> s.id == current) stored then stored else stored <> [ { id: current, name, games } ]
+  sel <- D.byId Id.nnSlot
+  D.setOptions sel (map (\s -> { value: show s.id, label: T.slotChoice s.name s.games }) saved)
+  D.setValue sel (show current)
+  D.byId Id.nnName >>= (_ `D.setValue` name)
+  for_ [ Id.nnSlot, Id.nnNew, Id.nnCopy, Id.nnFiles, Id.nnTrain, Id.nnImitate, Id.nnCount, Id.nnAtOnce, Id.nnPracticeSizes ] \id -> D.setHiddenId id training
+  for_ [ Id.nnName, Id.nnDelete, Id.nnReset ] \id -> D.setHiddenId id (training || fixed)
+  for_ [ Id.nnLive, Id.nnStop ] \id -> D.setHiddenId id (not training)
+  where
+  look = do
+    m <- Ref.read app.brain
+    { training } <- Ref.read app.g
+    { id: m.id, name: m.name, games: m.games, learn: m.learn, training, stored: _ } <$> slots
 
 -- | The number of practice games at slider position `pos`: from 1 up, kept to two
 -- | significant figures.
@@ -258,7 +258,11 @@ wireSlots app = do
   D.byId Id.nnSlot >>= \el -> D.onChange el \v -> for_ (fromString v) (useBrain app)
   D.byId Id.nnName >>= \el -> do
     D.setAttr el "maxlength" (show brainNameMax)
-    D.onChange el \v -> keep app (_ { name = if v == "" then T.newWeights else v }) *> offerWeights app
+    D.onChange el \v -> do
+      let name = if v == "" then T.newWeights else v
+      keep app (_ { name = name })
+      -- (if that was its name already, nothing changes and nothing is drawn)
+      D.setValue el name
   D.onClickId Id.nnNew $ addBrain app \id -> newBrain id (defaultName id)
   D.onClickId Id.nnCopy (copyBrain app)
   D.onClickId Id.nnDelete $ unlessBuiltin app do
@@ -311,3 +315,42 @@ chooseWeights :: App -> (Array (Maybe Int) -> Array (Maybe Int)) -> Effect Unit
 chooseWeights app change = do
   g <- Ref.read app.g
   choose app S.weightsChoice (\x -> _ { weights = x }) (change g.weights)
+
+-- ---- the menus of the seats ----
+
+-- | Keep the menus of the seats filled (`Jelly.Setup` makes them, and must have set that up
+-- | before).
+wireSeatMenus :: App -> Effect Unit
+wireSeatMenus app = do
+  -- who sits there: a person, the CPUs as they play now, and the ordinary ones as each set
+  -- that has been saved to has them
+  follow app (withSeats \g -> { sets: g.seatSets, saved: _ } <$> S.savedSets) \{ seats, more: { sets, saved } } -> do
+    let
+      plain = map (\c -> { value: seatChoice c.seat Nothing, label: c.label }) seatChoices
+      kept = saved >>= \s -> levels <#> \lv ->
+        { value: seatChoice (Cpu lv) (Just s.set), label: T.cpu (T.cpuWithSet (cpuName lv) s.name) }
+    forWithIndex_ seats \i seat -> do
+      menu <- D.byId (Id.seatMenu i)
+      D.setOptions menu (plain <> kept)
+      -- say where the sets would be
+      when (null saved) $ void $ D.addNew menu "option" [ Tuple "disabled" "" ] T.noSets
+      let set = if isOrdinary seat then find (\k -> join (sets !! i) == Just k) (map _.set saved) else Nothing
+      D.setValue menu (seatChoice seat set)
+  -- the weights of a neural CPU. The first choice is to go by the card, whatever weights it holds
+  follow app (withSeats \g -> cardAndStored g.weights) \{ seats, more: { chosen, card, stored } } -> do
+    let
+      -- the card's own weights may have played more games than were last stored
+      games s = if s.id == card.id then card.games else s.games
+      options = cons { value: "", label: T.weightsOnCard card.name card.games }
+        (map (\s -> { value: show s.id, label: T.slotChoice s.name (games s) }) stored)
+    forWithIndex_ seats \i seat -> when (seat == Cpu neuralLevel) do
+      menu <- D.byId (Id.seatWeights i)
+      D.setOptions menu options
+      D.setValue menu (maybe "" (show <<< _.id) (find (\s -> join (chosen !! i) == Just s.id) stored))
+  where
+  -- the seats always count: when they change, their menus are made anew, empty
+  withSeats :: forall a. (G -> Effect a) -> Effect { seats :: Array Seat, more :: a }
+  withSeats look = Ref.read app.g >>= \g -> { seats: seatsInPlay g, more: _ } <$> look g
+  cardAndStored chosen = do
+    m <- Ref.read app.brain
+    { chosen, card: { id: m.id, name: m.name, games: m.games }, stored: _ } <$> slots

@@ -2,7 +2,7 @@
 module Jelly.App
   ( App, Watching, G, newApp
   , PadSt, padReleased
-  , seatsInPlay, Own, loadOwn, loadSets, cpuNameAt, ruleOf, weightsOf, stylesOf, playsCard, envOf, ensurePairs
+  , follow, refresh, seatsInPlay, Own, loadOwn, loadSets, cpuNameAt, ruleOf, weightsOf, stylesOf, playsCard, envOf, ensurePairs
   , modifyBoard, stopSoftDrop, forFirstHuman
   , withView, draw, relayout, applyTile, randomTheme
   ) where
@@ -11,7 +11,7 @@ import Prelude
 
 import Data.Array (find, length, (!!), (..))
 import Data.Array as Array
-import Data.Foldable (for_)
+import Data.Foldable (for_, sequence_)
 import Data.Maybe (Maybe(..), fromMaybe, isNothing, maybe)
 import Data.Traversable (for)
 import Data.Tuple (Tuple(..))
@@ -80,6 +80,7 @@ type App =
   , tapes :: Ref (Array Tape) -- what each board of the game has done, for the records
   , watching :: Ref (Maybe Watching) -- the replay being shown, if one is
   , workers :: Ref (Array Worker) -- the practice workers, while they run
+  , parts :: Ref (Array (Effect Unit)) -- the parts of the page that follow the state (`follow`)
   , thinker :: Ref (Maybe (Maybe Worker)) -- the worker that does a neural CPU's looking ahead: not asked for yet, unavailable, or running
   }
 
@@ -103,7 +104,29 @@ newApp set = do
   thinker <- Ref.new Nothing
   tapes <- Ref.new []
   watching <- Ref.new Nothing
-  pure { g, boards, views, sizes, pairs, pads, music, brain, own, tapes, watching, workers, thinker }
+  parts <- Ref.new []
+  pure { g, boards, views, sizes, pairs, pads, music, brain, own, tapes, watching, workers, parts, thinker }
+
+-- | A part of the page that follows the state: `look` reads what it depends on and `show` draws
+-- | it. Whoever changes the state need not know who shows it: every frame each part looks
+-- | (`refresh`), and those for which something is different from what they last drew draw again.
+-- | So `look` must be quick, and give all that `show` depends on. The parts look in the order
+-- | in which they were set up: one that fills what another makes comes after it.
+follow :: forall a. Eq a => App -> Effect a -> (a -> Effect Unit) -> Effect Unit
+follow app look show = do
+  drawn <- Ref.new Nothing
+  let
+    part = do
+      now <- look
+      before <- Ref.read drawn
+      when (before /= Just now) do
+        Ref.write (Just now) drawn
+        show now
+  Ref.modify_ (_ <> [ part ]) app.parts
+
+-- | Let every part look, and draw what has changed.
+refresh :: App -> Effect Unit
+refresh app = Ref.read app.parts >>= sequence_
 
 -- | A controller with nothing pressed and no repeat running.
 padReleased :: PadSt

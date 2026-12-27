@@ -1,8 +1,8 @@
 -- | The neural CPU's weights in use, and how they are taught.
 -- |
 -- | `app.brain` holds the weights on the card, which a neural CPU plays with unless its seat has
--- | chosen others. The first part of this module changes them, saves them (`Jelly.Brains`) and
--- | shows them. They learn in three ways (those chosen by a seat do not learn):
+-- | chosen others. The first part of this module changes them and saves them (`Jelly.Brains`);
+-- | `Jelly.CpuCards` shows them. They learn in three ways (those chosen by a seat do not learn):
 -- |
 -- |   * from play, while that setting is on (`learnFrom`, `rememberGame`);
 -- |   * by practice against themselves (`practice`): CPUs that share the network play each
@@ -20,16 +20,15 @@
 -- | slices (`onPage`), and imitation stops with a message.
 module Jelly.Practice
   -- the weights in use
-  ( renderBrain, offerWeights, keep, useBrain, addBrain, learnFrom, rememberGame
+  ( keep, useBrain, addBrain, learnFrom, rememberGame
   -- practice
   , progress, practice, imitate, endPractice, pausePracticeForPlay
   ) where
 
 import Prelude
 
-import Data.Array (any, cons, elem, filter, find, length, mapMaybe, null, takeEnd, (!!), (..))
+import Data.Array (elem, filter, length, mapMaybe, null, takeEnd, (!!), (..))
 import Data.Foldable (for_, traverse_)
-import Data.FoldableWithIndex (forWithIndex_)
 import Data.Int (ceil, fromString, toNumber)
 import Data.Maybe (Maybe(..), fromMaybe, isNothing, maybe)
 import Data.Number as Number
@@ -41,67 +40,25 @@ import Effect.Ref as Ref
 import FFI.Browser as B
 import FFI.Worker as W
 import Jelly.AI (Memory, learn)
-import Jelly.App (App, playsCard, seatsInPlay)
-import Jelly.Brains (builtinId, learnSetting, newBrain, nextId, openBrain, saveSlot, setCurrent, slots)
+import Jelly.App (App, playsCard)
+import Jelly.Brains (learnSetting, newBrain, nextId, openBrain, saveSlot, setCurrent)
 import Jelly.Config (imitatePasses, imitateRate, keptSamples, learnRate, neuralLevel, practiceExplore, practiceRate, reuseEvery, seedMax, teacherMs, trialEvery)
 import Jelly.Core (Experience)
 import Jelly.Dom as D
 import Jelly.Ids as Id
 import Jelly.Net (Net)
 import Jelly.Net as Net
-import Jelly.Players (Seat(..))
 import Jelly.Protocol (Request(..), readLessons, readPlayed, readTried, workerScript, writeRequest)
 import Jelly.Text as T
 import Jelly.Train (SelfPlay, finished, fitValues, newSelfPlay, scores, tick, valueError)
 
 -- ---- the weights in use ----
 
--- | Show the weights in use on their card and the state of its buttons; while practice runs,
--- | what must not be used meanwhile is hidden.
-renderBrain :: App -> Effect Unit
-renderBrain app = do
-  m <- Ref.read app.brain
-  g <- Ref.read app.g
-  D.setTextId Id.nnStat (T.learnedGames m.games)
-  -- the built-in weights are never changed, so what would change them is off or hidden
-  let fixed = m.id == builtinId
-  D.setPressedId Id.nnLearn m.learn
-  D.setTextId Id.nnLearn (T.learnButton { fixed, learn: m.learn })
-  -- the saved brains, the one in use, and its name
-  stored <- slots
-  -- a brain nobody has saved yet still appears in the list
-  let saved = if any (\s -> s.id == m.id) stored then stored else stored <> [ { id: m.id, name: m.name, games: m.games } ]
-  sel <- D.byId Id.nnSlot
-  D.setOptions sel (map (\s -> { value: show s.id, label: T.slotChoice s.name s.games }) saved)
-  D.setValue sel (show m.id)
-  D.byId Id.nnName >>= (_ `D.setValue` m.name)
-  for_ [ Id.nnSlot, Id.nnNew, Id.nnCopy, Id.nnFiles, Id.nnTrain, Id.nnImitate, Id.nnCount, Id.nnAtOnce, Id.nnPracticeSizes ] \id -> D.setHiddenId id g.training
-  for_ [ Id.nnName, Id.nnDelete, Id.nnReset ] \id -> D.setHiddenId id (g.training || fixed)
-  for_ [ Id.nnLive, Id.nnStop ] \id -> D.setHiddenId id (not g.training)
-
--- | Offer the saved weights in the menu of each seat that a neural CPU has (`Jelly.Setup` makes
--- | the menus). The first choice there is to go by the card, whatever weights it holds.
-offerWeights :: App -> Effect Unit
-offerWeights app = do
-  m <- Ref.read app.brain
-  g <- Ref.read app.g
-  stored <- slots
-  let
-    -- the card's own weights may have played more games than were last stored
-    games s = if s.id == m.id then m.games else s.games
-    options = cons { value: "", label: T.weightsOnCard m.name m.games }
-      (map (\s -> { value: show s.id, label: T.slotChoice s.name (games s) }) stored)
-  forWithIndex_ (seatsInPlay g) \i seat -> when (seat == Cpu neuralLevel) do
-    menu <- D.byId (Id.seatWeights i)
-    D.setOptions menu options
-    D.setValue menu (maybe "" (show <<< _.id) (find (\s -> join (g.weights !! i) == Just s.id) stored))
-
--- | Change the weights in use, save them and show them.
+-- | Change the weights in use and save them.
 keep :: App -> (Memory -> Memory) -> Effect Unit
 keep app f = do
   m <- Ref.modify f app.brain
   saveSlot m
-  renderBrain app
 
 -- | Switch to a saved brain.
 useBrain :: App -> Int -> Effect Unit
@@ -109,13 +66,11 @@ useBrain app id = do
   loaded <- openBrain id
   for_ loaded (putOnCard app)
 
--- | Make a brain the one in use and show it, on the card and in the seats' menus.
+-- | Make a brain the one in use.
 putOnCard :: App -> Memory -> Effect Unit
 putOnCard app m = do
   setCurrent m.id
   Ref.write m app.brain
-  renderBrain app
-  offerWeights app
 
 -- | Save a new brain, made for the number it is given, and switch to it. It learns from play
 -- | if that setting is on.
@@ -220,13 +175,12 @@ type Job =
 -- | do after each.
 type Run = { app :: App, job :: Job, sent :: Ref Int, count :: Ref Int, onGame :: Ref (Effect Unit) }
 
--- | Do a job: keep awake, show the busy state, and start a worker for each game that is to
+-- | Do a job: keep awake and start a worker for each game that is to
 -- | run at once (never more than there are games), or carry on without them.
 run :: App -> Job -> Effect Unit
 run app job = do
   B.keepAwake
   Ref.modify_ (_ { training = true }) app.g
-  renderBrain app
   ws <- for (1 .. max 1 (min job.total job.atOnce)) (const (W.spawn workerScript))
   sent <- Ref.new 0
   count <- Ref.new 0
@@ -296,8 +250,6 @@ endPractice app message = do
   Ref.modify_ (_ { training = false }) app.g
   stopWorkers app
   progress message
-  renderBrain app
-  offerWeights app
 
 -- | Practice in a worker goes on during play; practice on the page would slow
 -- | the game down, so it ends when a game starts.
@@ -384,8 +336,6 @@ watchBest { app, count, onGame } = W.spawn workerScript >>= traverse_ \w -> do
       D.storeSet (bestSlotKey cur.id) (show id)
       now <- Ref.read app.brain
       saveSlot { id, name: T.longestChainOf now.name, net: tried.net, games: tried.games, learn: false }
-      renderBrain app
-      offerWeights app
   W.onMessage w \msg -> do
     answered <- Ref.read trying
     Ref.write Nothing trying

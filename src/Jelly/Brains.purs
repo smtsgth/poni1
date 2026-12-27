@@ -19,7 +19,7 @@
 module Jelly.Brains
   ( Slot, slots, brainsList
   , builtinId, nextId, defaultName, newBrain, fromFile
-  , loadBrain, openBrain, saveSlot, deleteSlot, setCurrent
+  , loadBrain, openBrain, saveSlot, deleteSlot, rereadSlots, setCurrent
   , learnSetting, saveLearn
   ) where
 
@@ -33,6 +33,9 @@ import Data.String (Pattern(..), joinWith, split)
 import Data.String.CodeUnits (take)
 import Data.Traversable (for)
 import Effect (Effect)
+import Effect.Ref (Ref)
+import Effect.Ref as Ref
+import Effect.Unsafe (unsafePerformEffect)
 import FFI.Files as F
 import Jelly.AI (Memory, newNet)
 import Jelly.Config (brainNameMax)
@@ -137,12 +140,26 @@ loadStored id = do
     named b = if b.name == "" then b { name = defaultName id } else b
   pure (map (named <<< fit) found)
 
--- | All brains, the built-in one first, then the stored ones by number.
+-- | All brains, the built-in one first, then the stored ones by number. The page looks at them
+-- | every frame, and each has a whole network to read, so the list is remembered until a brain
+-- | is stored or deleted (`listed`).
 slots :: Effect (Array Slot)
-slots = do
-  is <- ids
-  found <- for (cons builtinId is) \id -> map (\s -> { id, name: s.name, games: s.games }) <$> loadSlot id
-  pure (catMaybes found)
+slots = Ref.read listed >>= case _ of
+  Just list -> pure list
+  Nothing -> do
+    is <- ids
+    found <- for (cons builtinId is) \id -> map (\s -> { id, name: s.name, games: s.games }) <$> loadSlot id
+    let list = catMaybes found
+    Ref.write (Just list) listed
+    pure list
+
+-- | That list, while it holds.
+listed :: Ref (Maybe (Array Slot))
+listed = unsafePerformEffect (Ref.new Nothing)
+
+-- | What is stored has changed, here or in another tab: read it again when next asked.
+rereadSlots :: Effect Unit
+rereadSlots = Ref.write Nothing listed
 
 -- | Keep a brain, adding it to the list if it is new. The built-in brain is not stored.
 saveSlot :: Memory -> Effect Unit
@@ -150,6 +167,7 @@ saveSlot m = when (m.id /= builtinId) do
   storeSet (slotKey m.id) (F.brainBase64 m)
   is <- ids
   unless (elem m.id is) (writeIds (is <> [ m.id ]))
+  rereadSlots
 
 -- | Forget a stored brain (its number leaves the list and the network is emptied).
 deleteSlot :: Int -> Effect Unit
@@ -157,6 +175,7 @@ deleteSlot id = when (id /= builtinId) do
   is <- ids
   writeIds (filter (_ /= id) is)
   storeSet (slotKey id) ""
+  rereadSlots
 
 -- | Which brain is in use.
 setCurrent :: Int -> Effect Unit
