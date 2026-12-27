@@ -25,7 +25,7 @@ module Jelly.Brains
 
 import Prelude
 
-import Data.Array (cons, elem, filter, head, mapMaybe, sort)
+import Data.Array (catMaybes, cons, elem, filter, head, mapMaybe, sort)
 import Data.Foldable (maximum)
 import Data.Int (fromString)
 import Data.Maybe (Maybe(..), fromMaybe)
@@ -130,7 +130,7 @@ slots :: Effect (Array Slot)
 slots = do
   is <- ids
   found <- for (cons builtinId is) \id -> map (\s -> { id, name: s.name, games: s.games }) <$> loadSlot id
-  pure (mapMaybe identity found)
+  pure (catMaybes found)
 
 -- | Keep a brain, adding it to the list if it is new. The built-in brain is not stored.
 saveSlot :: Memory -> Effect Unit
@@ -166,28 +166,32 @@ openBrain id = do
   found <- loadSlot id
   pure (map (\s -> { id, name: s.name, net: s.net, games: s.games, learn: learn && id /= builtinId }) found)
 
--- | The brain in use. The single brain of earlier versions becomes brain 1. The first time
--- | the built-in brain is there, it becomes the one in use (the others stay in the list).
-loadBrain :: Effect Memory
-loadBrain = do
+-- | Bring what earlier versions stored up to date. Their single brain becomes brain 1. The first
+-- | time the built-in brain is there, it becomes the one in use (the others stay in the list).
+-- | And they saved "1" for learning without being asked: that is turned off once.
+migrate :: Effect Unit
+migrate = do
   old <- storeGet oldNetKey ""
   is <- ids
   when (is == [] && old /= "") do
     storeSet (slotKey firstId) old
     storeSet (nameKey firstId) (defaultName firstId)
     writeIds [ firstId ]
-  seen <- storeGet builtinKey ""
-  when (seen == "") do
-    storeSet builtinKey (flagText true)
-    setCurrent builtinId
-  -- earlier versions saved "1" without being asked: turn it off once
-  reset <- storeGet learnResetKey ""
-  when (reset == "") do
-    storeSet learnResetKey (flagText true)
-    saveLearn false
+  once builtinKey (setCurrent builtinId)
+  once learnResetKey (saveLearn false)
+  where
+  -- what has been done is remembered under `key`
+  once key act = do
+    done <- storeGet key ""
+    when (done == "") (storeSet key (flagText true) *> act)
+
+-- | The brain in use.
+loadBrain :: Effect Memory
+loadBrain = do
+  migrate
   cur <- fromMaybe builtinId <<< fromString <$> storeGet currentKey (show builtinId)
-  all' <- ids
-  let pick = if cur == builtinId || elem cur all' then cur else fromMaybe builtinId (maximum all')
+  is <- ids
+  let pick = if cur == builtinId || elem cur is then cur else fromMaybe builtinId (maximum is)
   loaded <- openBrain pick
   learn <- learnSetting
   pure (fromMaybe ((newBrain firstId (defaultName firstId)) { learn = learn }) loaded)
@@ -196,8 +200,7 @@ loadBrain = do
 brainsList :: Effect (Array F.Brain)
 brainsList = do
   is <- ids
-  found <- for is loadSlot
-  pure (mapMaybe identity found)
+  catMaybes <$> for is loadSlot
 
 -- | The brains read from a file, ready to be saved under new numbers. Ones whose network has
 -- | more inputs than this game uses are left out.

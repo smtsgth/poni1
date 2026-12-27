@@ -11,6 +11,7 @@ import Prelude
 
 import Data.Array (catMaybes, elem, length, mapWithIndex, updateAt, (!!))
 import Data.Foldable (for_)
+import Data.FoldableWithIndex (forWithIndex_)
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Tuple (Tuple(..))
 import Effect (Effect)
@@ -43,7 +44,7 @@ padButtons =
 pollPads :: App -> Number -> Effect Unit
 pollPads app dt = do
   g <- Ref.read app.g
-  for_ (mapWithIndex Tuple g.keys) \(Tuple i k) -> case k of
+  forWithIndex_ g.keys \i k -> case k of
     PadKeys n | n < padsMax -> do
       p <- D.gamepad n
       when p.ok do
@@ -68,14 +69,12 @@ pollPads app dt = do
 holdRepeat :: App -> Number -> Effect Unit
 holdRepeat app dt = do
   g <- Ref.read app.g
-  case g.hold of
-    Just h | h.act == ALeft || h.act == ARight -> do
-      let t = h.t + dt
-      if t >= repeatMs then do
-        Ref.write g { hold = Just h { t = 0.0 } } app.g
-        forFirstHuman app \i -> doInput app i h.act true
-      else Ref.write g { hold = Just h { t = t } } app.g
-    _ -> pure unit
+  for_ g.hold \h -> when (h.act == ALeft || h.act == ARight) do
+    let
+      t = h.t + dt
+      due = t >= repeatMs
+    Ref.write g { hold = Just h { t = if due then 0.0 else t } } app.g
+    when due $ forFirstHuman app \i -> doInput app i h.act true
 
 -- | Keyboard: P/Escape pauses, Enter starts a game from the setup screen, and every other
 -- | key goes to the boards whose seat uses it. Returning true tells the browser the key was
@@ -96,7 +95,7 @@ wireKeys app = do
       pure (length hits > 0)
   D.onKeyUp \code -> do
     g <- Ref.read app.g
-    for_ (mapWithIndex Tuple g.keys) \(Tuple i k) ->
+    forWithIndex_ g.keys \i k ->
       when (keyAction k code == Just ADown) (stopSoftDrop app i)
 
 -- | The on-screen buttons drive the first person's board. A press acts once at once and

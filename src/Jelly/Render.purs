@@ -30,7 +30,7 @@ import Data.Tuple (Tuple(..))
 import Effect (Effect)
 import Effect.Ref (Ref)
 import Effect.Ref as Ref
-import Jelly.Core (Board, Cell, Grid, Pair, Phase(..), allCells, cellAt, cellIx, colOf, cols, firstRow, garb, ix, regions, rowOf, rows, spawnX, spawnY, visibleRows)
+import Jelly.Core (Board, Cell, Grid, Pair, Phase(..), allCells, cellAt, cellIx, colOf, coloursOf, cols, firstRow, garb, ix, regions, rowOf, rows, spawnX, spawnY, visibleRows)
 import Jelly.Effects (fullTurn, sparkOrb, sparkStar)
 import Jelly.Gfx (CanvasEl, Ctx, arc, beginPath, circle, clearRect, closePath, crossLines, drawCanvas, ellipse, fill, fillStyle, fillText, font, globalAlpha, lineTo, lineWidth, linearFill, moveTo, oval, quadTo, radialFill, restore, roundCaps, roundRect, save, scale, segment, stamp, stroke, strokeStyle, strokeText, translate, wholeCircle)
 import Jelly.Logic (Env, childOf, fallOffset, ghostCells, inDanger, pairAt)
@@ -65,7 +65,7 @@ drawBoard layers g s now env b = do
   drawTexts g s w b
 
 -- | The settled and falling jellies of the grid. The row `y - 0.5` puts a jelly's centre
--- | in the middle of its cell (row 0 is hidden above the top). While popping, a jelly
+-- | in the middle of its cell (`middleY`). While popping, a jelly
 -- | wobbles for the first 60% of `popLen`, then shrinks away.
 drawCells :: Layers -> Ctx -> Number -> Number -> Grid -> Number -> Number -> Boolean -> Effect Unit
 drawCells layers g s now grid popT popLen danger = do
@@ -81,7 +81,7 @@ drawCells layers g s now grid popT popLen danger = do
   for_ (0 .. (rows - 1)) \y -> for_ (0 .. (cols - 1)) \x -> case cellAt grid x y of
     Nothing -> pure unit
     Just c -> do
-      let py = (toNumber y + c.oy - 0.5) * s
+      let py = middleY s (toNumber y + c.oy)
       when (py >= -s / 2.0) do
         let
           t = popT / max 1.0 popLen
@@ -99,7 +99,7 @@ drawCells layers g s now grid popT popLen danger = do
             { sq = c.sq, worried = danger, faceOnly = inGroup
             , gloss = inGroup && not (linked grid x y 0 (-1)) && not (linked grid x y (-1) 0)
             }
-        blob g s now ((toNumber x + 0.5) * s) py c.c o
+        blob g s now (middleX s x) py c.c o
 
 -- | The falling pair and, faintly, where it would land.
 drawPiece :: Ctx -> Number -> Number -> Env -> Board -> Effect Unit
@@ -107,17 +107,23 @@ drawPiece g s now env b = case b.cur of
   Just cur | b.phase == Fall -> do
     let
       Tuple cx cy = childOf cur
-      px x = (toNumber x + 0.5) * s
-      py y = (y - 0.5) * s
       ghost = opts { noFace = true, scale = ghostScale }
       f = fallOffset env b
       wob = sin (now / wobbleMs) * wobbleDepth
     globalAlpha g ghostAlpha
-    for_ (ghostCells b) \p -> blob g s now (px p.x) (py (toNumber p.y)) p.c ghost
+    for_ (ghostCells b) \p -> blob g s now (middleX s p.x) (middleY s (toNumber p.y)) p.c ghost
     globalAlpha g 1.0
-    blob g s now (px cx) (py (toNumber cy + f)) cur.b opts { sq = max 0.0 wob }
-    blob g s now (px cur.x) (py (toNumber cur.y + f)) cur.a opts { glow = true }
+    blob g s now (middleX s cx) (middleY s (toNumber cy + f)) cur.b opts { sq = max 0.0 wob }
+    blob g s now (middleX s cur.x) (middleY s (toNumber cur.y + f)) cur.a opts { glow = true }
   _ -> pure unit
+
+-- | The middle of column `x`, and of row `y` (which may lie between two rows). Row 0 is hidden
+-- | above the top edge, so its middle is half a cell above it.
+middleX :: Number -> Int -> Number
+middleX s x = (toNumber x + 0.5) * s
+
+middleY :: Number -> Number -> Number
+middleY s y = (y - 0.5) * s
 
 -- | The angle between the two arms of a star.
 quarterTurn :: Number
@@ -194,16 +200,16 @@ drawTexts g s w b = do
 boardMarks :: Boolean -> Ctx -> Number -> Effect Unit
 boardMarks dots g s = do
   fillStyle g dotColour
-  when dots $ for_ (0 .. (visibleRows - 1)) \y -> for_ (0 .. (cols - 1)) \x -> do
+  when dots $ for_ (firstRow .. (rows - 1)) \y -> for_ (0 .. (cols - 1)) \x -> do
     beginPath g
-    arc g ((toNumber x + 0.5) * s) ((toNumber y + 0.5) * s) (s * dotRadius) 0.0 wholeCircle
+    arc g (middleX s x) (middleY s (toNumber y)) (s * dotRadius) 0.0 wholeCircle
     fill g
   strokeStyle g cross.colour
   lineWidth g (s * cross.width)
   roundCaps g
   let
-    mx = (toNumber spawnX + 0.5) * s
-    my = (toNumber (spawnY - firstRow) + 0.5) * s
+    mx = middleX s spawnX
+    my = middleY s (toNumber spawnY)
     q = s * cross.arm
   crossLines g (mx - q) (my - q) (mx + q) (my + q)
 
@@ -212,34 +218,35 @@ boardMarks dots g s = do
 -- | Everything the preview shows; it needs drawing again only when this changes.
 nextKey :: Number -> Env -> Board -> String
 nextKey now env b
-  | b.alive && b.phase /= Idle =
-      let p1 = pairAt env b.qi
-          p2 = pairAt env (b.qi + 1)
-      in show [ p1.a, p1.b, p2.a, p2.b ] <> show (blinking (now / 1000.0))
+  | showsNext b = show (coloursOf (nextPairs env b)) <> show (blinking (now / 1000.0))
   | otherwise = ""
+
+-- | A board shows the pairs to come while it is played.
+showsNext :: Board -> Boolean
+showsNext b = b.alive && b.phase /= Idle
+
+nextPairs :: Env -> Board -> Array Pair
+nextPairs env b = map (pairAt env) [ b.qi, b.qi + 1 ]
 
 -- | Next two pairs, stacked vertically. The jellies blink together.
 drawNext :: Ctx -> Number -> Number -> Number -> Env -> Board -> Effect Unit
 drawNext g w h now env b = do
   clearRect g 0.0 0.0 w h
-  when (b.alive && b.phase /= Idle) do
+  when (showsNext b) do
     let
       s = previewLook.cell
       sc = w / (s * previewLook.width)
-      show2 :: Int -> Pair -> Effect Unit
-      show2 i p = do
-        save g
-        translate g (s * previewLook.x) (if i == 0 then s * previewLook.first else s * previewLook.second)
-        let z = if i == 0 then 1.0 else previewLook.small
-        scale g z z
-        blob g s now 0.0 0.0 p.b opts
-        translate g 0.0 s -- drawn at the same spot so both blink together
-        blob g s now 0.0 0.0 p.a opts
-        restore g
     save g
     scale g sc sc
-    show2 0 (pairAt env b.qi)
-    show2 1 (pairAt env (b.qi + 1))
+    forWithIndex_ (nextPairs env b) \i p -> do
+      save g
+      translate g (s * previewLook.x) (if i == 0 then s * previewLook.first else s * previewLook.second)
+      let z = if i == 0 then 1.0 else previewLook.small
+      scale g z z
+      blob g s now 0.0 0.0 p.b opts
+      translate g 0.0 s -- drawn at the same spot so both blink together
+      blob g s now 0.0 0.0 p.a opts
+      restore g
     restore g
 
 -- ---- one jelly ----
@@ -394,8 +401,8 @@ shape g s grid x y e = do
     x0 = fx * s + m - e
     y0 = (fy - 1.0) * s + m - e
     w = s - 2.0 * (m - e)
-    cx = (fx + 0.5) * s
-    cy = (fy - 0.5) * s
+    cx = middleX s x
+    cy = middleY s fy
     a0 = h0 + e
     c = 2.0 * (hw + e) - a0
     l2 = s * bodyShape.reach

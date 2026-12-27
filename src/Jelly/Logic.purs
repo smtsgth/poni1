@@ -236,7 +236,7 @@ hardDrop b = case b.cur of
   where
   go bb n =
     if grounded bb then lock bb { score = bb.score + n * hardDropPoints }
-    else go (bb { cur = map (\c -> c { y = c.y + 1 }) bb.cur }) (n + 1)
+    else go bb { cur = map lowered bb.cur } (n + 1)
 
 -- | A key press for a board. `rep` is true for a key repeat (held down), which must not
 -- | hard-drop again. Down only sets `soft`; `fallTick` then falls fast while it is held.
@@ -263,10 +263,10 @@ lock b = case b.cur of
   Just c ->
     let
       Tuple cx cy = childOf c
-      g1 = if c.y >= 0 then setCell c.x c.y (Just (newCell c.a) { sq = 1.0 }) b.grid else b.grid
-      g2 = if cy >= 0 then setCell cx cy (Just (newCell c.b) { sq = 1.0 }) g1 else g1
+      landed colour = (newCell colour) { sq = 1.0 }
+      placed = setCell cx cy (landed c.b) (setCell c.x c.y (landed c.a) b.grid)
     in
-      { b: b { grid = gravity g2, cur = Nothing, phase = Settle }, evs: [ EvLock c ] }
+      { b: b { grid = gravity placed, cur = Nothing, phase = Settle }, evs: [ EvLock c ] }
 
 -- | Compact every column downward; moved cells get a negative offset so they animate falling.
 gravity :: Grid -> Grid
@@ -342,9 +342,7 @@ dropGarbage b =
       let
         h = height g x
         jitter = r (cols + x) * garbageJitter
-        add gg k =
-          let y = rows - 1 - h - k
-          in if y < 0 then gg else setCell x y (Just (newCell garb) { oy = -(toNumber rows) - jitter }) gg
+        add gg k = setCell x (rows - 1 - h - k) (newCell garb) { oy = -(toNumber rows) - jitter } gg
       in
         -- a range never is empty (0 .. -1 is [0, -1]), so ask first
         if count x == 0 then g else foldl add g (0 .. (count x - 1))
@@ -434,7 +432,7 @@ fallTick env dt b0 =
     b1 = if b0.soft && not (grounded b0) then b0 { lockT = 0.0 } else b0
     -- one row of fall per `gi` of accumulated time
     stepDown bb = bb { acc = bb.acc - gi }
-    fallOne bb = bb { cur = map (\c -> c { y = c.y + 1 }) bb.cur, score = bb.score + (if bb.soft then softDropPoints else 0) }
+    fallOne bb = bb { cur = map lowered bb.cur, score = bb.score + (if bb.soft then softDropPoints else 0) }
     drop bb
       | bb.acc < gi = bb
       | otherwise =
@@ -485,8 +483,9 @@ think env dt b = case b.ai, b.cur, b.cpu of
 
 -- ---- the falling pair ----
 
-setCell :: Int -> Int -> Maybe Cell -> Grid -> Grid
-setCell x y v g = fromMaybe g (updateAt (ix x y) v g)
+-- | Put a jelly in a cell. One above the top edge (`y` below 0) is dropped.
+setCell :: Int -> Int -> Cell -> Grid -> Grid
+setCell x y c g = fromMaybe g (updateAt (ix x y) (Just c) g)
 
 -- | The colour of a cell that is known to hold a jelly.
 colourIx :: Grid -> Int -> Int
@@ -501,10 +500,14 @@ free g x y = x >= 0 && x < cols && y < rows && (y < 0 || isNothing (cellAt g x y
 fits :: Grid -> Piece -> Boolean
 fits g p = let Tuple cx cy = childOf p in free g p.x p.y && free g cx cy
 
+-- | The pair one row further down.
+lowered :: Piece -> Piece
+lowered p = p { y = p.y + 1 }
+
 grounded :: Board -> Boolean
 grounded b = case b.cur of
   Nothing -> true
-  Just c -> not (fits b.grid c { y = c.y + 1 })
+  Just c -> not (fits b.grid (lowered c))
 
 -- | The lowest empty row of column `x` (-1 when the column is full).
 landRow :: Grid -> Int -> Int
