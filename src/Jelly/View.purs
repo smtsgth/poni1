@@ -103,6 +103,8 @@ makeBoard :: String -> Effect BoardView
 makeBoard label = do
   host <- boardsHost
   let el tag cls txt = create tag [ Tuple "class" cls ] txt
+  -- the parts: a line with the name and the score, the announced garbage, and below them the
+  -- well (pattern, jellies and words one over the other) beside the next pairs
   root <- el "div" "pl" ""
   ph <- el "div" "ph" ""
   name <- el "b" "nm" label
@@ -114,12 +116,15 @@ makeBoard label = do
   board <- makeCanvas "cv"
   words <- create "div" [ Tuple "class" "bov", Tuple "hidden" "" ] ""
   next <- makeCanvas "nx"
+  -- put together, and onto the page
   for_ [ name, score ] (appendTo ph)
   for_ [ bg.el, board.el, words ] (appendTo well)
   for_ [ well, next.el ] (appendTo pb)
   for_ [ ph, garbage, pb ] (appendTo root)
   appendTo host root
+  -- what the page shows now, so that it is only touched when something has changed
   shown <- Ref.new { score: 0, pending: 0, next: "?" }
+  -- the resting jellies are painted here and copied (`Render.drawCells`)
   pileEl <- newCanvas 1 1
   pile <- getContext pileEl
   keys <- Ref.new { bg: "", pile: "" }
@@ -171,11 +176,14 @@ drawView :: BoardView -> Sizes -> Number -> Env -> Board -> Effect Unit
 drawView v z now env b = do
   drawBoard v.layers v.board.ctx z.s now env b
   shown <- Ref.read v.shown
+  -- the parts beside the board are written again only when they have changed
   let next = nextKey now env b
   when (shown.next /= next) $ drawNext v.next.ctx z.nxw z.nxh now env b
   when (shown.score /= b.score) $ setText v.score (show b.score)
   when (shown.pending /= b.pending) do
     let
+      -- the fewest icons for the number: the huge ones first (only so many fit), then large, then
+      -- small ones
       p = b.pending
       icons = replicate (min hugeIconsMax (p / hugeGarbage)) "g30"
         <> replicate ((p `mod` hugeGarbage) / largeGarbage) "g6"

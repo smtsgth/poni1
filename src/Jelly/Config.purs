@@ -553,3 +553,90 @@ foreign import sliceMs :: Number
 
 -- | How many steps of a practice game are played between two looks at the clock.
 foreign import ticksPerCheck :: Int
+
+-- ---- what the tactics expect ----
+
+-- | What the tactics reckon with: how many frames (60 a second) a pop takes, with the game at the
+-- | speed it starts with.
+foreign import popFrames :: Int
+
+-- | And how many frames settling takes, by how many rows the longest fall is (from 0).
+foreign import fallFrames :: Array Int
+
+-- | The columns in the order in which they get the odd pieces of garbage, when the tactics think
+-- | ahead (in the game itself they are drawn at random). The middle ones come last.
+foreign import rainOrder :: Array Int
+
+-- | What a place costs that leaves no place for the next pair: more than any rating is apart, so it
+-- | is taken only when all the others are such places too.
+foreign import noWayOutCost :: Number
+
+-- ---- the random numbers of practice ----
+
+-- | A brain's random starting weights are seeded with this plus its number.
+foreign import netSeed :: Int
+
+-- | How many pairs a practice battle has (far more than any battle uses).
+foreign import battlePairs :: Int
+
+-- | Keeps the random draws of the boards of a battle apart.
+foreign import boardSeedStep :: Int
+
+-- | The fixed pattern that picks the remembered steps to learn again: how far it moves on with each
+-- | step learnt.
+foreign import replayStride :: Int
+
+-- | The second part of that pattern: how far apart the steps of one round are.
+foreign import replayOffset :: Int
+
+-- | A trial uses fixed seeds (`trialSeed` plus a multiple of `trialSeedStep`), so networks are
+-- | compared on the same games.
+foreign import trialSeed :: Int
+
+-- | How far apart the seeds of a trial's games are.
+foreign import trialSeedStep :: Int
+
+-- ---- what the trained weights take for granted (`data/scales.json`) ----
+-- A board is told to a network as numbers of about 0 to 1: every count is divided by what is
+-- much of it. The networks have learnt with exactly these, so unlike everything else in `data/`
+-- they are not for tuning: a change here spoils the weights that come with the game
+-- (`data/weights.json`) and those that players have trained.
+
+-- | How many units the two hidden layers of the tactics' network have.
+foreign import tacticUnits :: { first :: Int, second :: Int }
+
+-- | The neural CPU's (`Jelly.Sim.features`).
+foreign import neuralScales ::
+  { garbage :: Number -- the garbage on the board
+  , twos :: Number -- groups of two
+  , threes :: Number -- groups of three
+  , colour :: Number -- the jellies of each colour
+  -- the rest are also where counting stops: more than this makes no difference
+  , seedChain :: Int -- the longest chain that one more jelly could start
+  , seedWays :: Int -- the ways to start a chain
+  , chain :: Int -- the links of the chain that led here
+  , cleared :: Int -- the jellies that chain cleared
+  , nearlyFull :: Int -- from this height the spawn column counts as nearly full
+  }
+
+-- | The tactics' (`Jelly.Tactics.numbers`).
+foreign import tacticScales ::
+  { attackMost :: Number -- the most garbage of an attack that counts
+  , attack :: Number -- the square root of an attack's garbage
+  , links :: Number -- the links of a chain
+  , restLinks :: Number -- those of what an attack leaves behind
+  , smallLinks :: Number -- those of a small attack
+  , extra :: Number -- groups that pop beyond the first of a link
+  , ways :: Number -- the ways to start a chain
+  , high :: Int -- from this height the spawn column counts as high
+  , higher :: Int -- and from this as nearly full
+  , garbage :: Number -- the garbage on a board, or waiting for it
+  , touching :: Number -- jellies of a colour side by side, or one over the other
+  , twos :: Number -- groups of two
+  , threes :: Number -- groups of three
+  , uneven :: Number -- the steps between neighbouring columns, added up
+  , cancelled :: Number -- garbage cancelled before it came down
+  , frames :: Number -- how long a chain takes
+  , fullest :: Number -- the most that garbage against the room left counts
+  , highRival :: Number -- makes an attack on a rival whose spawn column is half full count once
+  }

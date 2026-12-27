@@ -114,13 +114,16 @@ joined ps signs next at = next at >>= more
 -- | One thing by itself: a sign before a value, brackets, a colour, a number, a call or a name.
 factorFrom :: Array String -> Int -> Read
 factorFrom ps at = ps !! at >>= case _ of
+  -- minus something is nought minus it
   "-" -> do
     x <- factorFrom ps (at + 1)
     Just { e: Sum "-" (Plain (Size 0.0)) x.e, at: x.at }
+  -- a sum in brackets, which must close
   "(" -> do
     x <- sumFrom ps (at + 1)
     if ps !! x.at == Just ")" then Just { e: x.e, at: x.at + 1 } else Nothing
   part
+    -- a colour, a number, a call with its values, or else a name
     | take 1 part == "#" || take 5 part == "rgba(" -> Just { e: Plain (Colour part), at: at + 1 }
     | Just n <- fromString part -> Just { e: Plain (Size n), at: at + 1 }
     | match partsName part == Nothing -> Nothing

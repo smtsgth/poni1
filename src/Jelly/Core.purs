@@ -255,9 +255,11 @@ turned dir p =
     next = (p.r + dir + turns) `mod` turns
     half = (p.r + turns / 2) `mod` turns
   in
+    -- in place; pushed off the wall or the pile beside it; pushed up off the ground
     [ p { r = next }
     , p { r = next, x = p.x - dxOf next }
     , p { r = next, y = p.y - dyOf next }
+    -- no room to either side: right over, if need be one row up
     , p { r = half }
     , p { r = half, y = p.y - 1 }
     ]

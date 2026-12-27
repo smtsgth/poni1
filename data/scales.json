@@ -1,0 +1,34 @@
+{
+  "tacticUnits": { "first": 64, "second": 32 },
+  "neuralScales": {
+    "garbage": 20,
+    "twos": 8,
+    "threes": 6,
+    "colour": 16,
+    "seedChain": 8,
+    "seedWays": 12,
+    "chain": 6,
+    "cleared": 12,
+    "nearlyFull": 9
+  },
+  "tacticScales": {
+    "attackMost": 144,
+    "attack": 6,
+    "links": 6,
+    "restLinks": 4,
+    "smallLinks": 3,
+    "extra": 3,
+    "ways": 6,
+    "high": 9,
+    "higher": 10,
+    "garbage": 30,
+    "touching": 16,
+    "twos": 10,
+    "threes": 6,
+    "uneven": 24,
+    "cancelled": 15,
+    "frames": 200,
+    "fullest": 2,
+    "highRival": 4
+  }
+}

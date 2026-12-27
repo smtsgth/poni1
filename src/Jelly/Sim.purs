@@ -25,7 +25,7 @@ import Data.Foldable (for_, maximum, sum)
 import Data.Int (round, toNumber)
 import Data.Maybe (Maybe(..), fromMaybe)
 import FFI.Loops (dropsBy)
-import Jelly.Config (groupSize, nextTallFrom, nextTallPenalty, priorMax, priorMin, priorScale, sideLinkWorth, spawnTallFrom, spawnTallPenalty, stackLinkWorth, tallFrom, tallPenalty, threeBonus, unevenPenalty)
+import Jelly.Config (groupSize, neuralScales, nextTallFrom, nextTallPenalty, priorMax, priorMin, priorScale, sideLinkWorth, spawnTallFrom, spawnTallPenalty, stackLinkWorth, tallFrom, tallPenalty, threeBonus, unevenPenalty)
 import Jelly.Core (Cell, Grid, byColumns, changeAt, clearScore, clearedBy, colOf, cols, dxOf, firstRow, garb, ix, nColors, rowOf, rows, setAt, spawnX, spawnY, sure, turns, visibleRows)
 import Partial.Unsafe (unsafePartial)
 
@@ -149,6 +149,7 @@ runChains g0 = go g0 0 0 0
   where
   go g chain cleared points =
     let
+      -- all groups, also the small ones: the last ones found describe the board that is left
       groups = groupsOf g
       gs = filter (\gp -> length gp >= groupSize) groups
     in
@@ -239,8 +240,8 @@ seedWaysAt :: Int
 seedWaysAt = seedChainAt + 1
 
 -- ---- scales ----
--- What each count is divided by, so that features lie about 0 to 1. The network
--- learned with these, so changing them spoils trained weights.
+-- What each count is divided by, so that features lie about 0 to 1: these two follow from the
+-- board's size, the others are `Jelly.Config.neuralScales`.
 
 -- | Heights and, as they happen to share it, counts of same-colour pairs.
 heightScale :: Number
@@ -249,42 +250,6 @@ heightScale = toNumber visibleRows
 -- | The total height: a full board is 1.
 totalScale :: Number
 totalScale = toNumber (visibleRows * cols)
-
--- | The garbage on the board.
-garbageScale :: Number
-garbageScale = 20.0
-
--- | The groups of two.
-twosScale :: Number
-twosScale = 8.0
-
--- | The groups of three.
-threesScale :: Number
-threesScale = 6.0
-
--- | The jellies of each colour.
-colourScale :: Number
-colourScale = 16.0
-
--- | Counts that stop mattering above these.
-seedChainCap :: Int
-seedChainCap = 8
-
--- | The ways to start a chain.
-seedWaysCap :: Int
-seedWaysCap = 12
-
--- | The links of the chain that led here.
-chainCap :: Int
-chainCap = 6
-
--- | The jellies that chain cleared.
-clearedCap :: Int
-clearedCap = 12
-
--- | From this height the spawn column counts as nearly full.
-fullSpawnHeight :: Int
-fullSpawnHeight = 9
 
 -- | Numbers describing a board, each roughly between 0 and 1: column heights and
 -- | how uneven they are, same-colour neighbours and small groups (the seeds of
@@ -297,13 +262,13 @@ features { g, groups, chain, cleared } =
   -- (in the order of the layout at `nFeatures`)
   map (\n -> toNumber n / heightScale) hs
     <> map (\x -> toNumber (abs' (h x - h (x + 1))) / heightScale) (0 .. (cols - 2))
-    <> [ toNumber (fromMaybe 0 (maximum hs)) / heightScale, toNumber (sum hs) / totalScale, toNumber garbage / garbageScale ]
+    <> [ toNumber (fromMaybe 0 (maximum hs)) / heightScale, toNumber (sum hs) / totalScale, toNumber garbage / neuralScales.garbage ]
     <> [ toNumber tally.horiz / heightScale, toNumber tally.vert / heightScale ]
-    <> [ toNumber (sizes 2) / twosScale, toNumber (sizes 3) / threesScale ]
-    <> [ if h spawnX >= fullSpawnHeight then 1.0 else 0.0, let d = toNumber (h spawnX) / heightScale in d * d ]
-    <> map (\c -> toNumber (colour c) / colourScale) (0 .. (nColors - 1))
-    <> [ toNumber (min seedChainCap pot.best) / toNumber seedChainCap, toNumber (min seedWaysCap pot.ways) / toNumber seedWaysCap ]
-    <> [ toNumber (min chainCap chain) / toNumber chainCap, toNumber (min clearedCap cleared) / toNumber clearedCap ]
+    <> [ toNumber (sizes 2) / neuralScales.twos, toNumber (sizes 3) / neuralScales.threes ]
+    <> [ if h spawnX >= neuralScales.nearlyFull then 1.0 else 0.0, let d = toNumber (h spawnX) / heightScale in d * d ]
+    <> map (\c -> toNumber (colour c) / neuralScales.colour) (0 .. (nColors - 1))
+    <> [ toNumber (min neuralScales.seedChain pot.best) / toNumber neuralScales.seedChain, toNumber (min neuralScales.seedWays pot.ways) / toNumber neuralScales.seedWays ]
+    <> [ toNumber (min neuralScales.chain chain) / toNumber neuralScales.chain, toNumber (min neuralScales.cleared cleared) / toNumber neuralScales.cleared ]
   where
   groupSizes = map length groups
   -- what one more jelly could set off
@@ -338,7 +303,7 @@ prior :: Array Number -> Number
 prior f = clip (toNumber (links - tall - centre - spread) / priorScale)
   where
   feature i = fromMaybe 0.0 (f !! i)
-  -- back to counts of rows and pairs (groups of three come out doubled: see `threesScale`)
+  -- back to counts of rows and pairs (groups of three come out doubled: see `neuralScales`)
   raw i = feature i * heightScale
   clip v = max priorMin (min priorMax v)
   links = round (raw sidePairsAt * toNumber sideLinkWorth + raw stackPairsAt * toNumber stackLinkWorth + raw threesAt * threeBonus)

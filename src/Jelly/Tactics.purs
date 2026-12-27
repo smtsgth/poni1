@@ -23,8 +23,8 @@ import Data.Number (sqrt)
 import Data.Ord (abs)
 import Data.Tuple (Tuple(..))
 import FFI.Loops (layers)
-import Jelly.Config (chainBonus, chainBonusMax, colourBonus, colourBonusMax, groupBonusMax, groupSize, maxPresses, maxTries, pointsPerGarbage, pointsPerJelly)
-import Jelly.Core (Pair, bestBy, bestFirst, cols, dxOf, dyOf, garb, nColors, nextRand, rows, spawnX, spawnY, sure, turnTowards, turned, turns)
+import Jelly.Config (chainBonus, chainBonusMax, colourBonus, colourBonusMax, fallFrames, garbageDropMax, groupBonusMax, groupSize, lostWorth, maxPresses, maxTries, noWayOutCost, pointsPerGarbage, pointsPerJelly, popFrames, rainOrder, tacticScales, tacticUnits)
+import Jelly.Core (Pair, bestBy, bestFirst, cols, dxOf, dyOf, garb, nColors, nextRand, rows, spawnX, spawnY, sure, turnTowards, turned, turns, visibleRows)
 
 -- ---- planes of cells ----
 
@@ -160,13 +160,19 @@ occupied b = orP (orP (orP b.p0 b.p1) (orP b.p2 b.p3)) b.gp
 entryBlocked :: Bits -> Boolean
 entryBlocked b = not (empty (andP (occupied b) (cellP spawnX (rows - 1 - spawnY))))
 
+-- | The first of the two columns that share a word.
+low :: Int -> Int
+low word = word .&. 0xFFFF
+
+-- | The second of them.
+high :: Int -> Int
+high word = word `zshr` 16
+
 -- | How high each column stands.
 heightsOf :: Bits -> Array Int
-heightsOf b = [ low o.a, high o.a, low o.b, high o.b, low o.c, high o.c ]
+heightsOf b = map bitsIn [ low o.a, high o.a, low o.b, high o.b, low o.c, high o.c ]
   where
   o = occupied b
-  low word = bitsIn (word .&. 0xFFFF)
-  high word = bitsIn (word `zshr` 16)
 
 -- | The height of column `x`, from a list of the six.
 at6 :: Array Int -> Int -> Int
@@ -178,6 +184,7 @@ fromCells :: Array Int -> Bits
 fromCells g = foldl stack { p0: none, p1: none, p2: none, p3: none, gp: none } (range 0 (cols - 1))
   where
   stack b x = go b x (rows - 1) 0
+  -- up the column from the bottom row; `h` is how many cells it holds by now
   go b x y h
     | y < 0 = b
     | otherwise =
@@ -195,16 +202,20 @@ fromCells g = foldl stack { p0: none, p1: none, p2: none, p3: none, gp: none } (
 vanishing :: Plane -> Plane
 vanishing m =
   let
+    -- the cells that have a neighbour of their colour below, above and to either side
     u = andP m (upP m)
     d = andP m (downP m)
     l = andP m (leftP m)
     r = andP m (rightP m)
+    -- those with both of two, or one of two
     ud = andP u d
     lr = andP l r
     uod = orP u d
     lor = orP l r
+    -- those with three neighbours at least, and those with two at least
     three = orP (andP ud lor) (andP lr uod)
     two = orP (orP ud lr) (andP uod lor)
+    -- where such a group must have a cell
     seed = orP three (orP (andP two (upP two)) (andP two (leftP two)))
   in
     if empty seed then seed else flood seed m
@@ -232,18 +243,17 @@ squeeze v gone =
   if gone == 0 then v
   else
     let
-      low = gone .&. negate gone
-      under = low - 1
+      -- the lowest cell to go: what is under it stays, what is over it comes down by one
+      first = gone .&. negate gone
+      under = first - 1
     in
-      squeeze ((v .&. under) .|. ((v `zshr` 1) .&. complement under)) ((gone .&. complement low) `zshr` 1)
+      squeeze ((v .&. under) .|. ((v `zshr` 1) .&. complement under)) ((gone .&. complement first) `zshr` 1)
 
 -- | The same for all six columns.
 squeezeP :: Plane -> Plane -> Plane
-squeezeP m gone =
-  { a: squeeze (m.a .&. 0xFFFF) (gone.a .&. 0xFFFF) .|. (squeeze (m.a `zshr` 16) (gone.a `zshr` 16) `shl` 16)
-  , b: squeeze (m.b .&. 0xFFFF) (gone.b .&. 0xFFFF) .|. (squeeze (m.b `zshr` 16) (gone.b `zshr` 16) `shl` 16)
-  , c: squeeze (m.c .&. 0xFFFF) (gone.c .&. 0xFFFF) .|. (squeeze (m.c `zshr` 16) (gone.c `zshr` 16) `shl` 16)
-  }
+squeezeP m gone = { a: both m.a gone.a, b: both m.b gone.b, c: both m.c gone.c }
+  where
+  both v g = squeeze (low v) (low g) .|. (squeeze (high v) (high g) `shl` 16)
 
 -- | How far the cells of a column fall when `gone` leaves it: the gone cells under the
 -- | highest one that stays.
@@ -255,6 +265,7 @@ dropOf occ gone =
     if gone == 0 || kept == 0 then 0
     else
       let
+        -- every bit below the highest one that stays, by doubling: 1, 2, 4, 8 at a time
         s1 = kept .|. (kept `zshr` 1)
         s2 = s1 .|. (s1 `zshr` 2)
         s3 = s2 .|. (s2 `zshr` 4)
@@ -264,14 +275,6 @@ dropOf occ gone =
 
 -- | A link of a chain: what is left, what it scored, and how long it takes on screen.
 type Link = { board :: Bits, points :: Int, extra :: Int, frames :: Int }
-
--- | Frames (60 a second) a pop takes, and settling by the longest fall; the game as it starts.
-popFrames :: Int
-popFrames = 32
-
--- | Frames that settling takes, by how many rows the longest fall is.
-fallFrames :: Array Int
-fallFrames = [ 1, 9, 13, 15, 18, 20, 22, 24, 25, 27, 28, 30, 31, 32 ]
 
 -- | One link, after `done` of them: every group of four or more goes (or only those of
 -- | colour `only`, when it is one), with the garbage beside them. Nothing when none goes.
@@ -308,7 +311,7 @@ popLink b only done =
         out = orP gone (andP (andP (around gone) b.gp) visibleBits)
         occ = occupied b
         -- the longest way any jelly falls says how long settling takes
-        fall m n = max (dropOf (m .&. 0xFFFF) (n .&. 0xFFFF)) (dropOf (m `zshr` 16) (n `zshr` 16))
+        fall m n = max (dropOf (low m) (low n)) (dropOf (high m) (high n))
         far = max (fall occ.a out.a) (max (fall occ.b out.b) (fall occ.c out.c))
       in
         Just
@@ -476,10 +479,13 @@ rivalOf minChain = case _ of
   Nothing -> { eyes: look (fromCells []) minChain, incoming: 0, pend: 0, frames: 0 }
   Just w ->
     let
+      -- while it settles or pops the chain is run to its end; if its pair is still falling, what lies
+      -- there is what there is
       b = fromCells w.cells
       r = if w.settling then runChain b (-1) w.chain else { board: b, chain: w.chain, points: 0, extra: 0, frames: 0 }
       future = if r.points > 0 then (r.points + w.carry) / pointsPerGarbage else 0
     in
+      -- what it earns first cancels what is waiting for it, and only the rest comes over
       { eyes: look r.board minChain
       , incoming: max 0 (future - w.pending)
       , pend: max 0 (w.pending - future)
@@ -538,7 +544,7 @@ landing sight from pending carry pr x r =
 -- | Garbage on a scale where the first pieces count most: the square root, 1 for 36 of them and
 -- | at most 2.
 sg :: Number -> Number
-sg g = sqrt (min g 144.0) / 6.0
+sg g = sqrt (min g tacticScales.attackMost) / tacticScales.attack
 
 -- | The numbers for the board `a` leaves, in the order the network learnt them.
 numbers :: Sight -> Rival -> After -> Array Number
@@ -547,40 +553,44 @@ numbers sight v a =
     e = look a.board sight.minChain
     o = v.eyes
     n = toNumber
-    h x = n (at6 e.h x) / 12.0
-    h2 = at6 e.h 2
-    oh2 = at6 o.h 2
+    by = tacticScales
+    -- heights against the visible board, and its cells
+    tallest = n visibleRows
+    cells = n (visibleRows * cols)
+    h x = n (at6 e.h x) / tallest
+    h2 = at6 e.h spawnX
+    oh2 = at6 o.h spawnX
     coming = n (a.pend + v.incoming)
-    room = max 1.0 (n ((12 - h2) * 6 - 2))
+    room = max 1.0 (n ((visibleRows - h2) * cols - 2))
     opend = n (v.pend + a.attack)
-    oroom = max 1.0 (n ((12 - oh2) * 6 - 2))
+    oroom = max 1.0 (n ((visibleRows - oh2) * cols - 2))
     atk = sg (n a.attack)
     og = sg o.g2
     uneven = foldl (\s x -> s + abs (at6 e.h x - at6 e.h (x + 1))) 0 (range 0 (cols - 2))
     flag p = if p then 1.0 else 0.0
   in
     -- what one, two and three more jellies would set off on one's own board
-    [ sg e.g1, sg e.g2, sg e.g3, n e.l1 / 6.0, n e.l2 / 6.0, n e.l3 / 6.0, n e.x1 / 3.0, n e.x2 / 3.0
+    [ sg e.g1, sg e.g2, sg e.g3, n e.l1 / by.links, n e.l2 / by.links, n e.l3 / by.links, n e.x1 / by.extra, n e.x2 / by.extra
     -- what is left after that attack, and the small attacks beside it
-    , sg e.restG, n e.restL / 4.0, sg e.subG, sg e.keepG, n e.subL / 3.0, n e.ways / 6.0
+    , sg e.restG, n e.restL / by.restLinks, sg e.subG, sg e.keepG, n e.subL / by.smallLinks, n e.ways / by.ways
     -- the heights, and how near the middle is to the top
-    , h 0, h 1, h 2, h 3, h 4, h 5, flag (h2 >= 9), flag (h2 >= 10), h 2 * h 2
+    , h 0, h 1, h 2, h 3, h 4, h 5, flag (h2 >= by.high), flag (h2 >= by.higher), h spawnX * h spawnX
     -- the shape of the board, and how the colours lie
-    , n e.maxh / 12.0, n e.total / 72.0, n e.gar / 30.0, n e.horiz / 16.0, n e.vert / 16.0, n e.twos / 10.0, n e.threes / 6.0, n uneven / 24.0
+    , n e.maxh / tallest, n e.total / cells, n e.gar / by.garbage, n e.horiz / by.touching, n e.vert / by.touching, n e.twos / by.twos, n e.threes / by.threes, n uneven / by.uneven
     -- what this very placement does: garbage sent and cancelled, its links and frames
-    , atk, n a.off / 15.0, n a.chain / 6.0, n a.frames / 200.0
+    , atk, n a.off / by.cancelled, n a.chain / by.links, n a.frames / by.frames
     -- the garbage to come: whether there is room for it, and whether it can be answered
-    , n a.pend / 30.0, min 2.0 (coming / room), flag (coming > 0.0 && e.g1 >= coming), flag (coming > 0.0 && e.g2 >= coming)
+    , n a.pend / by.garbage, min by.fullest (coming / room), flag (coming > 0.0 && e.g1 >= coming), flag (coming > 0.0 && e.g2 >= coming)
     -- the rival's running chain
-    , sg (n v.incoming), if v.incoming > 0 then n v.frames / 200.0 else 0.0
+    , sg (n v.incoming), if v.incoming > 0 then n v.frames / by.frames else 0.0
     -- the rival's board: its chains, then its shape
-    , sg o.g1, sg o.g2, sg o.g3, n o.l2 / 6.0, sg o.restG, n o.ways / 6.0
-    , n oh2 / 12.0, n o.maxh / 12.0, n o.total / 72.0, n o.gar / 30.0, (n oh2 / 12.0) * (n oh2 / 12.0)
+    , sg o.g1, sg o.g2, sg o.g3, n o.l2 / by.links, sg o.restG, n o.ways / by.ways
+    , n oh2 / tallest, n o.maxh / tallest, n o.total / cells, n o.gar / by.garbage, (n oh2 / tallest) * (n oh2 / tallest)
     -- the garbage waiting there against the room left, and who has the bigger chain ready
-    , opend / 30.0, min 2.0 (opend / oroom), og - sg e.g2
+    , opend / by.garbage, min by.fullest (opend / oroom), og - sg e.g2
     -- products, which the plain weights could not make by themselves: an attack counts more
     -- against a high board, or against one with much to lose
-    , atk * (n oh2 / 12.0) * (n oh2 / 12.0) * 4.0, atk * og, sg e.g1 * og, sg e.g2 * og, sg e.g2 * sg (n v.incoming), sg e.subG * og
+    , atk * (n oh2 / tallest) * (n oh2 / tallest) * by.highRival, atk * og, sg e.g1 * og, sg e.g2 * og, sg e.g2 * sg (n v.incoming), sg e.subG * og
     -- whether it loses, and a constant
     , flag a.lost, 1.0
     ]
@@ -600,10 +610,12 @@ drive h hand wx wr = turn hand
   where
   turn s
     | s.r /= wr && s.tries < maxTries && s.presses < maxPresses =
+        -- the first place the game would try that is free; if none is, the key was pressed in vain
         case find (\p -> p.y >= 0 && fitsAt h p.x p.y p.r) (turned (turnTowards wr s.r) s) of
           Just p -> turn p { presses = s.presses + 1 }
           Nothing -> turn s { tries = s.tries + 1, presses = s.presses + 1 }
     | otherwise = move s
+  -- one column at a time, until something is in the way
   move s
     | s.x /= wx && s.tries < maxTries && s.presses < maxPresses =
         let
@@ -623,19 +635,18 @@ targets = concatMap (\r -> map (\x -> { x, r }) (filter (\x -> x + dxOf r >= 0 &
 -- | into with the next pair (0 = none) and how much that counts, and the noise added.
 type Judge = { rate :: Array Number -> Number, deep :: Int, mix :: Number, noise :: Number }
 
--- | The rating of a place that loses at once.
-losing :: Number
-losing = -1.0e6
-
 -- | What the next pair could make of a board (after the garbage waiting has come down).
 afterNext :: Judge -> Sight -> Rival -> After -> Pair -> Number
 afterNext judge sight v0 a nx =
   let
+    -- the attack of this placement is on its way to the rival by then
     v = v0 { pend = v0.pend + a.attack }
-    n = min 30 a.pend
+    -- the garbage waiting comes down first, as much as falls at one time
+    n = min garbageDropMax a.pend
     dropped = if a.pend > 0 then rain n a.board else a.board
     pend = if a.pend > 0 then a.pend - n else a.pend
     h = heightsOf dropped
+    -- the best place for the next pair, which starts from where pairs come in
     step best t =
       let
         m = drive h { x: spawnX, y: spawnY, r: 0, tries: 0, presses: 0 } t.x t.r
@@ -643,8 +654,8 @@ afterNext judge sight v0 a nx =
       in
         if after.lost then best else max best (judge.rate (numbers sight v after))
   in
-    if a.pend > 0 && entryBlocked dropped then losing
-    else foldl step losing targets
+    if a.pend > 0 && entryBlocked dropped then lostWorth
+    else foldl step lostWorth targets
 
 -- | Garbage as it would come down, the odd ones left in a fixed order of columns.
 rain :: Int -> Bits -> Bits
@@ -653,9 +664,11 @@ rain n b = foldl pour b (range 0 (cols - 1))
   h = heightsOf b
   pour acc i =
     let
-      x = fromMaybe 0 ([ 0, 5, 1, 4, 3, 2 ] !! i)
+      x = fromMaybe 0 (rainOrder !! i)
+      -- an even share for each column, and one more for the first few in that order
       k = n / cols + (if i < n `mod` cols then 1 else 0)
       top = at6 h x
+      -- (what does not fit is left out)
       room = min k (rows - top)
     in
       if room <= 0 then acc else acc { gp = orP acc.gp (runP x top room) }
@@ -671,6 +684,7 @@ choices sight hand pr = map describe (foldl reach [] targets)
   board = fromCells sight.cells
   h = heightsOf board
   v = rivalOf sight.minChain sight.rival
+  -- different keys can end in the same place when something is in the way: keep the first
   reach acc t =
     let
       m = drive h hand t.x t.r
@@ -692,33 +706,25 @@ plan judge sight hand pr nx seed =
     rate acc c =
       let
         Tuple s' n = nextRand acc.seed
-        r = if c.after.lost then losing else judge.rate c.numbers + (n - 0.5) * judge.noise
+        r = if c.after.lost then lostWorth else judge.rate c.numbers + (n - 0.5) * judge.noise
       in
         { seed: s', rated: snoc acc.rated { c, v: r } }
     rated = bestFirst _.v (foldl rate { seed, rated: [] } (choices sight hand pr)).rated
     -- the best of them again, with what the next pair could do from there; if every place of that
     -- one loses, this place is worth much less
     ahead p =
-      if p.v <= losing then p
+      if p.v <= lostWorth then p
       else
         let
           x = afterNext judge sight v p.c.after nx
         in
-          p { v = if x <= losing then p.v - 100.0 else (1.0 - judge.mix) * p.v + judge.mix * x }
+          p { v = if x <= lostWorth then p.v - noWayOutCost else (1.0 - judge.mix) * p.v + judge.mix * x }
     choice = if judge.deep > 0 then bestBy _.v (map ahead (take judge.deep rated)) else rated !! 0
   in
     -- nothing, if even the best loses
-    choice >>= \p -> if p.v <= losing then Nothing else Just p.c.want
+    choice >>= \p -> if p.v <= lostWorth then Nothing else Just p.c.want
 
 -- ---- the two ways of rating a place ----
-
--- | The network's sizes: `nNumbers` in, two layers, one number out.
-hidden1 :: Int
-hidden1 = 64
-
--- | The second layer's units.
-hidden2 :: Int
-hidden2 = 32
 
 -- | `acc` plus `xs[from + k * step] * ys[k]` for every `k` below `n`.
 dot :: Array Number -> Int -> Int -> Array Number -> Int -> Int -> Number -> Number
@@ -727,7 +733,7 @@ dot xs from step ys n k acc =
 
 -- | The log odds of winning from a place, by the network with weights `w`.
 netRate :: Array Number -> Array Number -> Number
-netRate w = layers w hidden1 hidden2
+netRate w = layers w tacticUnits.first tacticUnits.second
 
 -- | The weighted sum of the numbers.
 linearRate :: Array Number -> Array Number -> Number

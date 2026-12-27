@@ -216,6 +216,7 @@ loadInsts names ok bad = do
   case s.graph of
     Nothing -> bad
     Just g -> do
+      -- fetch each instrument once: one that is on its way already is only waited for
       fibers <- for names \name -> do
         cur <- Ref.read state
         case Map.lookup name cur.loading of
@@ -224,6 +225,7 @@ loadInsts names ok bad = do
             f <- launchAff (loadInst g name)
             Ref.modify_ (\x -> x { loading = Map.insert name f x.loading }) state
             pure f
+      -- wait for all of them, then say how it went
       launchAff_ do
         r <- try (traverse joinFiber fibers)
         liftEffect $ either (const bad) (const ok) r
@@ -279,6 +281,7 @@ noiseBuffer g = do
   case s.noise of
     Just b -> pure b
     Nothing -> do
+      -- random samples from -1 to 1, made once and kept
       let len = floor (W.sampleRate g.ac * noiseSeconds)
       xs <- for (replicate len unit) \_ -> map (\r -> F32.fromNumber' (r * 2.0 - 1.0)) random
       data_ :: Float32Array <- TA.fromArray xs
@@ -334,10 +337,12 @@ loadScript src = makeAff \cb -> do
   el <- createElement "script" (toDocument doc)
   setAttribute "src" src el
   let tgt = El.toEventTarget el
+  -- the task ends when the browser says that the script has run, or that it could not be had
   ok <- eventListener \_ -> cb (Right unit)
   bad <- eventListener \_ -> cb (Left (error ("cannot load " <> src)))
   addEventListener (EventType "load") ok false tgt
   addEventListener (EventType "error") bad false tgt
+  -- putting it on the page starts the loading
   mh <- head doc
   for_ mh \h -> appendChild (El.toNode el) (HE.toNode h)
   pure nonCanceler
@@ -353,10 +358,12 @@ soundFont name = do
 -- | Fetch (once) and decode every note of the named instrument.
 fetchInst :: W.AudioContext -> String -> Aff Inst
 fetchInst ac name = do
+  -- the file puts its notes in a global object; it is loaded unless that is there already
   have <- liftEffect (soundFont name)
   when (not (isJust have)) (loadScript (soundDir <> name <> ".js"))
   raw <- liftEffect (soundFont name >>= maybe (Ex.throwException (error ("no samples for " <> name))) pure)
   ks <- either (const (pure [])) pure (runExcept (keys raw))
+  -- one recording for each note, by its number; decoding takes the browser a moment
   pairs <- for ks \k -> do
     txt <- either (const (pure "")) pure (runExcept (readProp k raw >>= readString))
     bytes <- liftEffect (base64Bytes txt)

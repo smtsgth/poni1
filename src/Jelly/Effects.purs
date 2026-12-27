@@ -93,9 +93,11 @@ ageParticles dt ps = filter (\p -> p.l > 0.0) (map step ps)
   where
   k = dt / frameMs
   step p
+    -- (one that has not started yet only waits)
     | p.d > 0.0 = p { d = p.d - dt }
     | otherwise =
         let
+          -- its direction turns a little each frame, which bends the path
           ang = p.w * k
           vx = p.vx * cos ang - p.vy * sin ang
           vy = p.vx * sin ang + p.vy * cos ang

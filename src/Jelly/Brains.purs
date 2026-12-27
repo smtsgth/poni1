@@ -38,7 +38,7 @@ import Effect.Ref as Ref
 import Effect.Unsafe (unsafePerformEffect)
 import FFI.Files as F
 import Jelly.AI (Memory, newNet)
-import Jelly.Config (brainNameMax)
+import Jelly.Config (brainNameMax, netSeed)
 import Jelly.Dom (flagText, isFlagOn, storeGet, storeSet)
 import Jelly.Net as Net
 import Jelly.Preset as Preset
@@ -92,10 +92,6 @@ firstId = 1
 defaultName :: Int -> String
 defaultName id = T.newWeights <> show id
 
--- | A brain's random starting weights are seeded with this plus its number.
-netSeed :: Int
-netSeed = 2024
-
 -- | A brain that was read, made fit for this game: its network widened, its name cut short.
 fit :: F.Brain -> F.Brain
 fit b = b { name = take brainNameMax b.name, net = Net.widen nFeatures b.net }
@@ -131,6 +127,7 @@ loadStored id = do
   name <- storeGet (nameKey id) ""
   raw <- storeGet (slotKey id) ""
   let
+    -- the three ways in which versions of the game have kept them
     found
       | take 1 raw == "{" = head (F.parseBrains raw)
       | otherwise = case split (Pattern ";") raw of

@@ -105,10 +105,12 @@ wireKeys app = do
 wireTouch :: App -> Effect Unit
 wireTouch app = for_ buttons \(Tuple id act) -> D.byId id >>= \el -> D.onHold el
   ( do
+      -- pressed: act at once, and (the clock starts below zero) again after a while
       forFirstHuman app \i -> doInput app i act false
       Ref.modify_ (_ { hold = Just { act, t: repeatMs - repeatDelayMs } }) app.g
   )
   ( do
+      -- let go
       Ref.modify_ (_ { hold = Nothing }) app.g
       when (act == ADown) $ forFirstHuman app (stopSoftDrop app)
   )

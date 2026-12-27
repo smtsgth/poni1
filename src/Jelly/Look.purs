@@ -335,3 +335,9 @@ foreign import pictureQuality :: Number
 -- | How many small pictures (jellies in every size and mood) are kept ready; past that the store
 -- | is emptied and filled anew.
 foreign import stampsMax :: Int
+
+-- ---- room ----
+
+-- | How large the picture of a jelly that is kept ready is: this many times the jelly, plus some
+-- | pixels, so that rims and glow are not cut off.
+foreign import stampRoom :: { times :: Number, plus :: Int }

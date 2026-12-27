@@ -369,6 +369,7 @@ finishPop :: Board -> Board
 finishPop b =
   let
     popped = filter (\i -> maybe false _.pop (cellIx b.grid i)) allCells
+    -- each jelly throws its own lights, by its place in the list
     spark k i = sparks (b.seed + k + i * sparkSalt) b.chain (colOf i) (rowOf i) (colourIx b.grid i)
     cleared = map (\m -> if maybe false _.pop m then Nothing else m) b.grid
   in
@@ -543,8 +544,10 @@ ghostCells b = case b.cur of
       ly = landRow b.grid cur.x
     in
       if cur.x == cx then
+        -- upright: the lower of the two lands first, the other on top of it
         let Tuple lower upper = if cur.r == 0 then Tuple cur.a cur.b else Tuple cur.b cur.a
         in [ { x: cur.x, y: ly, c: lower }, { x: cur.x, y: ly - 1, c: upper } ]
+      -- side by side: each falls in its own column
       else [ { x: cur.x, y: ly, c: cur.a }, { x: cx, y: landRow b.grid cx, c: cur.b } ]
 
 -- | The stack has reached just below the spawn point.

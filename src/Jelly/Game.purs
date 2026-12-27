@@ -144,6 +144,7 @@ settle app p = do
     Just a | b.qi == p.qi && b.alive ->
       let
         lv = fromMaybe 0 b.cpu
+        -- how much longer the CPU waits before it moves: its clock counts up from minus this
         left
           | lv == neuralLevel = answeredPauseMs
           | g.quick = 0.0
@@ -160,12 +161,14 @@ attack app from n = do
     let
       rivals = filter (\b -> b.idx /= from && b.alive) bs
       kept = find (\b -> b.idx == me.target) rivals
+    -- a chain goes on hitting the board that its first link hit, as long as that is still in the game
     tgt <- case kept of
       Just t | me.chain > 1 -> pure (Just t.idx)
       _ | length rivals == 0 -> pure Nothing
       _ -> do
         k <- randomInt 0 (length rivals - 1)
         pure (map _.idx (rivals !! k))
+    -- it is only announced: it falls when that board next has nothing to pop
     for_ tgt \t -> do
       modifyBoard app t (\b -> b { pending = b.pending + n })
       modifyBoard app from (_ { target = t })

@@ -109,6 +109,8 @@ practice app { total, atOnce, players } = run app
   { total
   , atOnce
   , ask: \seed net -> Play { players, explore: practiceExplore, rate: practiceRate, seed, net }
+  -- many games start from the same weights, so what a game changed is added to the weights as they
+  -- are by now, rather than put in their place
   , take: \before msg -> for (readPlayed msg) \played -> do
       keep app (\m -> m { net = Net.addChange m.net before played.net, games = m.games + 1 })
       pure played.scores
@@ -181,17 +183,20 @@ run :: App -> Job -> Effect Unit
 run app job = do
   B.keepAwake
   Ref.modify_ (_ { training = true }) app.g
+  -- as many workers as games side by side, but no more than there are games
   ws <- for (1 .. max 1 (min job.total job.atOnce)) (const (W.spawn workerScript))
   sent <- Ref.new 0
   count <- Ref.new 0
   onGame <- Ref.new (pure unit)
   let r = { app, job, sent, count, onGame }
+  -- only if all of them could be started
   case sequence ws of
     Just pool -> do
       Ref.write pool app.workers
       for_ pool (drive r)
       watchBest r
     Nothing -> do
+      -- those that did start are of no use then
       traverse_ (traverse_ W.terminate) ws
       withoutWorkers r T.needsWorker
 
@@ -268,10 +273,13 @@ progress s = D.setTextId Id.nnProgress s *> D.setTextId Id.nnLiveText s
 onPage :: Run -> Int -> Int -> Effect Unit
 onPage { app, job } players first = game first
   where
+  -- each game starts from the brain as the one before left it
   game k = do
     m <- Ref.read app.brain
     seed <- randomInt 1 seedMax
     play k (newSelfPlay m.net practiceExplore practiceRate players seed)
+  -- one slice at a time, with the page getting its turn in between; the game goes on where the
+  -- slice left it
   play k sp = whileTraining app do
     t0 <- D.nowMs
     sp' <- slice t0 sp
@@ -282,6 +290,7 @@ onPage { app, job } players first = game first
     else D.after 0 (play k sp')
   slice t0 sp
     | finished sp = pure sp
+    -- (the clock is not looked at after every step, as that would take longer than the step)
     | otherwise = do
         let sp' = ticks ticksPerCheck sp
         t <- D.nowMs

@@ -42,7 +42,7 @@ import Effect.Timer as Timer
 import FFI.Browser as B
 import Foreign (readBoolean, readNumber, readString, unsafeToForeign)
 import Foreign.Index (readProp, (!))
-import Jelly.Keys (padControls, stickAxis, stickThreshold)
+import Jelly.Keys (padControls, stickAxis, stickThreshold, wheelLine)
 import Web.DOM.DOMTokenList as DTL
 import Web.DOM.Document (createElement)
 import Web.DOM.Element (Element) as Exports
@@ -216,7 +216,7 @@ on ty el f = do
 onWheel :: Element -> (Number -> Effect Unit) -> Effect Unit
 onWheel el f = on "wheel" el \e -> for_ (WE.fromEvent e) \we -> unless (ME.ctrlKey (WE.toMouseEvent we)) do
   preventDefault e
-  f (B.wheelPixels we)
+  f (B.wheelPixels wheelLine we)
 
 -- | Listen for an event of this type on the whole window.
 onWindow :: String -> (Event -> Effect Unit) -> Effect Unit

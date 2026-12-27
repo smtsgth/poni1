@@ -146,5 +146,6 @@
   "sidePanelEveryMs": 200,
   "repaintDelayMs": 250,
   "pictureQuality": 0.85,
-  "stampsMax": 400
+  "stampsMax": 400,
+  "stampRoom": { "times": 1.06, "plus": 4 }
 }

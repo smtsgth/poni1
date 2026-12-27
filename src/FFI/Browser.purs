@@ -26,5 +26,6 @@ foreign import letSleep :: Effect Unit
 -- | Today's date and the time of day, short ("12/25 20:41").
 foreign import today :: Effect String
 
--- | How far a wheel event turned, in CSS pixels (down is positive).
-foreign import wheelPixels :: WheelEvent -> Number
+-- | How far a wheel event turned, in CSS pixels (down is positive); the number is the height of a
+-- | line, for browsers that count in lines.
+foreign import wheelPixels :: Number -> WheelEvent -> Number

@@ -22,7 +22,7 @@ import Data.Int (floor, round, toNumber)
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Number (abs)
 import Jelly.AI (Brain, learn, teacherWorth)
-import Jelly.Config (alarmAt, battleLimitMs, fallMs, memoryMax, neuralLevel, noMinChain, ordinaryTraits, popMs, practiceStepMs, replayedSteps, straying, teacherLevel, thinkLight, valueLimit)
+import Jelly.Config (alarmAt, battleLimitMs, battlePairs, boardSeedStep, fallMs, memoryMax, neuralLevel, noMinChain, ordinaryTraits, popMs, practiceStepMs, replayOffset, replayStride, replayedSteps, straying, teacherLevel, thinkLight, valueLimit)
 import Jelly.Core (Board, Experience, Pair, pairFrom, randoms, setAt)
 import Jelly.Logic (Env, Ev(..), newBoard, pairAt, resetBoard, update)
 import Jelly.Net (Net)
@@ -34,22 +34,6 @@ import Jelly.Sim (blocked, features, moves, place, prior, toI)
 -- | `n` pairs from a seed, the same for every board of a game (so a battle is fair).
 pairsFrom :: Int -> Int -> Array Pair
 pairsFrom seed n = map pairFrom (randoms seed n)
-
--- | How many pairs a battle has (far more than any battle uses).
-battlePairs :: Int
-battlePairs = 3000
-
--- | Keeps the random draws of the boards of a battle apart.
-boardSeedStep :: Int
-boardSeedStep = 977
-
--- | The fixed pattern that picks the remembered steps to learn again.
-replayStride :: Int
-replayStride = 7
-
--- | The second part of that pattern: how far apart the steps of one round are.
-replayOffset :: Int
-replayOffset = 31
 
 -- | A battle between two boards that share one network.
 type SelfPlay =

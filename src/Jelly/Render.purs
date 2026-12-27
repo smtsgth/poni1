@@ -34,7 +34,7 @@ import Jelly.Core (Board, Cell, Grid, Pair, Phase(..), allCells, cellAt, cellIx,
 import Jelly.Effects (fullTurn, sparkOrb, sparkStar)
 import Jelly.Gfx (CanvasEl, Ctx, arc, beginPath, circle, clearRect, closePath, crossLines, drawCanvas, ellipse, fill, fillStyle, fillText, font, globalAlpha, lineTo, lineWidth, linearFill, moveTo, oval, quadTo, radialFill, restore, roundCaps, roundRect, save, scale, segment, stamp, stroke, strokeStyle, strokeText, translate, wholeCircle)
 import Jelly.Logic (Env, childOf, fallOffset, ghostCells, inDanger, pairAt)
-import Jelly.Look (blinkEvery, blinkFor, blinkShift, bodyShape, chainWord, cheekColour, cheekSpread, cross, darkBand, darkFrom, dotColour, dotRadius, eyeSpread, faceColour, ghostAlpha, ghostScale, glossColour, heldRimColour, jelly, lightBand, orbGlow, palette, popLook, previewLook, radiusShare, rimShare, ringLine, sparkCore, squashDepth, squashSwings, starShape, textMs, wobbleDepth, wobbleMs)
+import Jelly.Look (blinkEvery, blinkFor, blinkShift, bodyShape, chainWord, cheekColour, cheekSpread, cross, darkBand, darkFrom, dotColour, dotRadius, eyeSpread, faceColour, ghostAlpha, ghostScale, glossColour, heldRimColour, jelly, lightBand, orbGlow, palette, popLook, previewLook, radiusShare, rimShare, ringLine, sparkCore, squashDepth, squashSwings, stampRoom, starShape, textMs, wobbleDepth, wobbleMs)
 
 -- | Extra canvases behind and for one board, and what each one shows now.
 -- | `bg` lies under the board on the page; `pile` is off-screen.
@@ -52,6 +52,7 @@ drawBoard layers g s now env b = do
   let
     w = toNumber cols * s
     h = toNumber visibleRows * s
+    -- what the dots and the cross depend on: they are painted again only when it changes
     bgKey = show env.grid <> "/" <> show s
   keys <- Ref.read layers.keys
   when (keys.bg /= bgKey) do
@@ -59,6 +60,7 @@ drawBoard layers g s now env b = do
     boardMarks env.grid layers.bg s
     Ref.write keys { bg = bgKey } layers.keys
   clearRect g 0.0 0.0 w h
+  -- from the back to the front
   drawCells layers g s now b.grid (if b.phase == Pop then b.popT else 0.0) env.pop (inDanger b)
   drawPiece g s now env b
   drawParticles g s b
@@ -116,8 +118,10 @@ drawPiece g s now env b = case b.cur of
       f = fallOffset env b
       wob = sin (now / wobbleMs) * wobbleDepth
     globalAlpha g ghostAlpha
+    -- where it would land, faint and without a face
     for_ (ghostCells b) \p -> blob g s now (middleX s p.x) (middleY s (toNumber p.y)) p.c ghost
     globalAlpha g 1.0
+    -- the jelly that goes round wobbles a little, the one that is steered has a light rim
     blob g s now (middleX s cx) (middleY s (toNumber cy + f)) cur.b opts { sq = max 0.0 wob }
     blob g s now (middleX s cur.x) (middleY s (toNumber cur.y + f)) cur.a opts { glow = true }
   _ -> pure unit
@@ -208,10 +212,12 @@ drawTexts g s w b = do
 boardMarks :: Boolean -> Ctx -> Number -> Effect Unit
 boardMarks dots g s = do
   fillStyle g dotColour
+  -- a dot in the middle of every cell
   when dots $ for_ (firstRow .. (rows - 1)) \y -> for_ (0 .. (cols - 1)) \x -> do
     beginPath g
     arc g (middleX s x) (middleY s (toNumber y)) (s * dotRadius) 0.0 wholeCircle
     fill g
+  -- the cross on the cell that must stay free
   strokeStyle g cross.colour
   lineWidth g (s * cross.width)
   roundCaps g
@@ -270,14 +276,6 @@ drawNext g w h now env b = do
 -- size) is painted once into a small picture (`stamp`, keyed by every option that changes how
 -- it looks) and copied. Only squashed, popping or glowing jellies are painted afresh.
 
--- | Room around a jelly in its cached picture: a share of its size plus some pixels.
-stampSlack :: Number
-stampSlack = 1.06
-
--- | Those pixels.
-stampPad :: Int
-stampPad = 4
-
 -- | `scale` size (popping shrinks it); `sq` squash from 0 to 1; `glow` white rim for the
 -- | piece in hand; `faceOnly` only the face, as `drawBodies` draws the body of a
 -- | joined group; `gloss` the highlight a joined group shows on its upper-left corner;
@@ -296,19 +294,23 @@ opts = { scale: 1.0, sq: 0.0, glow: false, faceOnly: false, gloss: false, noFace
 blob :: Ctx -> Number -> Number -> Number -> Number -> Int -> BlobOpts -> Effect Unit
 blob g s now x y c o =
   if o.sq == 0.0 && (o.scale == 1.0 || o.noFace) then do
+    -- a plain one is copied from its picture; the key names all that changes how it looks
     let
-      n = ceil (s * o.scale * stampSlack) + stampPad
+      n = ceil (s * o.scale * stampRoom.times) + stampRoom.plus
       half = toNumber n / 2.0
       key = "blob" <> show c <> "/" <> show s <> "/" <> show o.scale <> "/" <> show blink
         <> show o.worried <> show o.faceOnly <> show o.gloss <> show o.noFace <> show o.glow
     stamp key n n (\sg -> translate sg half half *> paintBlob sg s c o blink) g
+      -- (on whole pixels, which keeps the copy sharp)
       (toNumber (floor (x - half + 0.5))) (toNumber (floor (y - half + 0.5)))
   else do
+    -- one that is squashed or shrinking is painted as it is right now
     save g
     translate g x y
     paintBlob g s c o blink
     restore g
   where
+  -- (each place blinks at its own time)
   blink = blinking (now / 1000.0 + x * blinkShift.x + y * blinkShift.y)
 
 -- | Eyes close briefly every `blinkEvery` seconds; `phase` is in seconds.

@@ -11,7 +11,7 @@ import Data.Maybe (maybe)
 import Effect (Effect)
 import FFI.Worker as W
 import Jelly.AI (classicPlan, neuralPlan)
-import Jelly.Config (trialGames, trialPlayers)
+import Jelly.Config (trialGames, trialPlayers, trialSeed, trialSeedStep)
 import Jelly.Core (AiPlan)
 import Jelly.Net (Net)
 import Jelly.Protocol (Request(..), Tried, readRequest, writeLessons, writePlaced, writePlayed, writeTried)
@@ -40,15 +40,6 @@ answer = case _ of
   placed q p = writePlaced { idx: q.idx, qi: q.qi, x: p.x, r: p.r, feat: p.feat }
 
 -- ---- trials ----
-
--- | A trial uses fixed seeds (`trialSeed` plus a multiple of `trialSeedStep`), so networks
--- | are compared on the same games.
-trialSeed :: Int
-trialSeed = 900000
-
--- | How far apart the seeds of a trial's games are.
-trialSeedStep :: Int
-trialSeedStep = 31
 
 -- | How a network does in the fixed games (nothing is learned in them).
 trial :: Net -> Tried

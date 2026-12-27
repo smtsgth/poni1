@@ -84,7 +84,9 @@ renderSeats app seats = do
       select id label change = do
         el <- D.addNew menus "select" [ Tuple "id" id, Tuple "aria-label" label ] ""
         D.onChange el change
+    -- (another choice needs new boards, with their labels and keys)
     select (Id.seatMenu i) (playerName i) \v -> for_ (parseChoice v) (setSeat app i)
+    -- only a neural CPU has weights to choose
     when (seat == Cpu neuralLevel) $ select (Id.seatWeights i) (T.weightsFor (playerName i)) \v ->
       chooseWeights app (mapWithIndex \k w -> if k == i then fromString v else w) *> build app
   D.setTextId Id.controlsLine (controlsHelp seats)

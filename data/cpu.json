@@ -144,5 +144,16 @@
   "teacherMs": 60000,
   "practiceStepMs": 50,
   "sliceMs": 50,
-  "ticksPerCheck": 20
+  "ticksPerCheck": 20,
+  "popFrames": 32,
+  "fallFrames": [ 1, 9, 13, 15, 18, 20, 22, 24, 25, 27, 28, 30, 31, 32 ],
+  "rainOrder": [ 0, 5, 1, 4, 3, 2 ],
+  "noWayOutCost": 100,
+  "netSeed": 2024,
+  "battlePairs": 3000,
+  "boardSeedStep": 977,
+  "replayStride": 7,
+  "replayOffset": 31,
+  "trialSeed": 900000,
+  "trialSeedStep": 31
 }

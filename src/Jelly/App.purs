@@ -93,6 +93,7 @@ pairsAhead = 4
 newApp :: Settings -> Effect App
 newApp set = do
   g <- Ref.new (merge set.choices { running: false, paused: false, elapsed: 0.0, keys: [], last: 0.0, sideT: 0.0, hold: Nothing, training: false })
+  -- the boards and all that goes with them come with the first game (`Game.build`)
   boards <- Ref.new []
   views <- Ref.new []
   sizes <- Ref.new { s: 1.0, h: 1.0, nxw: 1.0, nxh: 1.0 }
@@ -105,6 +106,7 @@ newApp set = do
   thinker <- Ref.new Nothing
   tapes <- Ref.new []
   watching <- Ref.new Nothing
+  -- the parts of the page add themselves (`follow`)
   parts <- Ref.new []
   pure { g, boards, views, sizes, pairs, pads, music, brain, own, tapes, watching, workers, parts, thinker }
 
@@ -225,9 +227,12 @@ envOf app i = do
   styles <- stylesOf app i
   bs <- Ref.read app.boards
   pure
+    -- what is the board's own: its pairs, and how the CPU on it plays
     { pairs: fromMaybe [] (ps !! i), players: g.players, elapsed: g.elapsed
     , brain: Just (brainOf g.think m), styles, minChain: ruleOf g, alarm: g.alarm, chains: g.chains, ask: true
+    -- what is the same for all
     , quick: g.quick, grid: g.grid, pop: g.pop, drop: g.drop, wait: g.wait
+    -- those it can still send garbage to
     , rivals: Array.filter (\o -> o.idx /= i && o.alive) bs
     }
 
@@ -237,6 +242,7 @@ ensurePairs :: App -> Effect Unit
 ensurePairs app = do
   bs <- Ref.read app.boards
   ps <- Ref.read app.pairs
+  -- every board has its own pairs, drawn as they are needed
   queues <- for bs \b -> extend (b.qi + pairsAhead) (fromMaybe [] (ps !! b.idx))
   Ref.write queues app.pairs
   where

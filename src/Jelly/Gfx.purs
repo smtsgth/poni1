@@ -158,6 +158,7 @@ ellipse c x y rx ry rot = when (rx > 0.0 && ry > 0.0) do
 -- | Rounded rectangle path made of four corner arcs.
 roundRect :: Ctx -> Number -> Number -> Number -> Number -> Number -> Effect Unit
 roundRect c x y w h r0 = do
+  -- clockwise from the upper left: each side, then the corner after it
   G.moveTo c (x + r) y
   G.lineTo c (x + w - r) y
   corner (x + w - r) (y + r) (-pi / 2.0) 0.0
@@ -169,6 +170,7 @@ roundRect c x y w h r0 = do
   corner (x + r) (y + r) pi (pi * 1.5)
   G.closePath c
   where
+  -- (no rounder than half the shorter side)
   r = max 0.0 (min r0 (min w h / 2.0))
   corner cx cy a b = G.arc c { x: cx, y: cy, radius: r, start: a, end: b, useCounterClockwise: false }
 
@@ -313,6 +315,7 @@ offscreen key w h paint = do
   case M.lookup k m of
     Just cv -> pure cv
     Nothing -> do
+      -- not painted yet at this size
       cv <- newCanvas w h
       ctx <- G.getContext2D cv
       paint ctx

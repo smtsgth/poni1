@@ -82,12 +82,14 @@ tacticPlan env lv sight hand pr nx seed = Tactics.plan how sight hand pr nx seed
   where
   tr = traits env.styles lv
   how
+    -- the tactics CPU: the network, for wins or for chains as the settings say
     | lv == tacticLevel =
         { rate: Tactics.netRate (if env.chains then Preset.tacticsForChains else Preset.tacticsForWins)
         , deep: fromMaybe 0 (tacticLooks !! maybe thinkLight _.think env.brain)
         , mix: tacticMix
         , noise: 0.0
         }
+    -- an ordinary CPU that is set to use tactics: plain weights, and its own share of mistakes
     | otherwise =
         { rate: Tactics.linearRate Preset.tacticWeights
         , deep: if tr.depth > 0 then tacticOrdinaryLooks else 0

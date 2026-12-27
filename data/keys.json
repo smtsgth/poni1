@@ -17,5 +17,6 @@
   "padsMax": 2,
   "repeatDelayMs": 200,
   "repeatMs": 70,
-  "wheelStep": 50
+  "wheelStep": 50,
+  "wheelLine": 33
 }

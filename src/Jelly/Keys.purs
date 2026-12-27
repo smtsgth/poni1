@@ -58,3 +58,6 @@ foreign import repeatMs :: Number
 -- | How far the wheel must turn over a menu (CSS pixels) to choose the next item. A notch of a
 -- | mouse wheel is usually 100 and moves one item; a touchpad sends many small turns, which add up.
 foreign import wheelStep :: Number
+
+-- | How many pixels a line is, for browsers whose wheel counts in lines (such as Firefox).
+foreign import wheelLine :: Number
