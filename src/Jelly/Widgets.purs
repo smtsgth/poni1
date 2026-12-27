@@ -1,7 +1,7 @@
 -- | What the controls of the page are made of: buttons of which one is pressed, sliders, menus,
 -- | and the bubble that explains a setting. `Jelly.Setup` and `Jelly.CpuCards` use them.
 module Jelly.Widgets
-  ( choose, segment, buttonRow, plainButton
+  ( choose, adjust, segment, buttonRow, plainButton
   , Slider, SliderOf, slider, sliderId, wholeSliderId, wholeRange, setRange, menu
   , helpButton, showBubble, hideBubble
   ) where
@@ -10,7 +10,7 @@ import Prelude
 
 import Data.Symbol (class IsSymbol)
 import Prim.Row (class Cons)
-import Record (set)
+import Record (get, set)
 import Type.Proxy (Proxy(..))
 
 import Data.Foldable (for_)
@@ -36,6 +36,12 @@ import Jelly.Text as T
 -- | save it.
 choose :: forall @field a others. IsSymbol field => Cons field a others GRow => App -> S.Choice a -> a -> Effect Unit
 choose app choice x = Ref.modify_ (set (Proxy :: _ field) x) app.g *> S.save choice x
+
+-- | Change such a choice from what it is now, for one that is a list of which only a part changes.
+adjust :: forall @field a others. IsSymbol field => Cons field a others GRow => App -> S.Choice a -> (a -> a) -> Effect Unit
+adjust app choice change = do
+  g <- Ref.read app.g
+  choose @field app choice (change (get (Proxy :: _ field) g))
 
 -- | Buttons of which one is pressed, each with the value it stands for; `act` is given the
 -- | value of the button that is clicked.

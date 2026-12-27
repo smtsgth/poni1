@@ -11,7 +11,7 @@ module Jelly.Sim
   , moves, toI, at, blocked, heights, place
   , nFeatures, features, prior
   , tallestAt, spawnFullAt, seedChainAt, seedWaysAt
-  , longestSeed
+  , longestSeed, links
   ) where
 
 import Prelude
@@ -263,7 +263,7 @@ features { g, groups, chain, cleared } =
   map (\n -> toNumber n / heightScale) hs
     <> map (\x -> toNumber (abs' (h x - h (x + 1))) / heightScale) (0 .. (cols - 2))
     <> [ toNumber (fromMaybe 0 (maximum hs)) / heightScale, toNumber (sum hs) / totalScale, toNumber garbage / neuralScales.garbage ]
-    <> [ toNumber tally.horiz / heightScale, toNumber tally.vert / heightScale ]
+    <> [ toNumber touching.beside / heightScale, toNumber touching.above / heightScale ]
     <> [ toNumber (sizes 2) / neuralScales.twos, toNumber (sizes 3) / neuralScales.threes ]
     <> [ if h spawnX >= neuralScales.nearlyFull then 1.0 else 0.0, let d = toNumber (h spawnX) / heightScale in d * d ]
     <> map (\c -> toNumber (colour c) / neuralScales.colour) (0 .. (nColors - 1))
@@ -271,42 +271,50 @@ features { g, groups, chain, cleared } =
     <> [ toNumber (min neuralScales.chain chain) / toNumber neuralScales.chain, toNumber (min neuralScales.cleared cleared) / toNumber neuralScales.cleared ]
   where
   groupSizes = map length groups
+  touching = links g
   -- what one more jelly could set off
   pot = potential g
   hs = heights g
   h x = fromMaybe 0 (hs !! x)
   abs' v = if v < 0 then -v else v
   -- one pass over the visible rows
-  tally = foldl add { colours: replicate nColors 0, garbage: 0, horiz: 0, vert: 0 } ((firstRow * cols) .. (rows * cols - 1))
-  add t i =
-    let
-      x = i `mod` cols
-      y = i / cols
-      c = at g x y
-      live = c >= 0 && c < garb
-    in
-      if c < 0 then t
-      else
-        { colours: if live then changeAt c (_ + 1) t.colours else t.colours
-        , garbage: if c == garb then t.garbage + 1 else t.garbage
-        , horiz: if live && x + 1 < cols && at g (x + 1) y == c then t.horiz + 1 else t.horiz
-        , vert: if live && y + 1 < rows && at g x (y + 1) == c then t.vert + 1 else t.vert
-        }
+  tally = foldl add { colours: replicate nColors 0, garbage: 0 } ((firstRow * cols) .. (rows * cols - 1))
+  add t i = case sure g i of
+    c
+      | c < 0 -> t
+      | c == garb -> t { garbage = t.garbage + 1 }
+      | otherwise -> t { colours = changeAt c (_ + 1) t.colours }
   colour c = fromMaybe 0 (tally.colours !! c)
   garbage = tally.garbage
   sizes n = length (filter (_ == n) groupSizes)
+
+-- | How many jellies have one of their own colour right beside them, and how many right below.
+links :: IGrid -> { beside :: Int, above :: Int }
+links g = go (firstRow * cols) 0 0
+  where
+  end = rows * cols
+  go i beside above
+    | i >= end = { beside, above }
+    | otherwise =
+        let
+          c = sure g i
+        in
+          if c < 0 || c == garb then go (i + 1) beside above
+          else go (i + 1)
+            (if (i + 1) `mod` cols /= 0 && sure g (i + 1) == c then beside + 1 else beside)
+            (if i + cols < end && sure g (i + cols) == c then above + 1 else above)
 
 -- | A rough sense of how good a board is, from the numbers in `features`: neighbours of
 -- | the same colour are good, tall or uneven stacks (above all in the middle) are bad.
 -- | The network learns what this gets wrong.
 prior :: Array Number -> Number
-prior f = clip (toNumber (links - tall - centre - spread) / priorScale)
+prior f = clip (toNumber (joined - tall - centre - spread) / priorScale)
   where
   feature i = fromMaybe 0.0 (f !! i)
   -- back to counts of rows and pairs (groups of three come out doubled: see `neuralScales`)
   raw i = feature i * heightScale
   clip v = max priorMin (min priorMax v)
-  links = round (raw sidePairsAt * toNumber sideLinkWorth + raw stackPairsAt * toNumber stackLinkWorth + raw threesAt * threeBonus)
+  joined = round (raw sidePairsAt * toNumber sideLinkWorth + raw stackPairsAt * toNumber stackLinkWorth + raw threesAt * threeBonus)
   tall = round (sum (map (\x -> tooHigh x tallFrom tallPenalty) (0 .. (cols - 1))))
   centre = round (tooHigh spawnX spawnTallFrom spawnTallPenalty + tooHigh (spawnX + 1) nextTallFrom nextTallPenalty)
   tooHigh x from penalty = max 0.0 (raw x - toNumber from) * toNumber penalty

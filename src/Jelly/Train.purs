@@ -16,15 +16,17 @@ module Jelly.Train
 
 import Prelude
 
-import Data.Array (filter, find, foldl, length, mapMaybe, mapWithIndex, replicate, snoc, (!!), (..))
+import Data.Array (filter, foldl, length, mapMaybe, mapWithIndex, replicate, snoc, (!!), (..))
 import Data.Foldable (sum)
+import Data.Identity (Identity(..))
 import Data.Int (floor, round, toNumber)
-import Data.Maybe (Maybe(..), fromMaybe)
+import Data.Maybe (Maybe(..), fromMaybe, maybe)
+import Data.Newtype (unwrap)
 import Data.Number (abs)
 import Jelly.AI (Brain, learn, teacherWorth)
 import Jelly.Config (alarmAt, battleLimitMs, battlePairs, boardSeedStep, fallMs, memoryMax, neuralLevel, noMinChain, ordinaryTraits, popMs, practiceStepMs, replayOffset, replayStride, replayedSteps, straying, teacherLevel, thinkLight, valueLimit)
 import Jelly.Core (Board, Experience, Pair, pairFrom, randoms, setAt)
-import Jelly.Logic (Env, Ev(..), newBoard, pairAt, resetBoard, update)
+import Jelly.Logic (Env, Ev(..), newBoard, pairAt, resetBoard, send, targetOf, update)
 import Jelly.Net (Net)
 import Jelly.Net as Net
 import Jelly.Sim (blocked, features, moves, place, prior, toI)
@@ -99,28 +101,18 @@ stepBoard s i = case s.boards !! i of
       env = headless s.pairs (length s.boards) s.elapsed (sharedBrain s)
       st = update env practiceStepMs b
     in
-      foldl (react i) (s { boards = map (\o -> if o.idx == i then st.b else o) s.boards }) st.evs
+      foldl (react i) (s { boards = setAt i st.b s.boards }) st.evs
   _ -> s
 
 -- | What an event from board `i` does: teaches the network or sends garbage.
 react :: Int -> SelfPlay -> Ev -> SelfPlay
 react i s = case _ of
   EvLearn e -> remember e s
-  EvAttack n -> case pickTarget i s of
-    Just t -> s { boards = map (\o -> if o.idx == t then o { pending = o.pending + n } else if o.idx == i then o { target = t } else o) s.boards }
-    Nothing -> s
+  EvAttack n -> maybe s (\to -> s { boards = send i to n s.boards }) (unwrap (targetOf inTurn i s.boards))
   _ -> s
-
--- | Keep hitting the same rival while a chain lasts, else take turns among them.
-pickTarget :: Int -> SelfPlay -> Maybe Int
-pickTarget i s = case kept of
-  Just t | chain > 1 -> Just t.idx
-  _ -> map _.idx (rivals !! (floor (s.elapsed / practiceStepMs) `mod` max 1 (length rivals)))
   where
-  me = s.boards !! i
-  chain = fromMaybe 0 (map _.chain me)
-  rivals = filter (\o -> o.idx /= i && o.alive) s.boards
-  kept = find (\o -> Just o.idx == map _.target me) rivals
+  -- the rivals by turns, as time passes (drawing one would take a random number)
+  inTurn rivals = Identity (floor (s.elapsed / practiceStepMs) `mod` rivals)
 
 -- | Learn from a new step and from `replayedSteps` remembered ones (picked by a fixed pattern), then
 -- | remember the new one (replacing the oldest once `memoryMax` are kept).

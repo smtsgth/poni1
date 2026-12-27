@@ -34,7 +34,7 @@ import Jelly.Sound as A
 import Jelly.SoundMix (volumeTest)
 import Jelly.Text as T
 import Jelly.View (Panel(..), placeSettings, recordsTab, showPanel, showTab, tabs)
-import Jelly.Widgets (buttonRow, choose, menu, plainButton, segment, setRange, sliderId, wholeRange, wholeSliderId)
+import Jelly.Widgets (adjust, buttonRow, choose, menu, plainButton, segment, setRange, sliderId, wholeRange, wholeSliderId)
 
 -- | Connect everything.
 wireControls :: App -> Settings -> Effect Unit
@@ -90,15 +90,14 @@ renderSeats app seats = do
     select (Id.seatMenu i) (playerName i) \v -> for_ (parseChoice v) (setSeat app i)
     -- only a neural CPU has weights to choose
     when (seat == Cpu neuralLevel) $ select (Id.seatWeights i) (T.weightsFor (playerName i)) \v ->
-      chooseWeights app (mapWithIndex \k w -> if k == i then fromString v else w) *> build app
+      chooseWeights app (setAt i (fromString v)) *> build app
   D.setTextId Id.controlsLine (controlsHelp seats)
 
 -- | Change who sits at board `i`, and by which kept set of settings an ordinary CPU plays.
 setSeat :: App -> Int -> { seat :: Seat, set :: Maybe Int } -> Effect Unit
 setSeat app i chosen = do
-  g <- Ref.read app.g
-  choose @"seats" app S.seatsChoice (setAt i chosen.seat g.seats)
-  choose @"seatSets" app S.seatSetsChoice (setAt i chosen.set g.seatSets)
+  adjust @"seats" app S.seatsChoice (setAt i chosen.seat)
+  adjust @"seatSets" app S.seatSetsChoice (setAt i chosen.set)
   build app
 
 -- | Say what the chosen 連鎖縛り does (nothing when there is none), and when the neural CPUs do

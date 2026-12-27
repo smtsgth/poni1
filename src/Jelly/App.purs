@@ -23,10 +23,10 @@ import FFI.Worker (Worker)
 import Jelly.AI (Memory, brainOf)
 import Jelly.Brains (openBrain)
 import Jelly.Config (Traits, neuralLevel, noMinChain)
-import Jelly.Core (Board, Pair, nColors)
+import Jelly.Core (Board, Pair, changeAt, nColors)
 import Jelly.Dom (Pad, padIdle, setTextId)
 import Jelly.Ids as Id
-import Jelly.Logic (Action, Env)
+import Jelly.Logic (Action, Env, rivalsOf)
 import Jelly.Look (tiles)
 import Jelly.Music as Music
 import Jelly.Players (Keys, Seat(..), cpuName, defaultSeat, isOrdinary)
@@ -142,7 +142,7 @@ seatsInPlay g = map (\i -> fromMaybe (defaultSeat i) (g.seats !! i)) (0 .. (g.pl
 
 -- | Change board `i`, if it exists.
 modifyBoard :: App -> Int -> (Board -> Board) -> Effect Unit
-modifyBoard app i f = Ref.modify_ (map (\b -> if b.idx == i then f b else b)) app.boards
+modifyBoard app i f = Ref.modify_ (changeAt i f) app.boards
 
 -- | Let go of the down key: the pair falls at its usual speed again.
 stopSoftDrop :: App -> Int -> Effect Unit
@@ -233,7 +233,7 @@ envOf app i = do
     -- what is the same for all
     , quick: g.quick, grid: g.grid, pop: g.pop, drop: g.drop, wait: g.wait
     -- those it can still send garbage to
-    , rivals: Array.filter (\o -> o.idx /= i && o.alive) bs
+    , rivals: rivalsOf i bs
     }
 
 -- | Each board draws from a queue of its own (colours picked at random when first needed);

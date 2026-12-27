@@ -24,6 +24,7 @@ module Jelly.Logic
   , input
   , update
   , pairAt
+  , rivalsOf, targetOf, send
   , lock
   , childOf, ghostCells, inDanger, fallOffset
   ) where
@@ -37,7 +38,7 @@ import Data.Tuple (Tuple(..), fst, snd)
 import Jelly.AI (Brain, rewardOf)
 import Jelly.AI as AI
 import Jelly.Config (Traits, deathReward, dropAtOnce, fallAccel, fallMs, garbageDropMax, garbageJitter, hardDropPoints, levelEveryMs, levelEveryPoints, lockMs, lockResets, lookAheadWaitMs, maxSpeedLevel, maxTries, neuralLevel, noMinChain, pairLevelStepMs, pairMinMs, pairStartMs, pressDown, readsFar, softDropMs, softDropPoints, softLockMs, squashMs, strongLevel, thinkLight, usualAim)
-import Jelly.Core (AiPlan, Board, Cell, Experience, Grid, Pair, Phase(..), Piece, allCells, byColumns, cellAt, cellIx, clearScore, clearedBy, colOf, colorAt, cols, dxOf, dyOf, emptyGrid, findGroups, garb, garbageFor, ix, newCell, nextRand, randoms, rowOf, rows, setAt, spawnX, spawnY, turnTowards, turned)
+import Jelly.Core (AiPlan, Board, Cell, Experience, Grid, Pair, Phase(..), Piece, allCells, byColumns, cellAt, cellIx, changeAt, clearScore, clearedBy, colOf, colorAt, cols, dxOf, dyOf, emptyGrid, findGroups, garb, garbageFor, ix, newCell, nextRand, randoms, rowOf, rows, setAt, spawnX, spawnY, turnTowards, turned)
 import Jelly.Effects (ageParticles, ageTexts, chainText, sparks)
 import Jelly.Sim (toI)
 import Jelly.Tactics as Tactics
@@ -189,6 +190,27 @@ rethink env b lv p = case b.cur of
       case AI.tacticPlan env lv (sightOf env b) hand { a: c.a, b: c.b } (pairAt env b.qi) b.seed of
         Just m -> p { x = m.x, r = m.r, seen = b.pending }
         Nothing -> p { seen = b.pending }
+
+-- | The boards that board `i` can send garbage to.
+rivalsOf :: Int -> Array Board -> Array Board
+rivalsOf i = filter (\b -> b.idx /= i && b.alive)
+
+-- | The board that garbage from board `i` goes to: while a chain lasts the one that its first link
+-- | hit, if that is still in the game, and else one of the rivals, which `draw` picks by its place
+-- | among so many. Nothing when no rival is left.
+targetOf :: forall m. Applicative m => (Int -> m Int) -> Int -> Array Board -> m (Maybe Int)
+targetOf draw i boards = case boards !! i >>= \me -> if me.chain > 1 then find (\b -> b.idx == me.target) rivals else Nothing of
+  Just kept -> pure (Just kept.idx)
+  Nothing
+    | null rivals -> pure Nothing
+    | otherwise -> draw (length rivals) <#> \k -> _.idx <$> rivals !! k
+  where
+  rivals = rivalsOf i boards
+
+-- | Announce `n` garbage from one board to another, which is the first one's target from now on.
+-- | (It falls when that board next has nothing to pop.)
+send :: Int -> Int -> Int -> Array Board -> Array Board
+send from to n = changeAt from (_ { target = to }) <<< changeAt to (\b -> b { pending = b.pending + n })
 
 -- | What the tactics see: their own board, and the board of the rival they attack (or of
 -- | any other one) with what is going on there. Jellies that are popping are left out.

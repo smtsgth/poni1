@@ -31,7 +31,7 @@ import Jelly.Players (Seat(..), cpuName, isOrdinary, seatChoice, seatChoices)
 import Jelly.Practice (addBrain, endPractice, imitate, keep, practice, progress, useBrain)
 import Jelly.Settings as S
 import Jelly.Text as T
-import Jelly.Widgets (buttonRow, choose, helpButton, hideBubble, plainButton, segment, showBubble, slider, wholeRange, wholeSliderId)
+import Jelly.Widgets (adjust, buttonRow, choose, helpButton, hideBubble, plainButton, segment, showBubble, slider, wholeRange, wholeSliderId)
 
 -- ---- the ordinary CPUs' card ----
 
@@ -162,9 +162,7 @@ addPicks middle explain options first act = do
 
 -- | Change how one strength plays; games in progress follow at once.
 setStyle :: App -> Int -> (Traits -> Traits) -> Effect Unit
-setStyle app lv change = do
-  g <- Ref.read app.g
-  choose @"styles" app S.currentStylesChoice (changeAt lv change g.styles)
+setStyle app lv change = adjust @"styles" app S.currentStylesChoice (changeAt lv change)
 
 -- ---- the neural CPU's card ----
 
@@ -313,9 +311,7 @@ download safe name json bytes = Ref.read safe >>=
 
 -- | Change which weights the seats have chosen (from the next game on).
 chooseWeights :: App -> (Array (Maybe Int) -> Array (Maybe Int)) -> Effect Unit
-chooseWeights app change = do
-  g <- Ref.read app.g
-  choose @"weights" app S.weightsChoice (change g.weights)
+chooseWeights app = adjust @"weights" app S.weightsChoice
 
 -- ---- the menus of the seats ----
 

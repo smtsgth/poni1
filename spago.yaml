@@ -13,6 +13,7 @@ package:
     - exceptions
     - foldable-traversable
     - foreign
+    - identity
     - functions
     - integers
     - js-promise-aff

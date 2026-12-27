@@ -19,17 +19,17 @@ module Jelly.AI
 
 import Prelude
 
-import Data.Array (all, concatMap, filter, foldl, length, mapMaybe, null, snoc, take, uncons, (!!), (..))
+import Data.Array (all, filter, foldl, length, mapMaybe, null, snoc, take, uncons, (!!), (..))
 import Data.Foldable (maximum, minimum, sum)
 import Data.Int (floor, toNumber)
 import Data.Maybe (Maybe(..), fromMaybe, maybe)
 import Data.Tuple (Tuple(..))
 import Jelly.Config (Traits, boardShare, buildWorth, chainWorth, classicBoardShare, clearedWorth, counterPointWeight, dangerChainWorth, deathReward, deepAim, discount, hiddenUnits, learningExplore, longChain, lookBeam, lookRoots, lostWorth, maxTries, neuralLevel, nextShare, nextTallFrom, nextTallPenalty, noRating, ordinaryClearPoints, popInDangerWorth, quickPauseMs, rewardMax, seedWeight, shortChainCost, shortPopCost, sideLinkWorth, spawnTallFrom, spawnTallPenalty, spreadPenalty, stackLinkWorth, strongLevel, strongLooks, strongTraits, tacticLevel, tacticLooks, tacticMix, tacticNoiseScale, tacticOrdinaryLooks, tallDanger, tallFrom, tallPenalty, teacherBeam, teacherLevel, teacherMix, teacherNextShare, thinkBest, thinkLight, thinkStrong, usualLooks, waysWeight)
-import Jelly.Core (AiPlan, Experience, Grid, Pair, Piece, bestBy, bestFirst, cols, dxOf, firstRow, garb, nextRand, rows, spawnX)
+import Jelly.Core (AiPlan, Experience, Grid, Pair, Piece, bestBy, bestFirst, cols, dxOf, nextRand, spawnX)
 import Jelly.Net (Net)
 import Jelly.Net as Net
 import Jelly.Preset as Preset
-import Jelly.Sim (IGrid, Move, Result, at, blocked, features, heights, longestSeed, moves, nFeatures, place, prior, seedChainAt, seedWaysAt, spawnFullAt, tallestAt, toI)
+import Jelly.Sim (IGrid, Move, Result, at, blocked, features, heights, links, longestSeed, moves, nFeatures, place, prior, seedChainAt, seedWaysAt, spawnFullAt, tallestAt, toI)
 import Jelly.Tactics as Tactics
 
 -- | Pick a placement for the pair `cur` (`nx` follows it) of a CPU of level `lv`. It goes by
@@ -155,14 +155,7 @@ judge tr minChain danger g0 m a b = map score (place g0 m a b)
         | r.chain >= 1 = if danger || (tr.aim <= 1 && reach == 0) then popInDangerWorth else shortPopCost
         | otherwise = 0.0
       dangerV = if danger then toNumber (r.chain * dangerChainWorth) else 0.0
-      link x y =
-        let
-          c = at g x y
-        in
-          if c < 0 || c == garb then 0
-          else (if x + 1 < cols && at g (x + 1) y == c then sideLinkWorth else 0)
-            + (if y + 1 < rows && at g x (y + 1) == c then stackLinkWorth else 0)
-      links = sum (concatMap (\y -> map (\x -> link x y) (0 .. (cols - 1))) (firstRow .. (rows - 1)))
+      touching = links g
       tall = sum (map (\x -> max 0 (h x - tallFrom) * tallPenalty) (0 .. (cols - 1)))
       centre = max 0 (h spawnX - spawnTallFrom) * spawnTallPenalty + max 0 (h (spawnX + 1) - nextTallFrom) * nextTallPenalty
       spread = (fromMaybe 0 (maximum hs) - fromMaybe 0 (minimum hs)) * spreadPenalty
@@ -171,7 +164,7 @@ judge tr minChain danger g0 m a b = map score (place g0 m a b)
         | reach == 0 = 0.0
         | otherwise = let n = longestSeed g in toNumber (n * n * reach) * buildWorth
       pops = chainV + dangerV + built
-      linked = toNumber links * tr.links
+      linked = toNumber (touching.beside * sideLinkWorth + touching.above * stackLinkWorth) * tr.links
       height = toNumber (tall + centre + spread) * tr.low
       v = pops + linked - height
     in
@@ -361,31 +354,31 @@ neuralPlan minChain brain g0 cur nx seed
         p = teacherPlan g0 cur nx
       in p { feat = maybe [] features (place g0 { x: p.x, r: p.r } cur.a cur.b) }
   | otherwise =
-  let
-    options = placed g0 cur # map \o -> { m: o.m, r: o.r, f: o.f, v: outcome minChain brain.net o.r o.f }
-    -- without looking ahead every placement is judged by `outcome` alone
-    ahead = looksAhead brain
-    candidates = if ahead then take (looks brain.think) (bestFirst _.v options) else options
-    -- The score of a candidate once the next pair is taken into account: points now,
-    -- plus the future as `boardShare` of this board's worth and `nextShare` of the best board
-    -- the next pair could make from it, and the teacher's view of the same two steps.
-    looked o
-      | blocked o.r.g = o.v
-      | otherwise =
-          let after = bestAfterBoth minChain brain.net o.r.g nx
-          in gain minChain o.r + discount * (boardShare * worth brain.net o.f + nextShare * after.net)
-            + teacherMix * (teacherRate o.f o.r + teacherNextShare * after.teacher)
-    scored = if ahead then map (\o -> o { v = looked o }) candidates else candidates
-    -- two random numbers from the seed: whether to explore, and which placement to take
-    Tuple s1 roll = nextRand seed
-    Tuple _ pick = nextRand s1
-    chosen
-      | roll < brain.explore = options !! min (length options - 1) (floor (pick * toNumber (length options)))
-      | otherwise = bestBy _.v scored
-  in
-    case chosen of
-      Just o -> goTo quickPauseMs o.m o.f
-      Nothing -> giveUp quickPauseMs cur
+      let
+        options = placed g0 cur # map \o -> { m: o.m, r: o.r, f: o.f, v: outcome minChain brain.net o.r o.f }
+        -- without looking ahead every placement is judged by `outcome` alone
+        ahead = looksAhead brain
+        candidates = if ahead then take (looks brain.think) (bestFirst _.v options) else options
+        -- The score of a candidate once the next pair is taken into account: points now,
+        -- plus the future as `boardShare` of this board's worth and `nextShare` of the best board
+        -- the next pair could make from it, and the teacher's view of the same two steps.
+        looked o
+          | blocked o.r.g = o.v
+          | otherwise =
+              let after = bestAfterBoth minChain brain.net o.r.g nx
+              in gain minChain o.r + discount * (boardShare * worth brain.net o.f + nextShare * after.net)
+                + teacherMix * (teacherRate o.f o.r + teacherNextShare * after.teacher)
+        scored = if ahead then map (\o -> o { v = looked o }) candidates else candidates
+        -- two random numbers from the seed: whether to explore, and which placement to take
+        Tuple s1 roll = nextRand seed
+        Tuple _ pick = nextRand s1
+        chosen
+          | roll < brain.explore = options !! min (length options - 1) (floor (pick * toNumber (length options)))
+          | otherwise = bestBy _.v scored
+      in
+        case chosen of
+          Just o -> goTo quickPauseMs o.m o.f
+          Nothing -> giveUp quickPauseMs cur
 
 -- | Learn from one step of experience.
 learn :: Number -> Experience -> Net -> Net

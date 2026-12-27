@@ -18,7 +18,7 @@ module Jelly.Game
 
 import Prelude
 
-import Data.Array (filter, find, length, mapWithIndex, replicate, zip, zipWith, (!!), (..))
+import Data.Array (filter, length, mapWithIndex, replicate, zip, zipWith, (!!), (..))
 import Data.Foldable (foldl, for_, traverse_)
 import Data.FoldableWithIndex (forWithIndex_)
 import Data.Int (floor, toNumber)
@@ -37,7 +37,7 @@ import Jelly.Config (answeredPauseMs, lookAheadWaitMs, neuralLevel, seedMax)
 import Jelly.Core (Board, Phase(..), changeAt, setAt)
 import Jelly.Dom as D
 import Jelly.Ids as Id
-import Jelly.Logic (Action(..), Ev(..), Step, Thought, input, newBoard, resetBoard, update, Env)
+import Jelly.Logic (Action(..), Env, Ev(..), Step, Thought, input, newBoard, resetBoard, send, targetOf, update)
 import Jelly.Look (replayEndMs, resultDelayMs)
 import Jelly.Music as Music
 import Jelly.Players (assignKeys, boardLabel, cpuLevel, playerName)
@@ -156,22 +156,8 @@ settle app p = do
 -- | Send garbage to the current target while a chain lasts, else to a random rival.
 attack :: App -> Int -> Int -> Effect Unit
 attack app from n = do
-  bs <- Ref.read app.boards
-  for_ (bs !! from) \me -> do
-    let
-      rivals = filter (\b -> b.idx /= from && b.alive) bs
-      kept = find (\b -> b.idx == me.target) rivals
-    -- a chain goes on hitting the board that its first link hit, as long as that is still in the game
-    tgt <- case kept of
-      Just t | me.chain > 1 -> pure (Just t.idx)
-      _ | length rivals == 0 -> pure Nothing
-      _ -> do
-        k <- randomInt 0 (length rivals - 1)
-        pure (map _.idx (rivals !! k))
-    -- it is only announced: it falls when that board next has nothing to pop
-    for_ tgt \t -> do
-      modifyBoard app t (\b -> b { pending = b.pending + n })
-      modifyBoard app from (_ { target = t })
+  target <- Ref.read app.boards >>= targetOf (\rivals -> randomInt 0 (rivals - 1)) from
+  for_ target \to -> Ref.modify_ (send from to n) app.boards
 
 -- | A move by board i; `rep` marks a key held down.
 doInput :: App -> Int -> Action -> Boolean -> Effect Unit

@@ -40,7 +40,7 @@ import Effect.Exception (try)
 import Effect.Now (now)
 import Effect.Timer as Timer
 import FFI.Browser as B
-import Foreign (readBoolean, readNumber, readString, unsafeToForeign)
+import Foreign (F, readBoolean, readNumber, readString, unsafeToForeign)
 import Foreign.Index (readProp, (!))
 import Jelly.Keys (padControls, stickAxis, stickThreshold, wheelLine)
 import Web.DOM.DOMTokenList as DTL
@@ -53,7 +53,7 @@ import Web.DOM.Node (appendChild, setTextContent, textContent)
 import Web.DOM.NonElementParentNode (getElementById)
 import Web.DOM.ParentNode (children)
 import Web.Event.Event (Event, EventType(..), preventDefault, target)
-import Web.Event.EventTarget (addEventListener, eventListener)
+import Web.Event.EventTarget (EventTarget, addEventListener, eventListener)
 import Web.HTML (window)
 import Web.HTML.HTMLDocument (body, toDocument, toNonElementParentNode)
 import Web.HTML.HTMLElement as HE
@@ -74,7 +74,8 @@ type Pad = { ok :: Boolean, l :: Boolean, r :: Boolean, d :: Boolean, h :: Boole
 
 -- ---- elements ----
 
--- | Make a page element of the given tag with attributes and text (not yet on the page; `addNew` makes one in its place, `appendTo` puts one there).
+-- | Make a page element of the given tag with attributes and text (not yet on the page: `addNew`
+-- | makes one in its place, `appendTo` puts one there).
 create :: String -> Array (Tuple String String) -> String -> Effect Element
 create tag attrs txt = do
   doc <- window >>= document
@@ -94,7 +95,8 @@ addNew parent tag attrs txt = do
 appendTo :: Element -> Element -> Effect Unit
 appendTo parent child = void $ appendChild (toNode child) (toNode parent)
 
--- | The element with this id. A missing one gives a detached stand-in, so a typo never crashes the game.
+-- | The element with this id. A missing one gives a detached stand-in, so a typo never crashes the
+-- | game.
 byId :: String -> Effect Element
 byId id = do
   doc <- window >>= document
@@ -175,8 +177,7 @@ setDisabled el off = do
   for_ (HI.fromElement el) (HI.setDisabled off)
   for_ (HB.fromElement el) (HB.setDisabled off)
 
--- | The same for the element with an id: its text, whether it is hidden, and whether a
--- | button looks pressed.
+-- | Set the text of the element with this id.
 setTextId :: String -> String -> Effect Unit
 setTextId id s = byId id >>= \el -> setText el s
 
@@ -207,9 +208,13 @@ bodyAttr k v = withBody (setAttribute k v)
 
 -- | Listen for an event of this type on an element.
 on :: String -> Element -> (Event -> Effect Unit) -> Effect Unit
-on ty el f = do
+on ty el = listen false (toEventTarget el) ty
+
+-- | Listen for an event of this type; `early` is before what lies inside the target hears of it.
+listen :: Boolean -> EventTarget -> String -> (Event -> Effect Unit) -> Effect Unit
+listen early target' ty f = do
   l <- eventListener f
-  addEventListener (EventType ty) l false (toEventTarget el)
+  addEventListener (EventType ty) l early target'
 
 -- | Run an action when the wheel turns over an element, with how far (CSS pixels, down is
 -- | positive); the page then does not scroll. With Ctrl held the wheel zooms the page as ever.
@@ -220,12 +225,9 @@ onWheel el f = on "wheel" el \e -> for_ (WE.fromEvent e) \we -> unless (ME.ctrlK
 
 -- | Listen for an event of this type on the whole window.
 onWindow :: String -> (Event -> Effect Unit) -> Effect Unit
-onWindow ty f = do
-  w <- window
-  l <- eventListener f
-  addEventListener (EventType ty) l false (Win.toEventTarget w)
+onWindow ty f = window >>= \w -> listen false (Win.toEventTarget w) ty f
 
--- | Run an action when the element, or the one with this id, is clicked.
+-- | Run an action when the element is clicked.
 onClick :: Element -> Effect Unit -> Effect Unit
 onClick el f = on "click" el (const f)
 
@@ -272,24 +274,23 @@ onHeldSlider el enter leave = do
 
 -- | Whether the event is one of the mouse (not of a finger or a pen).
 byMouse :: Event -> Boolean
-byMouse e = runExcept (readProp "pointerType" (unsafeToForeign e) >>= readString) == Right "mouse"
+byMouse e = readOr "" (readProp "pointerType" (unsafeToForeign e) >>= readString) == "mouse"
+
+-- | What was read from a value of the browser's, or this when it is not there or of another kind.
+readOr :: forall a. a -> F a -> a
+readOr other = either (const other) identity <<< runExcept
 
 -- | Run an action whenever a key, a button or the wheel is used anywhere, or the window changes
 -- | size. It runs before what the element under it does.
 onAnyInput :: Effect Unit -> Effect Unit
 onAnyInput f = do
   w <- window
-  l <- eventListener (const f)
-  for_ [ "pointerdown", "keydown", "wheel", "resize" ] \ty ->
-    addEventListener (EventType ty) l true (Win.toEventTarget w)
+  for_ [ "pointerdown", "keydown", "wheel", "resize" ] \ty -> listen true (Win.toEventTarget w) ty (const f)
 
--- | Whether the event comes from a select box or input, where keys belong to the field and not to the game.
+-- | Whether the event comes from a select box or input, where keys belong to the field and not to
+-- | the game.
 typingInField :: Event -> Boolean
-typingInField e = case target e of
-  Just t -> case El.fromEventTarget t of
-    Just el -> tagName el == "SELECT" || tagName el == "INPUT"
-    Nothing -> false
-  Nothing -> false
+typingInField e = maybe false (\el -> tagName el == "SELECT" || tagName el == "INPUT") (target e >>= El.fromEventTarget)
 
 -- | Run an action with the key code and whether it is a repeat; if it returns true, the
 -- | browser's own use of the key (scrolling and so on) is stopped. Keys typed in a field are
@@ -305,13 +306,15 @@ onKeyDown f = onWindow "keydown" \e -> case KE.fromEvent e of
 onKeyUp :: (String -> Effect Unit) -> Effect Unit
 onKeyUp f = onWindow "keyup" \e -> for_ (KE.fromEvent e) \ke -> f (KE.code ke)
 
--- | Run `down` when the element is pressed and `up` when the press ends (let go, left the element or cancelled); used for touch buttons.
+-- | Run `down` when the element is pressed and `up` when the press ends (let go, left the element or
+-- | cancelled); used for touch buttons.
 onHold :: Element -> Effect Unit -> Effect Unit -> Effect Unit
 onHold el down up = do
   on "pointerdown" el \e -> preventDefault e *> down
   for_ [ "pointerup", "pointerleave", "pointercancel" ] \ty -> on ty el (const up)
 
--- | Run an action when the element is pressed; if it returns true the browser's own handling (such as scrolling on touch) is stopped.
+-- | Run an action when the element is pressed; if it returns true the browser's own handling (such
+-- | as scrolling on touch) is stopped.
 onPointerDown :: Element -> Effect Boolean -> Effect Unit
 onPointerDown el f = on "pointerdown" el \e -> f >>= \b -> when b (preventDefault e)
 
@@ -332,7 +335,7 @@ windowSize = do
   win <- window
   w <- innerWidth win
   h <- innerHeight win
-  let dpr = either (const dprMin) identity (runExcept (readProp "devicePixelRatio" (unsafeToForeign win) >>= readNumber))
+  let dpr = readOr dprMin (readProp "devicePixelRatio" (unsafeToForeign win) >>= readNumber)
   pure { w: toNumber w, h: toNumber h, dpr: min dprMax (max dprMin dpr) }
 
 -- | Where an element is in the window, and its size (CSS pixels).
@@ -400,9 +403,7 @@ padIdle = { ok: false, l: false, r: false, d: false, h: false, rr: false, rl: fa
 gamepad :: Int -> Effect Pad
 gamepad i = do
   pads <- B.gamepads
-  pure case pads !! i of
-    Nothing -> padIdle
-    Just p -> either (const padIdle) identity (runExcept (readPad p))
+  pure (maybe padIdle (readOr padIdle <<< readPad) (pads !! i))
   where
   -- anything that is not as the standard says makes the controller an idle one
   readPad p = do
@@ -410,8 +411,8 @@ gamepad i = do
     axes <- p ! "axes"
     let
       -- a button or axis that this controller does not have counts as not pressed
-      bt k = either (const false) identity (runExcept (buttons ! k >>= readProp "pressed" >>= readBoolean))
-      ax k = either (const 0.0) identity (runExcept (axes ! k >>= readNumber))
+      bt k = readOr false (buttons ! k >>= readProp "pressed" >>= readBoolean)
+      ax k = readOr 0.0 (axes ! k >>= readNumber)
     pure
       { ok: true
       , l: any bt padControls.left || ax stickAxis.x < -stickThreshold

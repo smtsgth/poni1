@@ -19,6 +19,7 @@
             "foldable-traversable",
             "foreign",
             "functions",
+            "identity",
             "integers",
             "js-promise",
             "js-promise-aff",
