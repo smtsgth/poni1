@@ -59,17 +59,23 @@ export const groupsBy = (cols, rows, firstRow, garbage, grid) => {
   return groups;
 };
 
-// The grid without these cells, every column fallen to the bottom.
-export const without = (cols, rows, cells, grid) => {
-  const g = new Array(grid.length).fill(-1), gone = new Uint8Array(grid.length);
-  for (const i of cells) gone[i] = 1;
+// Lets every column of `g` fall to the bottom, without the cells marked in `gone`.
+const fall = (cols, rows, gone, g) => {
   for (let x = 0; x < cols; x++) {
-    // what stays goes to the lowest place still free in its column (`to`)
+    // what stays goes to the lowest place still free in its column (`to`), the rest is emptied
     let to = x + (rows - 1) * cols;
     for (let j = to; j >= 0; j -= cols) {
-      if (grid[j] >= 0 && !gone[j]) { g[to] = grid[j]; to -= cols; }
+      if (g[j] >= 0 && !gone[j]) { g[to] = g[j]; to -= cols; }
     }
+    for (; to >= 0; to -= cols) g[to] = -1;
   }
+};
+
+// The grid without these cells, every column fallen to the bottom.
+export const without = (cols, rows, cells, grid) => {
+  const g = grid.slice(), gone = new Uint8Array(g.length);
+  for (const i of cells) gone[i] = 1;
+  fall(cols, rows, gone, g);
   return g;
 };
 
@@ -123,14 +129,7 @@ export const dropsBy = (cols, rows, firstRow, colours, garbage, groupSize, grid)
       }
       // nothing went: the chain is over
       if (!any) return chain;
-      // let every column fall: what stays is moved down to `to`, and the rest is emptied
-      for (let x = 0; x < cols; x++) {
-        let to = x + (rows - 1) * cols;
-        for (let j = to; j >= 0; j -= cols) {
-          if (g[j] >= 0 && !pop[j]) { g[to] = g[j]; to -= cols; }
-        }
-        for (; to >= 0; to -= cols) g[to] = -1;
-      }
+      fall(cols, rows, pop, g);
     }
   };
   // try every colour on top of every column

@@ -208,7 +208,7 @@ foreign import quickPauseMs :: Number
 type Traits =
   { delay :: Number -- the pause before it starts moving a pair (ms)
   , stepMs :: Number -- the time between its key presses (ms)
-  , drop :: Int -- how the pair comes down once it is in place (`letFall` .. `dropAtOnce`)
+  , drop :: Int -- how the pair comes down once it is in place (0: it just falls, or `pressDown`, `dropAtOnce`)
   , noise :: Number -- randomness in its judgement
   , depth :: Int -- how many pairs ahead it reads (0: only the pair in hand)
   , nextChain :: Number -- how much the chains the pairs ahead could make count
@@ -225,11 +225,8 @@ type Traits =
 readsFar :: Traits -> Boolean
 readsFar t = t.depth > 1
 
--- | A pair that is in place falls by itself, falls with the down key held, or drops at once.
-letFall :: Int
-letFall = 0
-
--- | The CPU holds the down key until the pair lands.
+-- | Of the ways to let a pair down (0: it falls by itself), this one holds the down key until
+-- | it lands.
 pressDown :: Int
 pressDown = 1
 

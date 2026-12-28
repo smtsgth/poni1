@@ -344,7 +344,7 @@ foreign import tacticsOff :: String
 dropStyle :: Int -> String
 dropStyle n = fromMaybe "" (dropStyles !! n)
 
--- | The words for that, in the order of `Config.letFall` to `Config.dropAtOnce`.
+-- | The words for that, in the order of `Traits.drop` (`Jelly.Config`).
 foreign import dropStyles :: Array String
 
 -- | The shortest chain a CPU goes for.

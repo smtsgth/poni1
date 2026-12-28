@@ -18,12 +18,12 @@ import Prelude
 
 import Data.Function.Uncurried (runFn4, runFn7)
 import Data.Array (all, filter, foldl, length, replicate, (!!), (..))
-import Data.Foldable (maximum, sum)
+import Data.Foldable (sum)
 import Data.Int (round, toNumber)
 import Data.Maybe (Maybe(..), fromMaybe)
 import FFI.Loops (dropsBy, without)
 import Jelly.Config (groupSize, neuralScales, nextTallFrom, nextTallPenalty, priorMax, priorMin, priorScale, sideLinkWorth, spawnTallFrom, spawnTallPenalty, stackLinkWorth, tallFrom, tallPenalty, threeBonus, unevenPenalty)
-import Jelly.Core (IGrid, bigOnes, changeAt, clearScore, clearedBy, colOf, cols, dxOf, firstRow, garb, groupsOf, ix, nColors, rowOf, rows, setAt, spawnX, spawnY, sure, turns, visibleRows)
+import Jelly.Core (IGrid, bigOnes, changeAt, clearScore, clearedBy, colOf, cols, dxOf, firstRow, garb, groupsOf, heightAt, ix, nColors, rowOf, rows, setAt, spawnX, spawnY, sure, tallest, turns, visibleRows)
 
 -- ---- placing a pair ----
 
@@ -195,7 +195,7 @@ features { g, groups, chain, cleared } =
   -- (in the order of the layout at `nFeatures`)
   map (\n -> toNumber n / heightScale) hs
     <> map (\x -> toNumber (abs' (h x - h (x + 1))) / heightScale) (0 .. (cols - 2))
-    <> [ toNumber (fromMaybe 0 (maximum hs)) / heightScale, toNumber (sum hs) / totalScale, toNumber garbage / neuralScales.garbage ]
+    <> [ toNumber (tallest hs) / heightScale, toNumber (sum hs) / totalScale, toNumber garbage / neuralScales.garbage ]
     <> [ toNumber touching.beside / heightScale, toNumber touching.above / heightScale ]
     <> [ toNumber (sizes 2) / neuralScales.twos, toNumber (sizes 3) / neuralScales.threes ]
     <> [ if h spawnX >= neuralScales.nearlyFull then 1.0 else 0.0, let d = toNumber (h spawnX) / heightScale in d * d ]
@@ -208,7 +208,7 @@ features { g, groups, chain, cleared } =
   -- what one more jelly could set off
   pot = potential g
   hs = heights g
-  h x = fromMaybe 0 (hs !! x)
+  h = heightAt hs
   abs' v = if v < 0 then -v else v
   -- one pass over the visible rows
   tally = foldl add { colours: replicate nColors 0, garbage: 0 } ((firstRow * cols) .. (rows * cols - 1))

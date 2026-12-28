@@ -298,10 +298,16 @@ newCanvas w h = do
 -- | Paint a picture off-screen and return it as an image address (a data URL).
 snapshot :: Int -> Int -> (Ctx -> Effect Unit) -> Effect String
 snapshot w h paint = do
+  cv <- painted w h paint
+  toDataURL pictureQuality cv
+
+-- | A new canvas with a picture on it.
+painted :: Int -> Int -> (Ctx -> Effect Unit) -> Effect CanvasElement
+painted w h paint = do
   cv <- newCanvas w h
   ctx <- G.getContext2D cv
   paint ctx
-  toDataURL pictureQuality cv
+  pure cv
 
 -- | Copy a whole canvas onto another with its top-left corner at (x, y).
 drawCanvas :: Ctx -> CanvasElement -> Number -> Number -> Effect Unit
@@ -316,9 +322,7 @@ offscreen key w h paint = do
     Just cv -> pure cv
     Nothing -> do
       -- not painted yet at this size
-      cv <- newCanvas w h
-      ctx <- G.getContext2D cv
-      paint ctx
+      cv <- painted w h paint
       Ref.write (M.insert k cv (if M.size m > stampsMax then M.empty else m)) cache
       pure cv
 

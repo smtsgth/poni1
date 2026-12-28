@@ -81,7 +81,7 @@ readRequest msg = case fieldsOf msg of
     seed <- fromString s
     cur <- pieceOf cx cr ca cb
     nx <- pairOf na nb
-    grid <- traverse fromString (itemsOf g)
+    grid <- wholes g
     net <- Net.fromBase64 text
     pure (Place { idx, qi, think, minChain, explore, seed, cur, nx, grid, net })
   -- (the fields come in the order in which `writeRequest` puts them)
@@ -91,8 +91,8 @@ readRequest msg = case fieldsOf msg of
     minChain <- fromString m
     seed <- fromString s
     cur <- pieceOf cx cr ca cb
-    colours <- traverse fromString (itemsOf ps)
-    grid <- traverse fromString (itemsOf g)
+    colours <- wholes ps
+    grid <- wholes g
     traits <- traverse Number.fromString (itemsOf tr) >>= traitsFrom
     -- the pairs come as one list, the next one first
     { head: nx, tail: coming } <- uncons (pairsOf colours)
@@ -112,6 +112,10 @@ readRequest msg = case fieldsOf msg of
     net <- Net.fromBase64 text
     pure (Play { players, explore, rate, seed, net })
   _ -> Nothing
+
+-- | A list of whole numbers.
+wholes :: String -> Maybe (Array Int)
+wholes = traverse fromString <<< itemsOf
 
 -- | Two colours as a pair.
 pairOf :: String -> String -> Maybe Pair

@@ -12,7 +12,7 @@ import Prelude
 
 import Data.Array (concat, concatMap, filter, foldl, length, mapMaybe, modifyAt, nub, range, replicate, sortBy, unsafeIndex, updateAt, (!!), (..))
 import Data.Unfoldable (unfoldr)
-import Data.Foldable (sum)
+import Data.Foldable (maximum, sum)
 import Data.Function.Uncurried (runFn5)
 import Data.Int (floor, toNumber)
 import Data.Int.Bits ((.&.))
@@ -276,6 +276,14 @@ byColumns :: forall a. a -> (Int -> Array a) -> Array a
 byColumns none column = map (\i -> fromMaybe none (columns !! colOf i >>= (_ !! rowOf i))) allCells
   where
   columns = map column (0 .. (cols - 1))
+
+-- | The height of column `x`, from a list of them all.
+heightAt :: Array Int -> Int -> Int
+heightAt hs x = fromMaybe 0 (hs !! x)
+
+-- | The height of the tallest column of such a list.
+tallest :: Array Int -> Int
+tallest = fromMaybe 0 <<< maximum
 
 -- | A grid as its colours only: -1 for an empty cell, `garb` for garbage.
 type IGrid = Array Int

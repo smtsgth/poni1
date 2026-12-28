@@ -1,7 +1,7 @@
 {
   "workspace": {
     "packages": {
-      "ponipoyo": {
+      "jelly-puzzle": {
         "path": "./",
         "core": {
           "dependencies": [

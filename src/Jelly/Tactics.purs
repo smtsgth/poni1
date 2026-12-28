@@ -24,7 +24,7 @@ import Data.Ord (abs)
 import Data.Tuple (Tuple(..))
 import FFI.Loops (Plane, flood, layers, squeezeP, vanishing)
 import Jelly.Config (chainBonus, chainBonusMax, colourBonus, colourBonusMax, fallFrames, garbageDropMax, groupBonusMax, groupSize, lostWorth, maxPresses, maxTries, noWayOutCost, pointsPerGarbage, pointsPerJelly, popFrames, rainOrder, tacticScales, tacticUnits)
-import Jelly.Core (Pair, bestBy, bestFirst, cols, dxOf, dyOf, garb, nColors, nextRand, rows, spawnX, spawnY, sure, turnTowards, turned, turns, visibleRows)
+import Jelly.Core (Pair, bestBy, bestFirst, cols, dxOf, dyOf, garb, heightAt, nColors, nextRand, rows, spawnX, spawnY, sure, turnTowards, turned, turns, visibleRows)
 
 -- ---- planes of cells ----
 
@@ -162,10 +162,6 @@ heightsOf b = map bitsIn [ low o.a, high o.a, low o.b, high o.b, low o.c, high o
   where
   o = occupied b
 
--- | The height of column `x`, from a list of the six.
-at6 :: Array Int -> Int -> Int
-at6 h x = fromMaybe 0 (h !! x)
-
 -- | The cells of a grid, stacked in their columns (empty ones are skipped, so cells that
 -- | are about to go can be left out and the rest still fall into place).
 fromCells :: Array Int -> Bits
@@ -186,16 +182,17 @@ fromCells g = foldl stack { p0: none, p1: none, p2: none, p3: none, gp: none } (
 
 -- | The groups of a set of cells: how many, and the bonus their sizes earn.
 groups :: Plane -> { n :: Int, bonus :: Int }
-groups = go 0 0
-  where
-  go n bonus left
-    | empty left = { n, bonus }
-    | otherwise =
-        let
-          g = flood (lowest left) left
-          s = countP g
-        in
-          go (n + 1) (bonus + sizeBonus s) (without left g)
+groups = byGroup (\acc size -> { n: acc.n + 1, bonus: acc.bonus + sizeBonus size }) { n: 0, bonus: 0 }
+
+-- | Go through the groups of a set of cells one after the other, taking in the size of each.
+byGroup :: forall a. (a -> Int -> a) -> a -> Plane -> a
+byGroup f acc left
+  | empty left = acc
+  | otherwise =
+      let
+        g = flood (lowest left) left
+      in
+        byGroup f (f acc (countP g)) (without left g)
 
 -- | The bonus of one group for its size, as in `Jelly.Core.clearScore`.
 sizeBonus :: Int -> Int
@@ -296,7 +293,7 @@ triggers :: Bits -> Array Int -> Int -> Int -> Array Trigger
 triggers b h most minChain = concatMap onColumn (range 0 (cols - 1))
   where
   -- (a full column takes no jelly)
-  onColumn x = let top = at6 h x in if top > rows - 2 then [] else concatMap (one x top) (range 0 (nColors - 1))
+  onColumn x = let top = heightAt h x in if top > rows - 2 then [] else concatMap (one x top) (range 0 (nColors - 1))
   one x top c =
     let
       m = andP (colour b c) visibleBits
@@ -399,19 +396,11 @@ shapeOf b = foldl add { horiz: 0, vert: 0, twos: 0, threes: 0 } (range 0 (nColor
     let
       m = andP (colour b c) visibleBits
     in
-      sizes (acc { horiz = acc.horiz + countP (andP m (rightP m)), vert = acc.vert + countP (andP m (upP m)) }) m
-  -- one group after another
-  sizes acc left
-    | empty left = acc
-    | otherwise =
-        let
-          g = flood (lowest left) left
-          counted = case countP g of
-            2 -> acc { twos = acc.twos + 1 }
-            3 -> acc { threes = acc.threes + 1 }
-            _ -> acc
-        in
-          sizes counted (without left g)
+      byGroup size (acc { horiz = acc.horiz + countP (andP m (rightP m)), vert = acc.vert + countP (andP m (upP m)) }) m
+  size acc = case _ of
+    2 -> acc { twos = acc.twos + 1 }
+    3 -> acc { threes = acc.threes + 1 }
+    _ -> acc
 
 -- ---- the other board ----
 
@@ -471,11 +460,11 @@ landing sight from pending carry pr x r =
         let
           under = if r == 0 then pr.a else pr.b
           over = if r == 0 then pr.b else pr.a
-          top = at6 h x
+          top = heightAt h x
         in
           if top > rows - 2 then from else addColour (addColour from under (cellP x top)) over (cellP x (top + 1))
-      else if at6 h x > rows - 1 || at6 h cx > rows - 1 then from
-      else addColour (addColour from pr.a (cellP x (at6 h x))) pr.b (cellP cx (at6 h cx))
+      else if heightAt h x > rows - 1 || heightAt h cx > rows - 1 then from
+      else addColour (addColour from pr.a (cellP x (heightAt h x))) pr.b (cellP cx (heightAt h cx))
     c = runChain put (-1) 0
     total = if sight.versus then (c.points + carry) / pointsPerGarbage else 0
     -- garbage first cancels what is announced; the rest is sent, if the chain is long enough
@@ -508,10 +497,10 @@ numbers sight v a =
     -- heights against the visible board, and its cells
     tallest = n visibleRows
     cells = n (visibleRows * cols)
-    h x = n (at6 e.h x) / tallest
+    h x = n (heightAt e.h x) / tallest
     -- the column where pairs come in, here and at the rival's
-    h2 = at6 e.h spawnX
-    oh2 = at6 o.h spawnX
+    h2 = heightAt e.h spawnX
+    oh2 = heightAt o.h spawnX
     -- the garbage to come against the cells left up to that column's height (two of them for the
     -- next pair), then the same for the rival
     coming = n (a.pend + v.incoming)
@@ -522,7 +511,7 @@ numbers sight v a =
     atk = sg (n a.attack)
     og = sg o.g2
     -- the steps between neighbouring columns, added up
-    uneven = foldl (\s x -> s + abs (at6 e.h x - at6 e.h (x + 1))) 0 (range 0 (cols - 2))
+    uneven = foldl (\s x -> s + abs (heightAt e.h x - heightAt e.h (x + 1))) 0 (range 0 (cols - 2))
     flag p = if p then 1.0 else 0.0
   in
     -- what one, two and three more jellies would set off on one's own board
@@ -557,7 +546,7 @@ numbers sight v a =
 fitsAt :: Array Int -> Int -> Int -> Int -> Boolean
 fitsAt h x y r = open x y && open (x + dxOf r) (y + dyOf r)
   where
-  open cx cy = cx >= 0 && cx < cols && cy < rows && (cy < 0 || cy < rows - at6 h cx)
+  open cx cy = cx >= 0 && cx < cols && cy < rows && (cy < 0 || cy < rows - heightAt h cx)
 
 -- | Where the pair really drops when the CPU presses its keys for column x turned r: turns
 -- | first, as the game turns them (`Jelly.Core.turned`), then sideways.
@@ -623,7 +612,7 @@ rain n b = foldl pour b (range 0 (cols - 1))
       x = fromMaybe 0 (rainOrder !! i)
       -- an even share for each column, and one more for the first few in that order
       k = n / cols + (if i < n `mod` cols then 1 else 0)
-      top = at6 h x
+      top = heightAt h x
       -- (what does not fit is left out)
       room = min k (rows - top)
     in

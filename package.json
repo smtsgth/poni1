@@ -1,18 +1,10 @@
 {
-  "name": "ponipoyo",
+  "name": "jelly-puzzle",
   "version": "1.0.0",
   "scripts": {
     "build": "node scripts/check-data.mjs && node scripts/build-page.mjs && spago build && node scripts/check-paintings.mjs && spago bundle && spago bundle --module Worker --outfile js/worker.js",
     "watch": "spago build --watch"
   },
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/smtsgth/ponipoyo.git"
-  },
-  "bugs": {
-    "url": "https://github.com/smtsgth/ponipoyo/issues"
-  },
-  "homepage": "https://github.com/smtsgth/ponipoyo#readme",
   "devDependencies": {
     "esbuild": "^0.28.2",
     "purescript": "^0.15.17",
