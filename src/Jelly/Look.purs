@@ -256,6 +256,10 @@ foreign import manyBoards :: Int
 -- | The pixel ratio used at most from that many boards on.
 foreign import manyBoardsDpr :: Number
 
+-- | The pixel ratio used for drawing is kept within these: below 1 would blur, and above 2
+-- | costs more than it shows.
+foreign import dprRange :: { min :: Number, max :: Number }
+
 -- | The next-pair preview, as shares of the board's height.
 foreign import previewShare :: { width :: Number, height :: Number }
 

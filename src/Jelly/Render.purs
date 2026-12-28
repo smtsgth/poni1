@@ -5,45 +5,57 @@
 -- |   1. `bg`, a canvas under the board on the page: the grid dots and the cross over
 -- |      the spawn column. Painted again only when the dot setting or the size changes.
 -- |   2. `pile`, an off-screen canvas holding the bodies of joined jellies (`drawBodies`).
--- |      Painted again only when the resting jellies change (`pileKey`), then copied onto the
--- |      board each frame.
--- |   3. every cell's face and (for jellies not joined) body (`blob`), moved by its offset
--- |      `oy` while it falls, squashed by `sq` as it lands, and shrunk while popping.
--- |   4. the falling pair with a faint ghost of where it would land.
--- |   5. flying lights (`parts`) and chain words (`texts`).
+-- |      Painted again only when the resting jellies change (`pileKey`).
+-- |   3. `rest`, another off-screen canvas: the pile with the jellies that do not move on it,
+-- |      each with its face (`blob`). Painted again only when one of them changes or blinks
+-- |      (`restKey`), and copied onto the board each frame.
+-- |   4. the jellies that move, moved by their offset `oy` while they fall, squashed by `sq` as
+-- |      they land, and shrunk while popping.
+-- |   5. the falling pair with a faint ghost of where it would land.
+-- |   6. flying lights (`parts`) and chain words (`texts`).
+-- | A board on which nothing moves is not drawn again at all.
 -- | Sizes are in pixels: `s` is the width of one cell; the board is `cols` cells wide and
 -- | `visibleRows` high. `now` is the time in ms; it only drives the idle wobble and the
 -- | blinking.
-module Jelly.Render (Layers, drawBoard, drawNext, nextKey) where
+module Jelly.Render (Layers, Keys, blank, drawBoard, drawNext, nextKey) where
 
 import Prelude
 
-import Data.Array (foldl, length, replicate, (!!), (..))
-import Data.Array.ST as STA
+import Data.Array (filter, foldl, length, null, (!!), (..))
 import Data.Foldable (for_)
 import Data.FoldableWithIndex (forWithIndex_)
 import Data.Int (ceil, floor, toNumber)
-import Data.Maybe (Maybe(..), fromMaybe, isJust)
+import Data.Maybe (Maybe(..), fromMaybe, isJust, maybe)
 import Data.Number (cos, pi, sin)
 import Data.String.CodeUnits (charAt, fromCharArray)
 import Data.Tuple (Tuple(..))
 import Effect (Effect)
 import Effect.Ref (Ref)
 import Effect.Ref as Ref
-import Jelly.Core (Board, Cell, Grid, Pair, Phase(..), allCells, cellAt, cellIx, colOf, coloursOf, cols, firstRow, garb, ix, regions, rowOf, rows, spawnX, spawnY, visibleRows)
+import Jelly.Core (Board, Cell, Grid, Pair, Phase(..), allCells, cellAt, cellIx, colOf, coloursOf, cols, firstRow, garb, groupsOf, rowOf, rows, spawnX, spawnY, visibleRows)
 import Jelly.Effects (fullTurn, sparkOrb, sparkStar)
 import Jelly.Gfx (CanvasEl, Ctx, arc, beginPath, circle, clearRect, closePath, crossLines, drawCanvas, ellipse, fill, fillStyle, fillText, font, globalAlpha, lineTo, lineWidth, linearFill, moveTo, oval, quadTo, radialFill, restore, roundCaps, roundRect, save, scale, segment, stamp, stroke, strokeStyle, strokeText, translate, wholeCircle)
 import Jelly.Logic (Env, childOf, fallOffset, ghostCells, inDanger, pairAt)
 import Jelly.Look (blinkEvery, blinkFor, blinkShift, bodyShape, chainWord, cheekColour, cheekSpread, cross, darkBand, darkFrom, dotColour, dotRadius, eyeSpread, faceColour, ghostAlpha, ghostScale, glossColour, heldRimColour, jelly, lightBand, orbGlow, palette, popLook, previewLook, radiusShare, rimShare, ringLine, sparkCore, squashDepth, squashSwings, stampRoom, starShape, textMs, wobbleDepth, wobbleMs)
 
 -- | Extra canvases behind and for one board, and what each one shows now.
--- | `bg` lies under the board on the page; `pile` is off-screen.
+-- | `bg` lies under the board on the page; `pile` and `rest` are off-screen.
 type Layers =
   { bg :: Ctx
   , pile :: Ctx
   , pileEl :: CanvasEl
-  , keys :: Ref { bg :: String, pile :: String }
+  , rest :: Ctx
+  , restEl :: CanvasEl
+  , keys :: Ref Keys
   }
+
+-- | What each canvas shows (`pileKey`, `restKey`); `plain` says that the board itself shows
+-- | nothing but the resting jellies.
+type Keys = { bg :: String, pile :: String, rest :: String, plain :: Boolean }
+
+-- | Nothing painted yet: every canvas is blank.
+blank :: Keys
+blank = { bg: "", pile: "", rest: "", plain: false }
 
 -- | Draw a board on `g`. The layer underneath carries the grid dots and the
 -- | cross over the spawn column; it is painted again only when they change.
@@ -59,54 +71,77 @@ drawBoard layers g s now env b = do
     clearRect layers.bg 0.0 0.0 w h
     boardMarks env.grid layers.bg s
     Ref.write keys { bg = bgKey } layers.keys
-  clearRect g 0.0 0.0 w h
-  -- from the back to the front
-  drawCells layers g s now b.grid (if b.phase == Pop then b.popT else 0.0) env.pop (inDanger b)
-  drawPiece g s now env b
-  drawParticles g s b
-  drawTexts g s w b
-
--- | The settled and falling jellies of the grid. The row `y - 0.5` puts a jelly's centre
--- | in the middle of its cell (`middleY`). While popping, a jelly
--- | wobbles for the first 60% of `popLen`, then shrinks away.
-drawCells :: Layers -> Ctx -> Number -> Number -> Grid -> Number -> Number -> Boolean -> Effect Unit
-drawCells layers g s now grid popT popLen danger = do
+  fresh <- paintRest layers s now b.grid worried
   let
-    cs = components grid
-    key = pileKey s grid
+    moving = filter (\i -> maybe false (not <<< resting) (cellIx b.grid i)) allCells
+    plain = null moving && not (hasPiece b) && null b.parts && null b.texts
+  -- nothing to do when the board shows just this already
+  unless (plain && keys.plain && not fresh) do
+    clearRect g 0.0 0.0 w h
+    -- from the back to the front
+    drawCanvas g layers.restEl 0.0 0.0
+    for_ moving (drawCell g s now b.grid worried (popped (b.popT / max 1.0 env.pop)))
+    drawPiece g s now env b
+    drawParticles g s b
+    drawTexts g s w b
+  when (plain /= keys.plain) $ Ref.modify_ (_ { plain = plain }) layers.keys
+  where
+  worried = inDanger b
+
+-- | How large a vanishing jelly is at `t`, the share of its time that is over: it wobbles for a
+-- | while, then shrinks to nothing.
+popped :: Number -> Number
+popped t
+  | t < popLook.wobble = 1.0 + popLook.wobbleSize * sin (t * popLook.wobbleRate)
+  | otherwise = max 0.0 (1.0 - (t - popLook.wobble) / popLook.shrink) * popLook.shrinkFrom
+
+-- | A jelly in its place that is neither squashed nor vanishing looks the same until it blinks.
+resting :: Cell -> Boolean
+resting c = c.oy == 0.0 && c.sq == 0.0 && not c.pop
+
+-- | Bring the canvases with the pile and the resting jellies up to date; whether anything had
+-- | changed.
+paintRest :: Layers -> Number -> Number -> Grid -> Boolean -> Effect Boolean
+paintRest layers s now grid worried = do
   keys <- Ref.read layers.keys
+  let
+    pile = pileKey s grid
+    rest = pile <> restKey s now grid worried
+    changed = keys.rest /= rest
+    clean c = clearRect c 0.0 0.0 (toNumber cols * s) (toNumber visibleRows * s)
   -- the joined bodies are painted only when the pile has changed
-  when (keys.pile /= key) do
-    clearRect layers.pile 0.0 0.0 (toNumber cols * s) (toNumber visibleRows * s)
-    drawBodies layers.pile s grid cs.groups
-    Ref.write keys { pile = key } layers.keys
-  drawCanvas g layers.pileEl 0.0 0.0
-  for_ (0 .. (rows - 1)) \y -> for_ (0 .. (cols - 1)) \x -> case cellAt grid x y of
-    Nothing -> pure unit
-    Just c -> do
-      let py = middleY s (toNumber y + c.oy)
-      -- (rows above the edge are not drawn)
-      when (py >= -s / 2.0) do
-        let
-          t = popT / max 1.0 popLen
-          -- a vanishing jelly wobbles for a while, then shrinks to nothing
-          popped =
-            if c.pop then
-              opts
-                { scale =
-                    if t < popLook.wobble then 1.0 + popLook.wobbleSize * sin (t * popLook.wobbleRate)
-                    else max 0.0 (1.0 - (t - popLook.wobble) / popLook.shrink) * popLook.shrinkFrom
-                }
-            else opts
-          -- one that is joined to others has its body in the pile already: only its face is left, and
-          -- the gloss on those at the upper left of the group
-          gid = fromMaybe (-1) (cs.comp !! ix x y)
-          inGroup = gid >= 0 && fromMaybe 0 (map length (cs.groups !! gid)) > 1
-          o = popped
-            { sq = c.sq, worried = danger, faceOnly = inGroup
-            , gloss = inGroup && not (linked grid x y 0 (-1)) && not (linked grid x y (-1) 0)
-            }
-        blob g s now (middleX s x) py c.c o
+  when (keys.pile /= pile) do
+    clean layers.pile
+    drawBodies layers.pile s grid
+  when changed do
+    clean layers.rest
+    drawCanvas layers.rest layers.pileEl 0.0 0.0
+    for_ allCells \i -> when (maybe false resting (cellIx grid i)) $ drawCell layers.rest s now grid worried 1.0 i
+    Ref.write keys { pile = pile, rest = rest } layers.keys
+  pure changed
+
+-- | The jelly in cell `i`, in the middle of its cell (`middleY`) or as far above as it still has
+-- | to fall; `size` is for one that is vanishing. Nothing for an empty cell.
+drawCell :: Ctx -> Number -> Number -> Grid -> Boolean -> Number -> Int -> Effect Unit
+drawCell g s now grid worried size i = for_ (cellIx grid i) \c -> do
+  let
+    x = colOf i
+    y = rowOf i
+    py = middleY s (toNumber y + c.oy)
+    -- one that is joined to others has its body in the pile already: only its face is left, and
+    -- the gloss on those at the upper left of the group
+    above = linked grid x y 0 (-1)
+    before = linked grid x y (-1) 0
+    joined = above || before || linked grid x y 1 0 || linked grid x y 0 1
+  -- (rows above the edge are not drawn)
+  when (py >= -s / 2.0) $ blob g s now (middleX s x) py c.c opts
+    { scale = if c.pop then size else 1.0
+    , sq = c.sq, worried = worried, faceOnly = joined, gloss = joined && not above && not before
+    }
+
+-- | Whether a pair is falling.
+hasPiece :: Board -> Boolean
+hasPiece b = b.phase == Fall && isJust b.cur
 
 -- | The falling pair and, faintly, where it would land.
 drawPiece :: Ctx -> Number -> Number -> Env -> Board -> Effect Unit
@@ -310,8 +345,11 @@ blob g s now x y c o =
     paintBlob g s c o blink
     restore g
   where
-  -- (each place blinks at its own time)
-  blink = blinking (now / 1000.0 + x * blinkShift.x + y * blinkShift.y)
+  blink = blinkingAt now x y
+
+-- | Whether a jelly drawn at (x, y) has its eyes closed: each place blinks at its own time.
+blinkingAt :: Number -> Number -> Number -> Boolean
+blinkingAt now x y = blinking (now / 1000.0 + x * blinkShift.x + y * blinkShift.y)
 
 -- | Eyes close briefly every `blinkEvery` seconds; `phase` is in seconds.
 blinking :: Number -> Boolean
@@ -399,16 +437,6 @@ linked grid x y dx dy = case joinable grid x y, joinable grid (x + dx) (y + dy) 
   Just a, Just b -> a.c == b.c
   _, _ -> false
 
--- | Groups of linked cells, and the group number of every cell (-1 for none).
-components :: Grid -> { comp :: Array Int, groups :: Array (Array Int) }
-components grid = { comp, groups }
-  where
-  groups = regions firstRow (\x y -> isJust (joinable grid x y)) (\x y qx qy -> linked grid x y (qx - x) (qy - y))
-  comp = STA.run do
-    arr <- STA.unsafeThaw (replicate (cols * rows) (-1))
-    forWithIndex_ groups \gid members -> for_ members \i -> STA.poke i gid arr
-    pure arr
-
 -- | One jelly's body plus the pinched necks towards linked neighbours.
 shape :: Ctx -> Number -> Grid -> Int -> Int -> Number -> Effect Unit
 shape g s grid x y e = do
@@ -456,13 +484,26 @@ pileKey :: Number -> Grid -> String
 pileKey s grid = show s <> fromCharArray (map key allCells)
   where
   key i = case joinable grid (colOf i) (rowOf i) of
-    Just c -> fromMaybe '?' (charAt c.c "0123456789")
+    Just c -> digit c.c
     Nothing -> '.'
 
+-- | How each resting jelly looks right now: its colour and whether it blinks, and for all of
+-- | them whether they worry.
+restKey :: Number -> Number -> Grid -> Boolean -> String
+restKey s now grid worried = show worried <> fromCharArray (map key allCells)
+  where
+  key i = case cellIx grid i of
+    Just c | resting c -> digit (2 * c.c + if blinkingAt now (middleX s (colOf i)) (middleY s (toNumber (rowOf i))) then 1 else 0)
+    _ -> '.'
+
+-- | A small number as one character.
+digit :: Int -> Char
+digit n = fromMaybe '?' (charAt n "0123456789ABCDEF")
+
 -- | Bodies of joined jellies, with the pinched necks between them.
-drawBodies :: Ctx -> Number -> Grid -> Array (Array Int) -> Effect Unit
-drawBodies g s grid groups =
-  for_ groups \members -> when (length members > 1) do
+drawBodies :: Ctx -> Number -> Grid -> Effect Unit
+drawBodies g s grid =
+  for_ (groupsOf (map colour allCells)) \members -> when (length members > 1) do
     let
       first = fromMaybe 0 (members !! 0)
       k = palette (fromMaybe 0 (map _.c (cellIx grid first)))
@@ -481,3 +522,6 @@ drawBodies g s grid groups =
       , { o: 1.0, c: k.d }
       ]
     for_ members \i -> shape g s grid (colOf i) (rowOf i) 0.0
+  where
+  -- only those that can join count
+  colour i = maybe (-1) _.c (joinable grid (colOf i) (rowOf i))

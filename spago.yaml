@@ -11,27 +11,26 @@ package:
     - effect
     - either
     - exceptions
+    - float32
     - foldable-traversable
     - foreign
-    - identity
     - functions
+    - identity
     - integers
-    - js-promise-aff
     - js-promise
-    - float32
+    - js-promise-aff
     - js-timers
     - maybe
     - newtype
     - now
-    - numbers
     - nullable
+    - numbers
     - ordered-collections
     - partial
     - prelude
     - random
     - record
     - refs
-    - st
     - strings
     - transformers
     - tuples

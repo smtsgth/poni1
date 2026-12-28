@@ -392,10 +392,6 @@ type Eyes =
   , l1 :: Int, l2 :: Int, l3 :: Int, x1 :: Int, x2 :: Int, restL :: Int, subL :: Int
   }
 
--- | A small attack worth at least this many garbage jellies counts (`Eyes.subG`).
-smallAttack :: Number
-smallAttack = 2.0
-
 -- | Read a board.
 look :: Bits -> Int -> Eyes
 look b minChain =
@@ -411,7 +407,7 @@ look b minChain =
     -- each different small attack, and the most it leaves ready
     sub = foldl subStep { seen: [], g: 0.0, keep: 0.0, l: 0 } singles
     subStep acc t =
-      if t.g < smallAttack then acc
+      if t.g < tacticScales.smallAttack then acc
       else
         let
           o = occupied t.after

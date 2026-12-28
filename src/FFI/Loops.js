@@ -29,6 +29,47 @@ export const layers = leak => w => hidden1 => hidden2 => inputs => {
   return sum;
 };
 
+// The connected cells of one colour, garbage left out, as lists of cell indexes.
+export const groupsBy = (cols, rows, firstRow, garbage, grid) => {
+  const size = cols * rows, top = firstRow * cols;
+  const seen = new Uint8Array(size), stack = [], groups = [];
+  const visit = (j, c) => {
+    if (grid[j] === c && !seen[j]) { seen[j] = 1; stack.push(j); }
+  };
+  for (let i = top; i < size; i++) {
+    const c = grid[i];
+    if (seen[i] || c < 0 || c === garbage) continue;
+    // a cell not seen yet begins a group; it grows until no cell is left to look around
+    const group = [];
+    seen[i] = 1;
+    stack.push(i);
+    while (stack.length) {
+      const j = stack.pop(), x = j % cols;
+      group.push(j);
+      if (x < cols - 1) visit(j + 1, c);
+      if (x > 0) visit(j - 1, c);
+      if (j + cols < size) visit(j + cols, c);
+      if (j - cols >= top) visit(j - cols, c);
+    }
+    groups.push(group);
+  }
+  return groups;
+};
+
+// The grid without these cells, every column fallen to the bottom.
+export const without = (cols, rows, cells, grid) => {
+  const g = new Array(grid.length).fill(-1), gone = new Uint8Array(grid.length);
+  for (const i of cells) gone[i] = 1;
+  for (let x = 0; x < cols; x++) {
+    // what stays goes to the lowest place still free in its column (`to`)
+    let to = x + (rows - 1) * cols;
+    for (let j = to; j >= 0; j -= cols) {
+      if (grid[j] >= 0 && !gone[j]) { g[to] = grid[j]; to -= cols; }
+    }
+  }
+  return g;
+};
+
 // Every jelly that could be dropped on top of a column: the longest chain one of them sets
 // off (`best`), and how many of them set off two links or more (`ways`).
 export const dropsBy = (cols, rows, firstRow, colours, garbage, groupSize, grid) => {

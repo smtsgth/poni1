@@ -1,11 +1,11 @@
 -- | Loops that run very many times, written in JavaScript. The tactics CPU runs its network
 -- | some hundred times for one choice (as PureScript closures that is some sixty times
 -- | slower), and a CPU that reads far tries every jelly that could be dropped on many hundred
--- | boards (some ten times slower).
-module FFI.Loops (base64Bytes, floats, layers, dropsBy) where
+-- | boards (some ten times slower). Every CPU looks for groups on each board it could make.
+module FFI.Loops (base64Bytes, floats, layers, groupsBy, without, dropsBy) where
 
 import Data.ArrayBuffer.Types (ArrayBuffer)
-import Data.Function.Uncurried (Fn7)
+import Data.Function.Uncurried (Fn4, Fn5, Fn7)
 import Effect (Effect)
 
 -- | The bytes written in a base64 text (an error if it is none): a song's instruments are some
@@ -20,6 +20,14 @@ foreign import floats :: String -> Array Number
 -- | layer's and its offsets, then the output's weights and offset. A unit passes what is
 -- | positive, and of the rest the share `leak`.
 foreign import layers :: Number -> Array Number -> Int -> Int -> Array Number -> Number
+
+-- | `runFn5 groupsBy cols rows firstRow garbage grid`: the groups of connected cells of one
+-- | colour from row `firstRow` down, as lists of cell indexes (garbage belongs to none).
+foreign import groupsBy :: Fn5 Int Int Int Int (Array Int) (Array (Array Int))
+
+-- | `runFn4 without cols rows cells grid`: the grid once these cells have gone and every column
+-- | has fallen to the bottom. A cell may be listed twice.
+foreign import without :: Fn4 Int Int (Array Int) (Array Int) (Array Int)
 
 -- | `runFn7 dropsBy cols rows firstRow colours garbage groupSize grid`: of the jellies that
 -- | could be dropped on top of a column, the longest chain one sets off (`best`) and how many

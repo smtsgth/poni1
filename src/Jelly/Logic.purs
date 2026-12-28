@@ -38,9 +38,8 @@ import Data.Tuple (Tuple(..), fst, snd)
 import Jelly.AI (Brain, rewardOf)
 import Jelly.AI as AI
 import Jelly.Config (Traits, deathReward, dropAtOnce, fallAccel, fallMs, garbageDropMax, garbageJitter, hardDropPoints, levelEveryMs, levelEveryPoints, lockMs, lockResets, lookAheadWaitMs, maxSpeedLevel, maxTries, neuralLevel, noMinChain, pairLevelStepMs, pairMinMs, pairStartMs, pressDown, readsFar, softDropMs, softDropPoints, softLockMs, squashMs, strongLevel, thinkLight, usualAim)
-import Jelly.Core (AiPlan, Board, Cell, Experience, Grid, Pair, Phase(..), Piece, allCells, byColumns, cellAt, cellIx, changeAt, clearScore, clearedBy, colOf, colorAt, cols, dxOf, dyOf, emptyGrid, findGroups, garb, garbageFor, ix, newCell, nextRand, randoms, rowOf, rows, setAt, spawnX, spawnY, turnTowards, turned)
+import Jelly.Core (AiPlan, Board, Cell, Experience, Grid, Pair, Phase(..), Piece, allCells, bigOnes, byColumns, cellAt, cellIx, changeAt, clearScore, clearedBy, colOf, colorAt, cols, dxOf, dyOf, emptyGrid, garb, garbageFor, groupsOf, ix, newCell, nextRand, randoms, rowOf, rows, setAt, spawnX, spawnY, toI, turnTowards, turned)
 import Jelly.Effects (ageParticles, ageTexts, chainText, sparks)
-import Jelly.Sim (toI)
 import Jelly.Tactics as Tactics
 
 -- | What a board needs to know about the game around it.
@@ -323,7 +322,7 @@ gravity g = byColumns Nothing column
 -- | Clear any groups big enough to pop, or, when none are left, drop waiting garbage
 -- | (once per turn) or bring in the next pair.
 checkClear :: Env -> Board -> Step
-checkClear env b = case findGroups (colorAt b.grid) of
+checkClear env b = case bigOnes (groupsOf (toI b.grid)) of
   [] ->
     if b.pending > 0 && not b.garbDone then dropGarbage (b { garbDone = true, phase = Settle })
     else spawn env b
@@ -422,7 +421,12 @@ update env dt b0 =
   let
     -- lights, words and squashed jellies move on whatever the board is doing
     unsquash c = if c.sq > 0.0 then c { sq = max 0.0 (c.sq - dt / squashMs) } else c
-    b = b0 { parts = ageParticles dt b0.parts, texts = ageTexts dt b0.texts, grid = map (map unsquash) b0.grid }
+    -- (most of the time nothing is squashed, and the grid stays as it is)
+    squashed = any (maybe false (\c -> c.sq > 0.0)) b0.grid
+    b = b0
+      { parts = ageParticles dt b0.parts, texts = ageTexts dt b0.texts
+      , grid = if squashed then map (map unsquash) b0.grid else b0.grid
+      }
   in
     case b.phase of
       -- a pair is falling: a CPU acts first, and may have set it down by that

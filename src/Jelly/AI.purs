@@ -25,11 +25,11 @@ import Data.Int (floor, toNumber)
 import Data.Maybe (Maybe(..), fromMaybe, maybe)
 import Data.Tuple (Tuple(..))
 import Jelly.Config (Traits, boardShare, buildWorth, chainWorth, classicBoardShare, clearedWorth, counterPointWeight, dangerChainWorth, dangerSpare, deathReward, deepAim, discount, hiddenUnits, keepLowPenalty, learningExplore, longChain, lookBeam, lookRoots, lostWorth, maxTries, neuralLevel, nextShare, nextTallFrom, nextTallPenalty, noRating, ordinaryClearPoints, popInDangerWorth, quickPauseMs, rewardMax, seedWeight, shortChainCost, shortPopCost, sideLinkWorth, spawnTallFrom, spawnTallPenalty, spreadPenalty, stackLinkWorth, strongLevel, strongLooks, strongTraits, tacticLevel, tacticLooks, tacticMix, tacticNoiseScale, tacticOrdinaryLooks, tallDanger, tallFrom, tallPenalty, teacherBeam, teacherLevel, teacherMix, teacherNextShare, thinkBest, thinkLight, thinkStrong, usualLooks, waysWeight)
-import Jelly.Core (AiPlan, Experience, Grid, Pair, Piece, bestBy, bestFirst, cols, dxOf, nextRand, spawnX)
+import Jelly.Core (AiPlan, Experience, Grid, IGrid, Pair, Piece, bestBy, bestFirst, cols, dxOf, nextRand, spawnX, toI)
 import Jelly.Net (Net)
 import Jelly.Net as Net
 import Jelly.Preset as Preset
-import Jelly.Sim (IGrid, Move, Result, at, blocked, features, heights, links, longestSeed, moves, nFeatures, place, prior, seedChainAt, seedWaysAt, spawnFullAt, tallestAt, toI)
+import Jelly.Sim (Move, Result, at, blocked, features, heights, links, longestSeed, moves, nFeatures, place, prior, seedChainAt, seedWaysAt, spawnFullAt, tallestAt)
 import Jelly.Tactics as Tactics
 
 -- | Pick a placement for the pair `cur` (`nx` follows it) of a CPU of level `lv`. It goes by

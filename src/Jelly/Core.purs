@@ -10,16 +10,16 @@ module Jelly.Core where
 
 import Prelude
 
-import Control.Monad.ST (run, while)
 import Data.Array (concat, concatMap, filter, foldl, length, mapMaybe, modifyAt, nub, range, replicate, sortBy, unsafeIndex, updateAt, (!!), (..))
 import Data.Unfoldable (unfoldr)
-import Data.Array.ST as STA
-import Data.Foldable (for_, sum)
+import Data.Foldable (sum)
+import Data.Function.Uncurried (runFn5)
 import Data.Int (floor, toNumber)
 import Data.Int.Bits ((.&.))
 import Data.Maybe (Maybe(..), fromMaybe, maybe)
 import Data.Tuple (Tuple(..))
 import Partial.Unsafe (unsafePartial)
+import FFI.Loops (groupsBy)
 import Jelly.Config (chainBonus, chainBonusMax, colourBonus, colourBonusMax, groupBonusMax, groupSize, pointsPerGarbage, pointsPerJelly)
 
 -- | Columns of the board.
@@ -278,45 +278,21 @@ byColumns none column = map (\i -> fromMaybe none (columns !! colOf i >>= (_ !! 
   where
   columns = map column (0 .. (cols - 1))
 
--- | Connected regions of the grid from row `top` down: a region grows from any
--- | `member` cell to the neighbours `joined` to it. Cells are listed by cell index.
-regions :: Int -> (Int -> Int -> Boolean) -> (Int -> Int -> Int -> Int -> Boolean) -> Array (Array Int)
-regions top member joined = run do
-  -- (changed in place, inside `run`: this is done for every frame and every placement)
-  seen <- STA.unsafeThaw (replicate (cols * rows) false)
-  res <- STA.new
-  for_ (top .. (rows - 1)) \y -> for_ (0 .. (cols - 1)) \x -> do
-    s <- STA.peek (ix x y) seen
-    when (s /= Just true && member x y) do
-      _ <- STA.poke (ix x y) true seen
-      -- a cell not seen yet begins a group; it grows until no cell is left to look around
-      stack <- STA.unsafeThaw [ ix x y ]
-      grp <- STA.new
-      while (map (_ > 0) (STA.length stack)) do
-        mi <- STA.pop stack
-        for_ mi \i -> do
-          _ <- STA.push i grp
-          let px = colOf i
-          let py = rowOf i
-          for_ dirs \(Tuple ddx ddy) -> do
-            let qx = px + ddx
-            let qy = py + ddy
-            -- a neighbour on the board that belongs to this one joins, once
-            when (qx >= 0 && qx < cols && qy >= top && qy < rows && joined px py qx qy) do
-              sq <- STA.peek (ix qx qy) seen
-              when (sq /= Just true) do
-                _ <- STA.poke (ix qx qy) true seen
-                void $ STA.push (ix qx qy) stack
-      g <- STA.unsafeFreeze grp
-      void $ STA.push g res
-  STA.unsafeFreeze res
+-- | A grid as its colours only: -1 for an empty cell, `garb` for garbage.
+type IGrid = Array Int
 
--- | Groups of `groupSize` or more same-coloured (non-garbage) cells in the visible rows.
-findGroups :: (Int -> Int -> Int) -> Array (Array Int)
-findGroups col = filter (\g -> length g >= groupSize) (regions firstRow member joined)
-  where
-  member x y = let c = col x y in c >= 0 && c /= garb
-  joined x y qx qy = col qx qy == col x y
+-- | Strip a game grid down to its colours.
+toI :: Grid -> IGrid
+toI = map (maybe (-1) _.c)
+
+-- | The groups of connected cells of one colour in the visible rows, of any size, as lists of
+-- | cell indexes. Garbage belongs to none.
+groupsOf :: IGrid -> Array (Array Int)
+groupsOf = runFn5 groupsBy cols rows firstRow garb
+
+-- | The groups that are big enough to pop.
+bigOnes :: Array (Array Int) -> Array (Array Int)
+bigOnes = filter (\g -> length g >= groupSize)
 
 -- | Cells removed when `groups` clear: the groups themselves plus garbage
 -- | touching them in the visible rows. A cell may be listed twice.

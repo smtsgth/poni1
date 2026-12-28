@@ -25,11 +25,11 @@ import Data.Newtype (unwrap)
 import Data.Number (abs)
 import Jelly.AI (Brain, learn, teacherWorth)
 import Jelly.Config (alarmAt, battleLimitMs, battlePairs, boardSeedStep, fallMs, memoryMax, neuralLevel, noMinChain, ordinaryTraits, popMs, practiceStepMs, replayOffset, replayStride, replayedSteps, straying, teacherLevel, thinkLight, valueLimit)
-import Jelly.Core (Board, Experience, Pair, pairFrom, randoms, setAt)
+import Jelly.Core (Board, Experience, Pair, pairFrom, randoms, setAt, toI)
 import Jelly.Logic (Env, Ev(..), newBoard, pairAt, resetBoard, send, targetOf, update)
 import Jelly.Net (Net)
 import Jelly.Net as Net
-import Jelly.Sim (blocked, features, moves, place, prior, toI)
+import Jelly.Sim (blocked, features, moves, place, prior)
 
 -- ---- self-play ----
 

@@ -7,8 +7,8 @@
 -- |     sees of it), and `prior` into one: a rough sense of how good it is, which the
 -- |     network only has to correct.
 module Jelly.Sim
-  ( IGrid, Move, Result
-  , moves, toI, at, blocked, heights, place
+  ( Move, Result
+  , moves, at, blocked, heights, place
   , nFeatures, features, prior
   , tallestAt, spawnFullAt, seedChainAt, seedWaysAt
   , longestSeed, links
@@ -16,26 +16,19 @@ module Jelly.Sim
 
 import Prelude
 
-import Control.Monad.ST (ST, run, while)
-import Data.Function.Uncurried (runFn7)
+import Data.Function.Uncurried (runFn4, runFn7)
 import Data.Array (all, filter, foldl, length, replicate, (!!), (..))
-import Data.Array.ST as STA
-import Data.Array.ST.Partial as STP
-import Data.Foldable (for_, maximum, sum)
+import Data.Foldable (maximum, sum)
 import Data.Int (round, toNumber)
 import Data.Maybe (Maybe(..), fromMaybe)
-import FFI.Loops (dropsBy)
+import FFI.Loops (dropsBy, without)
 import Jelly.Config (groupSize, neuralScales, nextTallFrom, nextTallPenalty, priorMax, priorMin, priorScale, sideLinkWorth, spawnTallFrom, spawnTallPenalty, stackLinkWorth, tallFrom, tallPenalty, threeBonus, unevenPenalty)
-import Jelly.Core (Cell, Grid, byColumns, changeAt, clearScore, clearedBy, colOf, cols, dxOf, firstRow, garb, ix, nColors, rowOf, rows, setAt, spawnX, spawnY, sure, turns, visibleRows)
-import Partial.Unsafe (unsafePartial)
+import Jelly.Core (IGrid, bigOnes, changeAt, clearScore, clearedBy, colOf, cols, dxOf, firstRow, garb, groupsOf, ix, nColors, rowOf, rows, setAt, spawnX, spawnY, sure, turns, visibleRows)
 
 -- ---- placing a pair ----
 
 -- | Where a pair goes: the column of its first jelly and its rotation.
 type Move = { x :: Int, r :: Int }
-
--- | Colours only: -1 for an empty cell.
-type IGrid = Array Int
 
 -- | What a placement leads to: the grid left, chains made, jellies cleared, points earned
 -- | and the groups of one colour left on the grid (as lists of cell indexes).
@@ -49,13 +42,6 @@ moves = do
   x <- 0 .. (cols - 1)
   let cx = x + dxOf r
   if cx >= 0 && cx < cols then [ { x, r } ] else []
-
--- | Strip a game grid down to colours (-1 = empty; garbage has its own colour number
--- | `garb`). The grid is a flat array, `ix x y` = cell index, rows counted from the top.
-toI :: Grid -> IGrid
-toI = map (\m -> case m of
-  Just (c :: Cell) -> c.c
-  Nothing -> -1)
 
 -- | The colour at column `x`, row `y`; -1 for empty or outside the grid.
 at :: IGrid -> Int -> Int -> Int
@@ -84,61 +70,6 @@ colTop g x = go (rows - 1)
 heights :: IGrid -> Array Int
 heights g = map (\x -> rows - 1 - colTop g x) (0 .. (cols - 1))
 
--- | Let every column fall to the bottom.
-collapse :: IGrid -> IGrid
-collapse g = byColumns (-1) column
-  where
-  column x =
-    let vals = filter (_ >= 0) (map (at g x) (0 .. (rows - 1)))
-    in replicate (rows - length vals) (-1) <> vals
-
--- | Groups of same-coloured (non-garbage) cells in the visible rows, any size, as
--- | lists of cell indexes. Does what `Core.findGroups` does, on a plain grid, without
--- | bounds checks: this runs for every placement the CPU considers.
-groupsOf :: IGrid -> Array (Array Int)
-groupsOf g = run do
-  seen <- STA.unsafeThaw (replicate (cols * rows) false)
-  res <- STA.new
-  for_ (firstRow .. (rows - 1)) \y -> for_ (0 .. (cols - 1)) \x -> do
-    let i0 = ix x y
-        c = colourAt i0
-    -- a cell not yet in a group begins one: take in its neighbours of the same colour, and theirs
-    s0 <- seenAt seen i0
-    when (not s0 && c >= 0 && c /= garb) do
-      mark seen i0
-      stack <- STA.unsafeThaw [ i0 ]
-      grp <- STA.new
-      let
-        visit qx qy = when (qx >= 0 && qx < cols && qy >= firstRow && qy < rows) do
-          let j = ix qx qy
-          when (colourAt j == c) do
-            sq <- seenAt seen j
-            when (not sq) do
-              mark seen j
-              void $ STA.push j stack
-      while (map (_ > 0) (STA.length stack)) do
-        mi <- STA.pop stack
-        for_ mi \i -> do
-          void $ STA.push i grp
-          let px = colOf i
-          let py = rowOf i
-          visit (px + 1) py
-          visit (px - 1) py
-          visit px (py + 1)
-          visit px (py - 1)
-      members <- STA.unsafeFreeze grp
-      void $ STA.push members res
-  STA.unsafeFreeze res
-  where
-  colourAt :: Int -> Int
-  colourAt = sure g
-
-  seenAt :: forall h. STA.STArray h Boolean -> Int -> ST h Boolean
-  seenAt seen i = unsafePartial (STP.peek i seen)
-
-  mark :: forall h. STA.STArray h Boolean -> Int -> ST h Unit
-  mark seen i = void (unsafePartial (STP.poke i true seen))
-
 -- | A cleared group with its size and colour (read from its first cell).
 sized :: IGrid -> Array Int -> { size :: Int, color :: Int }
 sized g gp = { size: length gp, color: at g (fromMaybe 0 (map colOf (gp !! 0))) (fromMaybe 0 (map rowOf (gp !! 0))) }
@@ -151,12 +82,12 @@ runChains g0 = go g0 0 0 0
     let
       -- all groups, also the small ones: the last ones found describe the board that is left
       groups = groupsOf g
-      gs = filter (\gp -> length gp >= groupSize) groups
+      gs = bigOnes groups
     in
       if length gs == 0 then { g, chain, cleared, points, groups }
       else
         let
-          g' = collapse (foldl (\a i -> setAt i (-1) a) g (clearedBy (at g) gs))
+          g' = runFn4 without cols rows (clearedBy (at g) gs) g
         in
           go g' (chain + 1) (cleared + sum (map length gs)) (points + clearScore (chain + 1) (map (sized g) gs))
 

@@ -44,6 +44,7 @@ import FFI.Browser as B
 import Foreign (F, readBoolean, readNumber, readString, unsafeToForeign)
 import Foreign.Index (readProp, (!))
 import Jelly.Keys (padControls, stickAxis, stickThreshold, wheelLine)
+import Jelly.Look (dprRange)
 import Web.DOM.DOMTokenList as DTL
 import Web.DOM.Document (createElement)
 import Web.DOM.Element (Element) as Exports
@@ -326,23 +327,14 @@ onPointerDown el f = on "pointerdown" el \e -> f >>= \b -> when b (preventDefaul
 
 -- ---- window, timing, storage ----
 
--- | The pixel ratio used for drawing is kept within these: below 1 would blur, and above
--- | 2 costs more than it shows.
-dprMin :: Number
-dprMin = 1.0
-
--- | The highest pixel ratio drawn for.
-dprMax :: Number
-dprMax = 2.0
-
--- | The window's size in CSS pixels and its pixel ratio (limited to `dprMin`-`dprMax`).
+-- | The window's size in CSS pixels and its pixel ratio (kept within `Look.dprRange`).
 windowSize :: Effect { w :: Number, h :: Number, dpr :: Number }
 windowSize = do
   win <- window
   w <- innerWidth win
   h <- innerHeight win
-  let dpr = readOr dprMin (readProp "devicePixelRatio" (unsafeToForeign win) >>= readNumber)
-  pure { w: toNumber w, h: toNumber h, dpr: min dprMax (max dprMin dpr) }
+  let dpr = readOr dprRange.min (readProp "devicePixelRatio" (unsafeToForeign win) >>= readNumber)
+  pure { w: toNumber w, h: toNumber h, dpr: min dprRange.max (max dprRange.min dpr) }
 
 -- | Where an element is in the window, and its size (CSS pixels).
 bounds :: Element -> Effect { left :: Number, top :: Number, width :: Number, height :: Number }

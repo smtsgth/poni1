@@ -635,6 +635,7 @@ foreign import tacticScales ::
   , links :: Number -- the links of a chain
   , restLinks :: Number -- those of what an attack leaves behind
   , smallLinks :: Number -- those of a small attack
+  , smallAttack :: Number -- an attack counts as a small one from this much garbage on (not a divisor)
   , extra :: Number -- groups that pop beyond the first of a link
   , ways :: Number -- the ways to start a chain
   , high :: Int -- from this height the spawn column counts as high

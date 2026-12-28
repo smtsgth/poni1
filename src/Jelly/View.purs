@@ -38,7 +38,7 @@ import Jelly.Gfx (CanvasEl, Ctx, getContext, newCanvas, setSize)
 import Jelly.Ids as Id
 import Jelly.Logic (Env)
 import Jelly.Look (headerHeight, hugeGarbage, hugeIconsMax, largeGarbage, manyBoards, manyBoardsDpr, minBoardHeight, narrowColumns, pageMargin, pageMaxWidth, previewShare, reserved, stageMargin, widthPerHeight)
-import Jelly.Render (Layers, drawBoard, drawNext, nextKey)
+import Jelly.Render (Layers, blank, drawBoard, drawNext, nextKey)
 import Unsafe.Coerce (unsafeCoerce)
 
 -- | A canvas of the page: the element, the same one in the type the drawing library wants, and
@@ -124,11 +124,13 @@ makeBoard label = do
   appendTo host root
   -- what the page shows now, so that it is only touched when something has changed
   shown <- Ref.new { score: 0, pending: 0, next: "?" }
-  -- the resting jellies are painted here and copied (`Render.drawCells`)
+  -- the resting jellies are painted here and copied (`Render.paintRest`)
   pileEl <- newCanvas 1 1
   pile <- getContext pileEl
-  keys <- Ref.new { bg: "", pile: "" }
-  pure { root, board, bg, next, layers: { bg: bg.ctx, pile, pileEl, keys }, score, garbage, words, shown }
+  restEl <- newCanvas 1 1
+  rest <- getContext restEl
+  keys <- Ref.new blank
+  pure { root, board, bg, next, layers: { bg: bg.ctx, pile, pileEl, rest, restEl, keys }, score, garbage, words, shown }
 
 -- | Fit the boards to the window and return the sizes to draw at. The boards go in a row
 -- | (two by two on a narrow screen with three or more); each board's height is the largest
@@ -162,8 +164,8 @@ layout vs = do
   for_ vs \v -> do
     for_ [ v.board, v.bg ] \c -> setStyle c.el (px "width" boardW <> px "height" h)
     setStyle v.next.el (px "width" (toNumber (round (h * previewShare.width))) <> px "height" (toNumber (round (h * previewShare.height))))
-    for_ [ v.board.cv, v.bg.cv, v.layers.pileEl ] \c -> setSize c (round (toNumber cols * s)) (round (toNumber visibleRows * s))
-    Ref.write { bg: "", pile: "" } v.layers.keys -- resized canvases are blank
+    for_ [ v.board.cv, v.bg.cv, v.layers.pileEl, v.layers.restEl ] \c -> setSize c (round (toNumber cols * s)) (round (toNumber visibleRows * s))
+    Ref.write blank v.layers.keys -- resized canvases are blank
     setSize v.next.cv (round nxw) (round nxh)
     Ref.modify_ (_ { next = "?" }) v.shown -- a resized canvas is blank
     setStyle v.root (px "width" (boardW + h * previewShare.width + css.wellPadding))

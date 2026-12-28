@@ -8,7 +8,7 @@ export const {
   designCell, frameMs, levelCap, orbsMax, starsMax, curveFrom, starsFrom, wavesFrom, orbLook,
   waves, starLook, ringLook, orbGlow, starShape, ringLine, sparkCore, textMs, chainWord,
   dotColour, dotRadius, cross, previewLook, pageMaxWidth, pageMargin, stageMargin, reserved,
-  headerHeight, widthPerHeight, minBoardHeight, manyBoards, manyBoardsDpr, previewShare,
+  headerHeight, widthPerHeight, minBoardHeight, manyBoards, manyBoardsDpr, dprRange, previewShare,
   hugeGarbage, largeGarbage, hugeIconsMax, narrowColumns, pictureMin, pictureMaxWidth,
   pictureMaxHeight, unitsAcross, unitMin, unitMax, tiles,
   resultDelayMs, replayEndMs, saidMs, bubbleGap,
