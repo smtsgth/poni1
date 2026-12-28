@@ -1,5 +1,5 @@
 {
-  "name": "poni1",
+  "name": "ponipoyo",
   "version": "1.0.0",
   "scripts": {
     "build": "node scripts/check-data.mjs && node scripts/build-page.mjs && spago build && node scripts/check-paintings.mjs && spago bundle && spago bundle --module Worker --outfile js/worker.js",
@@ -7,12 +7,12 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/smtsgth/poni1.git"
+    "url": "git+https://github.com/smtsgth/ponipoyo.git"
   },
   "bugs": {
-    "url": "https://github.com/smtsgth/poni1/issues"
+    "url": "https://github.com/smtsgth/ponipoyo/issues"
   },
-  "homepage": "https://github.com/smtsgth/poni1#readme",
+  "homepage": "https://github.com/smtsgth/ponipoyo#readme",
   "devDependencies": {
     "esbuild": "^0.28.2",
     "purescript": "^0.15.17",

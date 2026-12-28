@@ -1,5 +1,5 @@
 package:
-  name: poni1
+  name: ponipoyo
   dependencies:
     - aff
     - arraybuffer
