@@ -151,3 +151,56 @@ export const dropsBy = (cols, rows, firstRow, colours, garbage, groupSize, grid)
   }
   return { best, ways };
 };
+
+// ---- planes of cells (`Jelly.Tactics.Plane`) ----
+// Two columns share a number, the first in its lower half; bit h of a half is the cell h rows up.
+// The numbers are handled one by one here instead of as planes, which would be made anew for
+// every step.
+const ALL = 0x1FFF1FFF;
+
+// The cells of (ma, mb, mc) joined to the seed (a, b, c).
+const grow = (a, b, c, ma, mb, mc) => {
+  for (;;) {
+    // the cells themselves and those above, below, to the left and to the right of them
+    const na = (a | ((a << 1) & ALL) | ((a >>> 1) & ALL) | (a >>> 16) | (b << 16) | (a << 16)) & ma;
+    const nb = (b | ((b << 1) & ALL) | ((b >>> 1) & ALL) | (b >>> 16) | (c << 16) | (b << 16) | (a >>> 16)) & mb;
+    const nc = (c | ((c << 1) & ALL) | ((c >>> 1) & ALL) | (c >>> 16) | (c << 16) | (b >>> 16)) & mc;
+    if (na === a && nb === b && nc === c) return { a, b, c };
+    a = na; b = nb; c = nc;
+  }
+};
+export const flood = seed => mask => grow(seed.a, seed.b, seed.c, mask.a, mask.b, mask.c);
+
+// Which cells have three neighbours of their colour at least (`three`), and which two (`two`),
+// from those with one below (u), above (d) and to either side (l, r).
+const three = (u, d, l, r) => (u & d & (l | r)) | (l & r & (u | d));
+const two = (u, d, l, r) => (u & d) | (l & r) | ((u | d) & (l | r));
+
+export const vanishing = m => {
+  const { a, b, c } = m;
+  const ua = a & (a << 1) & ALL, ub = b & (b << 1) & ALL, uc = c & (c << 1) & ALL;
+  const da = a & (a >>> 1) & ALL, db = b & (b >>> 1) & ALL, dc = c & (c >>> 1) & ALL;
+  const la = a & ((a >>> 16) | (b << 16)), lb = b & ((b >>> 16) | (c << 16)), lc = c & (c >>> 16);
+  const ra = a & (a << 16), rb = b & ((b << 16) | (a >>> 16)), rc = c & ((c << 16) | (b >>> 16));
+  const ta = two(ua, da, la, ra), tb = two(ub, db, lb, rb), tc = two(uc, dc, lc, rc);
+  // where a group of four must have a cell: one with three neighbours, or two beside each other
+  // with two
+  const sa = three(ua, da, la, ra) | (ta & (((ta << 1) & ALL) | (ta >>> 16) | (tb << 16)));
+  const sb = three(ub, db, lb, rb) | (tb & (((tb << 1) & ALL) | (tb >>> 16) | (tc << 16)));
+  const sc = three(uc, dc, lc, rc) | (tc & (((tc << 1) & ALL) | (tc >>> 16)));
+  return (sa | sb | sc) === 0 ? { a: 0, b: 0, c: 0 } : grow(sa, sb, sc, a, b, c);
+};
+
+// A column without the cells of `gone`, those above them moved down: the lowest cell to go
+// first, what is under it stays and what is over it comes down by one.
+const squeeze = (v, gone) => {
+  while (gone !== 0) {
+    const first = gone & -gone, under = first - 1;
+    v = (v & under) | ((v >>> 1) & ~under);
+    gone = (gone & ~first) >>> 1;
+  }
+  return v;
+};
+const squeezeTwo = (v, gone) => gone === 0 ? v
+  : squeeze(v & 0xFFFF, gone & 0xFFFF) | (squeeze(v >>> 16, gone >>> 16) << 16);
+export const squeezeP = m => gone => ({ a: squeezeTwo(m.a, gone.a), b: squeezeTwo(m.b, gone.b), c: squeezeTwo(m.c, gone.c) });

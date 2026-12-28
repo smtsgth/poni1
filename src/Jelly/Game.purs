@@ -30,7 +30,7 @@ import Effect.Ref as Ref
 import FFI.Browser as B
 import FFI.Worker as W
 import Jelly.AI (brainOf, classicPlan, neuralPlan, traits)
-import Jelly.App (App, cpuNameAt, ensurePairs, envOf, forFirstHuman, loadOwn, modifyBoard, padReleased, randomTheme, relayout, ruleOf, seatsInPlay, stylesOf, weightsOf, withView)
+import Jelly.App (App, cpuNameAt, ensurePairs, envOf, forFirstHuman, loadOwn, modifyBoard, padReleased, randomTheme, refresh, relayout, ruleOf, seatsInPlay, stylesOf, weightsOf, withView)
 import Jelly.Config (answeredPauseMs, lookAheadWaitMs, neuralLevel, seedMax)
 import Jelly.Core (Board, Phase(..), changeAt, setAt)
 import Jelly.Dom as D
@@ -233,6 +233,8 @@ begin app env = do
   showPanel NoPanel
   D.setTextId Id.pause T.pause
   Music.start app.music
+  -- the page follows at once
+  refresh app
 
 -- | Move every board on by dt milliseconds (not while paused). After the game ends the
 -- | lost boards are still updated so that their particles finish.

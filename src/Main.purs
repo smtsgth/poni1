@@ -11,13 +11,14 @@ import Prelude
 
 import Effect (Effect)
 import Effect.Ref as Ref
+import Data.Number (floor)
 import Jelly.App (App, draw, newApp, refresh, relayout)
 import Jelly.Backgrounds (setPageLater)
 import Jelly.Brains (rereadSlots)
 import Jelly.Dom as D
 import Jelly.Game (advance, build)
 import Jelly.Input (poll, wireKeys, wireTouch)
-import Jelly.Look (firstFrameMs, maxFrameMs)
+import Jelly.Look (firstFrameMs, maxFrameMs, partsEveryMs)
 import Jelly.Music as Music
 import Jelly.Settings as Settings
 import Jelly.Setup (wireControls)
@@ -33,7 +34,9 @@ frame app now = do
   advance app dt
   -- a paused game is hidden behind its overlay and does not change
   unless g.paused (draw app now)
-  refresh app
+  -- the settings are hidden during a game, and the side panel need not follow every frame
+  let turn t = floor (t / partsEveryMs)
+  when (not g.running || g.paused || turn now /= turn g.last) (refresh app)
 
 -- | Read what is stored (under the names of now), connect the controls, set out the boards and start the frames. The game
 -- | itself starts with the button on the setup screen.

@@ -15,8 +15,7 @@
 -- |   6. flying lights (`parts`) and chain words (`texts`).
 -- | A board on which nothing moves is not drawn again at all.
 -- | Sizes are in pixels: `s` is the width of one cell; the board is `cols` cells wide and
--- | `visibleRows` high. `now` is the time in ms; it only drives the idle wobble and the
--- | blinking.
+-- | `visibleRows` high. `now` is the time in ms; it only drives the blinking.
 module Jelly.Render (Layers, Keys, blank, drawBoard, drawNext, nextKey) where
 
 import Prelude
@@ -32,11 +31,12 @@ import Data.Tuple (Tuple(..))
 import Effect (Effect)
 import Effect.Ref (Ref)
 import Effect.Ref as Ref
+import Unsafe.Reference (unsafeRefEq)
 import Jelly.Core (Board, Cell, Grid, Pair, Phase(..), allCells, cellAt, cellIx, colOf, coloursOf, cols, firstRow, garb, groupsOf, rowOf, rows, spawnX, spawnY, visibleRows)
 import Jelly.Effects (fullTurn, sparkOrb, sparkStar)
 import Jelly.Gfx (CanvasEl, Ctx, arc, beginPath, circle, clearRect, closePath, crossLines, drawCanvas, ellipse, fill, fillStyle, fillText, font, globalAlpha, lineTo, lineWidth, linearFill, moveTo, oval, quadTo, radialFill, restore, roundCaps, roundRect, save, scale, segment, stamp, stroke, strokeStyle, strokeText, translate, wholeCircle)
 import Jelly.Logic (Env, childOf, fallOffset, ghostCells, inDanger, pairAt)
-import Jelly.Look (blinkEvery, blinkFor, blinkShift, bodyShape, chainWord, cheekColour, cheekSpread, cross, darkBand, darkFrom, dotColour, dotRadius, eyeSpread, faceColour, ghostAlpha, ghostScale, glossColour, heldRimColour, jelly, lightBand, orbGlow, palette, popLook, previewLook, radiusShare, rimShare, ringLine, sparkCore, squashDepth, squashSwings, stampRoom, starShape, textMs, wobbleDepth, wobbleMs)
+import Jelly.Look (blinkEvery, blinkFor, blinkShift, bodyShape, chainWord, cheekColour, cheekSpread, cross, darkBand, darkFrom, dotColour, dotRadius, eyeSpread, faceColour, ghostAlpha, ghostScale, glossColour, heldRimColour, jelly, lightBand, orbGlow, palette, popLook, previewLook, radiusShare, rimShare, ringLine, sparkCore, squashDepth, squashSwings, stampRoom, starShape, textMs)
 
 -- | Extra canvases behind and for one board, and what each one shows now.
 -- | `bg` lies under the board on the page; `pile` and `rest` are off-screen.
@@ -49,13 +49,18 @@ type Layers =
   , keys :: Ref Keys
   }
 
--- | What each canvas shows (`pileKey`, `restKey`); `plain` says that the board itself shows
--- | nothing but the resting jellies.
-type Keys = { bg :: String, pile :: String, rest :: String, plain :: Boolean }
+-- | What each canvas shows: whether there are dots (`bg`), which bodies are joined (`pile`, see
+-- | `pileKey`) and how each resting jelly looks (`rest`, see `restKey`). `grid` is the grid seen
+-- | last and `moving` its cells that move. `plain` says that the board itself shows nothing but
+-- | the resting jellies. When the size changes, everything is `blank` again.
+type Keys =
+  { bg :: Maybe Boolean, pile :: String, rest :: String
+  , grid :: Grid, moving :: Array Int, plain :: Boolean
+  }
 
 -- | Nothing painted yet: every canvas is blank.
 blank :: Keys
-blank = { bg: "", pile: "", rest: "", plain: false }
+blank = { bg: Nothing, pile: "", rest: "", grid: [], moving: [], plain: false }
 
 -- | Draw a board on `g`. The layer underneath carries the grid dots and the
 -- | cross over the spawn column; it is painted again only when they change.
@@ -64,16 +69,14 @@ drawBoard layers g s now env b = do
   let
     w = toNumber cols * s
     h = toNumber visibleRows * s
-    -- what the dots and the cross depend on: they are painted again only when it changes
-    bgKey = show env.grid <> "/" <> show s
   keys <- Ref.read layers.keys
-  when (keys.bg /= bgKey) do
+  -- the dots and the cross are painted again only when the setting changes
+  when (keys.bg /= Just env.grid) do
     clearRect layers.bg 0.0 0.0 w h
     boardMarks env.grid layers.bg s
-    Ref.write keys { bg = bgKey } layers.keys
-  fresh <- paintRest layers s now b.grid worried
+    Ref.write keys { bg = Just env.grid } layers.keys
+  { fresh, moving } <- paintRest layers s now b.grid worried
   let
-    moving = filter (\i -> maybe false (not <<< resting) (cellIx b.grid i)) allCells
     plain = null moving && not (hasPiece b) && null b.parts && null b.texts
   -- nothing to do when the board shows just this already
   unless (plain && keys.plain && not fresh) do
@@ -99,13 +102,16 @@ popped t
 resting :: Cell -> Boolean
 resting c = c.oy == 0.0 && c.sq == 0.0 && not c.pop
 
--- | Bring the canvases with the pile and the resting jellies up to date; whether anything had
--- | changed.
-paintRest :: Layers -> Number -> Number -> Grid -> Boolean -> Effect Boolean
+-- | Bring the canvases with the pile and the resting jellies up to date: whether anything had
+-- | changed (`fresh`), and the cells that move.
+paintRest :: Layers -> Number -> Number -> Grid -> Boolean -> Effect { fresh :: Boolean, moving :: Array Int }
 paintRest layers s now grid worried = do
   keys <- Ref.read layers.keys
   let
-    pile = pileKey s grid
+    -- most of the time it is the very same grid as in the last frame
+    same = unsafeRefEq grid keys.grid
+    pile = if same then keys.pile else pileKey grid
+    moving = if same then keys.moving else filter (\i -> maybe false (not <<< resting) (cellIx grid i)) allCells
     rest = pile <> restKey s now grid worried
     changed = keys.rest /= rest
     clean c = clearRect c 0.0 0.0 (toNumber cols * s) (toNumber visibleRows * s)
@@ -117,8 +123,8 @@ paintRest layers s now grid worried = do
     clean layers.rest
     drawCanvas layers.rest layers.pileEl 0.0 0.0
     for_ allCells \i -> when (maybe false resting (cellIx grid i)) $ drawCell layers.rest s now grid worried 1.0 i
-    Ref.write keys { pile = pile, rest = rest } layers.keys
-  pure changed
+  when (changed || not same) $ Ref.write keys { pile = pile, rest = rest, grid = grid, moving = moving } layers.keys
+  pure { fresh: changed, moving }
 
 -- | The jelly in cell `i`, in the middle of its cell (`middleY`) or as far above as it still has
 -- | to fall; `size` is for one that is vanishing. Nothing for an empty cell.
@@ -151,13 +157,12 @@ drawPiece g s now env b = case b.cur of
       Tuple cx cy = childOf cur
       ghost = opts { noFace = true, scale = ghostScale }
       f = fallOffset env b
-      wob = sin (now / wobbleMs) * wobbleDepth
     globalAlpha g ghostAlpha
     -- where it would land, faint and without a face
     for_ (ghostCells b) \p -> blob g s now (middleX s p.x) (middleY s (toNumber p.y)) p.c ghost
     globalAlpha g 1.0
-    -- the jelly that goes round wobbles a little, the one that is steered has a light rim
-    blob g s now (middleX s cx) (middleY s (toNumber cy + f)) cur.b opts { sq = max 0.0 wob }
+    -- the one that is steered has a light rim
+    blob g s now (middleX s cx) (middleY s (toNumber cy + f)) cur.b opts
     blob g s now (middleX s cur.x) (middleY s (toNumber cur.y + f)) cur.a opts { glow = true }
   _ -> pure unit
 
@@ -177,7 +182,7 @@ quarterTurn = 1.5708
 -- | Lights flying off popped jellies: orbs with trails, stars and rings. `l` is how much
 -- | life is left, from 1 to 0, and `d` a delay before one appears.
 drawParticles :: Ctx -> Number -> Board -> Effect Unit
-drawParticles g s b = do
+drawParticles g s b = unless (null b.parts) do
   roundCaps g
   for_ b.parts \p -> when (p.d <= 0.0) do
     let
@@ -221,7 +226,7 @@ drawParticles g s b = do
 -- | Chain words that pop up and fade, kept inside the board's width `w`. A word grows,
 -- | settles, drifts up and fades out (`chainWord`).
 drawTexts :: Ctx -> Number -> Number -> Board -> Effect Unit
-drawTexts g s w b = do
+drawTexts g s w b = unless (null b.texts) do
   font g (show (floor (s * chainWord.size)) <> "px " <> chainWord.font)
   for_ b.texts \t -> do
     let
@@ -480,8 +485,8 @@ shape g s grid x y e = do
   curve by to = quadTo g by.x by.y to.x to.y
 
 -- | Which resting jellies can join, and their colours: the joined bodies depend only on this.
-pileKey :: Number -> Grid -> String
-pileKey s grid = show s <> fromCharArray (map key allCells)
+pileKey :: Grid -> String
+pileKey grid = fromCharArray (map key allCells)
   where
   key i = case joinable grid (colOf i) (rowOf i) of
     Just c -> digit c.c

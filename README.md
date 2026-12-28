@@ -230,7 +230,7 @@ P で一時停止。スマホでは画面下のボタン（盤面タップで回
 | `src/Jelly/Dom.purs` | ページ部品・入力・タイマー・保存の道具（web-dom / web-html などを使用） |
 | `src/FFI/WebAudio.*` `src/FFI/Browser.*` | Web Audio とゲームパッド・Canvas の画像化・CSS の値の読み取りへの1行ずつの窓口 |
 | `src/FFI/Files.*` `src/FFI/Worker.*` | 重みの JSON・safetensors の読み書き（ファイルの保存と選択）、Web Worker の窓口 |
-| `src/FFI/Loops.*` | 何度も繰り返す計算（戦術CPUのネットワーク、つながったゼリーと消えた後の盤面、1個足したら何連鎖になるか、base64 の復号）を速くするための JavaScript |
+| `src/FFI/Loops.*` | 何度も繰り返す計算（戦術CPUのネットワークと連鎖の試し消し、つながったゼリーと消えた後の盤面、1個足したら何連鎖になるか、base64 の復号）を速くするための JavaScript |
 | **できあがり** | |
 | `scripts/check-data.mjs` | ビルドの前に `data/` の項目と型を調べる |
 | `scripts/build-page.mjs` `src/page.html` | `index.html` を作るしくみと、そのひな形 |

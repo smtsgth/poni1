@@ -1,8 +1,9 @@
 -- | Loops that run very many times, written in JavaScript. The tactics CPU runs its network
 -- | some hundred times for one choice (as PureScript closures that is some sixty times
 -- | slower), and a CPU that reads far tries every jelly that could be dropped on many hundred
--- | boards (some ten times slower). Every CPU looks for groups on each board it could make.
-module FFI.Loops (base64Bytes, floats, layers, groupsBy, without, dropsBy) where
+-- | boards (some ten times slower). Every CPU looks for groups on each board it could make,
+-- | and the tactics play out some ten thousand chains for one choice.
+module FFI.Loops (base64Bytes, floats, layers, groupsBy, without, dropsBy, Plane, flood, vanishing, squeezeP) where
 
 import Data.ArrayBuffer.Types (ArrayBuffer)
 import Data.Function.Uncurried (Fn4, Fn5, Fn7)
@@ -34,3 +35,18 @@ foreign import without :: Fn4 Int Int (Array Int) (Array Int) (Array Int)
 -- | set off two links or more (`ways`). `grid` holds the colour of each cell row by row, -1
 -- | for none.
 foreign import dropsBy :: Fn7 Int Int Int Int Int Int (Array Int) { best :: Int, ways :: Int }
+
+-- | A set of cells. Column x is the lower or upper half of `a` (x = 0, 1), `b` or `c`; bit h
+-- | of a half is the cell h rows above the floor, bit 12 the hidden row.
+type Plane = { a :: Int, b :: Int, c :: Int }
+
+-- | `flood seed mask`: the cells of `mask` joined to `seed`.
+foreign import flood :: Plane -> Plane -> Plane
+
+-- | Cells of one colour (only visible ones are given) in groups of four or more: every such
+-- | group has a cell with three neighbours, or two neighbouring cells with two, so joining from
+-- | those finds them all.
+foreign import vanishing :: Plane -> Plane
+
+-- | `squeezeP cells gone`: the cells without those of `gone`, the ones above them moved down.
+foreign import squeezeP :: Plane -> Plane -> Plane

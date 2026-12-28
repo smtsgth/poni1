@@ -63,7 +63,7 @@ colTop g x = go (rows - 1)
   where
   go y
     | y < 0 = -1
-    | at g x y < 0 = y
+    | sure g (ix x y) < 0 = y
     | otherwise = go (y - 1)
 
 -- | How many jellies stand in each column.

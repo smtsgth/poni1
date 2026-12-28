@@ -4,7 +4,7 @@ import look from "../../data/look.json" with { type: "json" };
 export const {
   colours, faceColour, cheekColour, glossColour, heldRimColour, radiusShare, squashSwings,
   squashDepth, blinkEvery, blinkFor, blinkShift, eyeSpread, cheekSpread, jelly, rimShare, lightBand,
-  darkFrom, darkBand, bodyShape, popLook, ghostScale, ghostAlpha, wobbleMs, wobbleDepth,
+  darkFrom, darkBand, bodyShape, popLook, ghostScale, ghostAlpha,
   designCell, frameMs, levelCap, orbsMax, starsMax, curveFrom, starsFrom, wavesFrom, orbLook,
   waves, starLook, ringLook, orbGlow, starShape, ringLine, sparkCore, textMs, chainWord,
   dotColour, dotRadius, cross, previewLook, pageMaxWidth, pageMargin, stageMargin, reserved,
@@ -12,6 +12,6 @@ export const {
   hugeGarbage, largeGarbage, hugeIconsMax, narrowColumns, pictureMin, pictureMaxWidth,
   pictureMaxHeight, unitsAcross, unitMin, unitMax, tiles,
   resultDelayMs, replayEndMs, saidMs, bubbleGap,
-  maxFrameMs, firstFrameMs, repaintDelayMs, pictureQuality, stampsMax,
+  maxFrameMs, firstFrameMs, partsEveryMs, repaintDelayMs, pictureQuality, stampsMax,
   stampRoom
 } = look;

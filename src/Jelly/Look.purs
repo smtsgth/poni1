@@ -124,12 +124,6 @@ foreign import ghostScale :: Number
 -- | How strongly that picture shows (0 to 1).
 foreign import ghostAlpha :: Number
 
--- | The falling pair's idle wobble: its period (ms, over 2π) and depth.
-foreign import wobbleMs :: Number
-
--- | How much the pair is squashed at the height of the wobble.
-foreign import wobbleDepth :: Number
-
 -- ---- the lights after a pop: how they move ----
 
 -- | The sizes and speeds below are pixels on a cell this wide.
@@ -326,6 +320,9 @@ foreign import maxFrameMs :: Number
 
 -- | The first frame has no frame before it to measure from: it counts as one of a 60 Hz screen.
 foreign import firstFrameMs :: Number
+
+-- | While a game runs, the settings and the side panel look for what has changed this often (ms).
+foreign import partsEveryMs :: Number
 
 -- | While the window is being resized the page's picture is painted only once no other size has
 -- | come for this long (ms).

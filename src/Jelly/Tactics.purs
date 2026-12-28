@@ -10,7 +10,7 @@
 -- | The boards are read as bit planes, many times faster than walking a grid. The rules are
 -- | those of `Jelly.Logic`.
 module Jelly.Tactics
-  ( Sight, Watched, Hand, Judge, Choice, After, Bits, Plane, choices, plan, netRate, linearRate
+  ( Sight, Watched, Hand, Judge, Choice, After, Bits, choices, plan, netRate, linearRate
   ) where
 
 import Prelude
@@ -22,15 +22,11 @@ import Data.Maybe (Maybe(..), fromMaybe, maybe)
 import Data.Number (sqrt)
 import Data.Ord (abs)
 import Data.Tuple (Tuple(..))
-import FFI.Loops (layers)
+import FFI.Loops (Plane, flood, layers, squeezeP, vanishing)
 import Jelly.Config (chainBonus, chainBonusMax, colourBonus, colourBonusMax, fallFrames, garbageDropMax, groupBonusMax, groupSize, lostWorth, maxPresses, maxTries, noWayOutCost, pointsPerGarbage, pointsPerJelly, popFrames, rainOrder, tacticScales, tacticUnits)
 import Jelly.Core (Pair, bestBy, bestFirst, cols, dxOf, dyOf, garb, nColors, nextRand, rows, spawnX, spawnY, sure, turnTowards, turned, turns, visibleRows)
 
 -- ---- planes of cells ----
-
--- | A set of cells. Column x is the lower or upper half of `a` (x = 0, 1), `b` or `c`; bit h
--- | of a half is the cell h rows above the floor, bit 12 the hidden row.
-type Plane = { a :: Int, b :: Int, c :: Int }
 
 -- | The cells of each colour and of garbage.
 type Bits = { p0 :: Plane, p1 :: Plane, p2 :: Plane, p3 :: Plane, gp :: Plane }
@@ -102,14 +98,6 @@ countP m = bitsIn m.a + bitsIn m.b + bitsIn m.c
 -- | The neighbours of a set of cells.
 around :: Plane -> Plane
 around m = orP (orP (upP m) (downP m)) (orP (leftP m) (rightP m))
-
--- | The cells of `mask` joined to `seed`.
-flood :: Plane -> Plane -> Plane
-flood seed mask =
-  let
-    n = andP (orP seed (around seed)) mask
-  in
-    if samePlane n seed then seed else flood n mask
 
 -- | The cells of column x given its bits.
 column :: Int -> Int -> Plane
@@ -196,30 +184,6 @@ fromCells g = foldl stack { p0: none, p1: none, p2: none, p3: none, gp: none } (
 
 -- ---- the rules ----
 
--- | Cells of one colour (only visible ones are given) in groups of `groupSize` or more: every
--- | such group has a cell with three neighbours, or two neighbouring cells with two, so
--- | joining from those finds them all.
-vanishing :: Plane -> Plane
-vanishing m =
-  let
-    -- the cells that have a neighbour of their colour below, above and to either side
-    u = andP m (upP m)
-    d = andP m (downP m)
-    l = andP m (leftP m)
-    r = andP m (rightP m)
-    -- those with both of two, or one of two
-    ud = andP u d
-    lr = andP l r
-    uod = orP u d
-    lor = orP l r
-    -- those with three neighbours at least, and those with two at least
-    three = orP (andP ud lor) (andP lr uod)
-    two = orP (orP ud lr) (andP uod lor)
-    -- where such a group must have a cell
-    seed = orP three (orP (andP two (upP two)) (andP two (leftP two)))
-  in
-    if empty seed then seed else flood seed m
-
 -- | The groups of a set of cells: how many, and the bonus their sizes earn.
 groups :: Plane -> { n :: Int, bonus :: Int }
 groups = go 0 0
@@ -236,24 +200,6 @@ groups = go 0 0
 -- | The bonus of one group for its size, as in `Jelly.Core.clearScore`.
 sizeBonus :: Int -> Int
 sizeBonus s = if s > groupSize then min groupBonusMax (s - (groupSize - 1)) else 0
-
--- | A column without the cells of `gone`, those above them moved down.
-squeeze :: Int -> Int -> Int
-squeeze v gone =
-  if gone == 0 then v
-  else
-    let
-      -- the lowest cell to go: what is under it stays, what is over it comes down by one
-      first = gone .&. negate gone
-      under = first - 1
-    in
-      squeeze ((v .&. under) .|. ((v `zshr` 1) .&. complement under)) ((gone .&. complement first) `zshr` 1)
-
--- | The same for all six columns.
-squeezeP :: Plane -> Plane -> Plane
-squeezeP m gone = { a: both m.a gone.a, b: both m.b gone.b, c: both m.c gone.c }
-  where
-  both v g = squeeze (low v) (low g) .|. (squeeze (high v) (high g) `shl` 16)
 
 -- | How far the cells of a column fall when `gone` leaves it: the gone cells under the
 -- | highest one that stays.
@@ -684,11 +630,14 @@ type Choice = { want :: { x :: Int, r :: Int }, at :: { x :: Int, r :: Int }, af
 
 -- | Every place the pair can get to from where it is, each once.
 choices :: Sight -> Hand -> Pair -> Array Choice
-choices sight hand pr = map describe (foldl reach [] targets)
+choices sight = choicesAgainst (rivalOf sight.minChain sight.rival) sight
+
+-- | The same, with the rival's board looked at already.
+choicesAgainst :: Rival -> Sight -> Hand -> Pair -> Array Choice
+choicesAgainst v sight hand pr = map describe (foldl reach [] targets)
   where
   board = fromCells sight.cells
   h = heightsOf board
-  v = rivalOf sight.minChain sight.rival
   -- different keys can end in the same place when something is in the way: keep the first
   reach acc t =
     let
@@ -714,7 +663,7 @@ plan judge sight hand pr nx seed =
         r = if c.after.lost then lostWorth else judge.rate c.numbers + (n - 0.5) * judge.noise
       in
         { seed: s', rated: snoc acc.rated { c, v: r } }
-    rated = bestFirst _.v (foldl rate { seed, rated: [] } (choices sight hand pr)).rated
+    rated = bestFirst _.v (foldl rate { seed, rated: [] } (choicesAgainst v sight hand pr)).rated
     -- the best of them again, with what the next pair could do from there; if every place of that
     -- one loses, this place is worth much less
     ahead p =

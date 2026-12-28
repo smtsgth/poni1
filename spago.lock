@@ -40,6 +40,7 @@
             "tuples",
             "unfoldable",
             "unsafe-coerce",
+            "unsafe-reference",
             "web-dom",
             "web-events",
             "web-html",
@@ -1451,6 +1452,14 @@
       "version": "6.0.1",
       "integrity": "sha256-EWQVn1FKBk8WggRQhs+5oYkj5r9BNmb2j1gDITxhH6o=",
       "dependencies": []
+    },
+    "unsafe-reference": {
+      "type": "registry",
+      "version": "5.0.0",
+      "integrity": "sha256-ttSJTQUnK8AK2eGOsfRxLUJEDPL6pnmExjbiOqfwC6I=",
+      "dependencies": [
+        "prelude"
+      ]
     },
     "web-dom": {
       "type": "registry",
