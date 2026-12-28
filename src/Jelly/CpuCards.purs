@@ -69,6 +69,7 @@ wireCpuSlots app redraw = do
   name <- D.byId Id.cpuSlotName
   saver <- D.byId Id.cpuSave
   loader <- D.byId Id.cpuLoad
+  -- the parts that stand on the page already get their words, and a button is made for each set
   D.setAttr name "maxlength" (show cpuSlotNameMax)
   D.setText saver T.save
   D.setText loader T.load
@@ -189,6 +190,8 @@ followBrain app = follow app look \{ id: current, name, games, learn, training, 
   D.setOptions sel (map (\s -> { value: show s.id, label: T.slotChoice s.name s.games }) saved)
   D.setValue sel (show current)
   D.byId Id.nnName >>= (_ `D.setValue` name)
+  -- during practice only stopping it is offered; the built-in weights have no name to change and
+  -- cannot be deleted or reset
   for_ [ Id.nnSlot, Id.nnNew, Id.nnCopy, Id.nnFiles, Id.nnTrain, Id.nnImitate, Id.nnCount, Id.nnAtOnce, Id.nnPracticeSizes ] \id -> D.setHiddenId id training
   for_ [ Id.nnName, Id.nnDelete, Id.nnReset ] \id -> D.setHiddenId id (training || fixed)
   for_ [ Id.nnLive, Id.nnStop ] \id -> D.setHiddenId id (not training)
@@ -203,6 +206,8 @@ followBrain app = follow app look \{ id: current, name, games, learn, training, 
 countAt :: Int -> Int
 countAt pos =
   let
+    -- the slider goes by powers of ten, `gamesPerTen` positions for each; `mag` is what the second
+    -- figure stands for (the tiny addition keeps 10, 100 … from being taken for just under)
     x = pow 10.0 (toNumber pos / gamesPerTen)
     mag = pow 10.0 (toNumber (max 0 (floor (log x * log10e + 1.0e-9) - 1)))
   in
@@ -232,6 +237,7 @@ wireTrainer app = do
     }
   size <- Ref.new practiceSizeMin
   segment (map (\k -> Tuple (Id.nnPracticeSize k) k) (practiceSizeMin .. maxPlayers)) practiceSizeMin (_ `Ref.write` size)
+  -- self-play, and imitating the teacher (which makes weights of its own to begin with)
   D.onClickId Id.nnTrain do
     -- the built-in weights stay as they are: practice goes to a copy of them
     m <- Ref.read app.brain
@@ -243,6 +249,7 @@ wireTrainer app = do
     progress ""
     job <- { total: _, atOnce: _ } <$> (min imitateGamesMax <$> Ref.read games) <*> Ref.read atOnce
     imitate app job
+  -- stopping, from the settings or from the side panel, and forgetting all that was learned
   for_ [ Id.nnStop, Id.nnLiveStop ] \id -> D.onClickId id (endPractice app T.practiceStopped)
   D.onClickId Id.nnReset $ unlessBuiltin app do
     keep app (\m -> (newBrain m.id m.name) { learn = m.learn })

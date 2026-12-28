@@ -31,6 +31,8 @@ import Jelly.Train (ValueSample)
 workerScript :: String
 workerScript = "js/worker.js"
 
+-- | What the page asks of a worker. A worker sees none of the page's state, so a request holds all
+-- | that the answer depends on, the network included.
 data Request
   -- | Where should a neural CPU put its pair, looking ahead? `idx` and `qi` (the board and its
   -- | pair counter) come back with the answer.
@@ -82,6 +84,7 @@ readRequest msg = case fieldsOf msg of
     grid <- traverse fromString (itemsOf g)
     net <- Net.fromBase64 text
     pure (Place { idx, qi, think, minChain, explore, seed, cur, nx, grid, net })
+  -- (the fields come in the order in which `writeRequest` puts them)
   [ "C", i, q, m, s, cx, cr, ca, cb, ps, g, tr ] -> do
     idx <- fromString i
     qi <- fromString q
@@ -100,6 +103,7 @@ readRequest msg = case fieldsOf msg of
     net <- Net.fromBase64 text
     pure (Collect { seed, ms, net })
   [ "E", text ] -> Try <$> Net.fromBase64 text
+  -- no letter first: a practice game
   [ p, e, l, s, text ] -> do
     players <- fromString p
     explore <- Number.fromString e

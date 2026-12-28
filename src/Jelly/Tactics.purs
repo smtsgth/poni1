@@ -509,14 +509,19 @@ numbers sight v a =
     tallest = n visibleRows
     cells = n (visibleRows * cols)
     h x = n (at6 e.h x) / tallest
+    -- the column where pairs come in, here and at the rival's
     h2 = at6 e.h spawnX
     oh2 = at6 o.h spawnX
+    -- the garbage to come against the cells left up to that column's height (two of them for the
+    -- next pair), then the same for the rival
     coming = n (a.pend + v.incoming)
     room = max 1.0 (n ((visibleRows - h2) * cols - 2))
     opend = n (v.pend + a.attack)
     oroom = max 1.0 (n ((visibleRows - oh2) * cols - 2))
+    -- this attack, and the biggest one the rival has ready
     atk = sg (n a.attack)
     og = sg o.g2
+    -- the steps between neighbouring columns, added up
     uneven = foldl (\s x -> s + abs (at6 e.h x - at6 e.h (x + 1))) 0 (range 0 (cols - 2))
     flag p = if p then 1.0 else 0.0
   in

@@ -15,6 +15,7 @@ const declarations = (text, start) =>
 // ---- types, read into functions that check a value and note what is wrong ----
 
 const wrong = (path, wanted, v) => problems.push(`${path}: should be ${wanted}, but is ${JSON.stringify(v) ?? "missing"}`);
+// a check is a function of a value and its path (for the message); these are the simplest
 const plain = {
   Int: (v, path) => { if (!Number.isInteger(v)) wrong(path, "a whole number", v); },
   Number: (v, path) => { if (typeof v !== "number") wrong(path, "a number", v); },
@@ -22,9 +23,12 @@ const plain = {
   Boolean: (v, path) => { if (typeof v !== "boolean") wrong(path, "true or false", v); },
 };
 
+// Reads a type as PureScript writes it and gives the check for it. `names` gives the check for a
+// name; one that has a `takes` still wants another type after it, as Array does.
 const reader = (text, names) => {
   const tokens = text.match(/[A-Za-z_]\w*|::|[{}(),]/g) ?? [];
   let at = 0;
+  // a type in brackets, a record, or a name
   const atom = () => {
     const t = tokens[at++];
     if (t === "(") { const inner = type(); at++; return inner; }
@@ -33,6 +37,7 @@ const reader = (text, names) => {
       while (tokens[at] !== "}") {
         if (tokens[at] === ",") at++;
         const name = tokens[at];
+        // (over the name and its "::")
         at += 2;
         fields[name] = type();
       }
@@ -41,6 +46,7 @@ const reader = (text, names) => {
     }
     return names(t);
   };
+  // an atom, with the type it takes if it wants one
   const type = () => {
     const head = tokens[at];
     const first = atom();
@@ -51,12 +57,14 @@ const reader = (text, names) => {
   return type();
 };
 
+// A record: every field there and right, and no field that the type does not know.
 const record = fields => (v, path) => {
   if (typeof v !== "object" || v === null || Array.isArray(v)) return wrong(path, "a group of named values", v);
   for (const [name, check] of Object.entries(fields)) check(v[name], `${path}.${name}`);
   for (const name of Object.keys(v)) if (!(name in fields)) problems.push(`${path}.${name}: nothing uses this name`);
 };
 
+// Array: every item is checked.
 const list = { takes: check => (v, path) =>
   Array.isArray(v) ? v.forEach((x, i) => check(x, `${path}[${i}]`)) : wrong(path, "a list", v) };
 
@@ -70,6 +78,8 @@ for (const m of modules) {
   }
 }
 
+// The check for the name t as module m means it. An alias with a parameter puts the given type in
+// its place.
 const lookUp = m => t => {
   if (plain[t]) return plain[t];
   if (t === "Array") return list;
@@ -84,12 +94,15 @@ const lookUp = m => t => {
 
 for (const m of modules) {
   let js;
+  // a module without a .js takes nothing from the data
   try { js = read(`src/Jelly/${m}.js`); } catch { continue; }
   const types = Object.fromEntries(declarations(read(`src/Jelly/${m}.purs`), "foreign import ")
     .map(([, d]) => [d.match(/^\w+/)[0], d.replace(/^\w+\s*::/, "")]));
   for (const [, name, file] of js.matchAll(/^import (\w+) from "\.\.\/\.\.\/(data\/\w+\.json)"/gm)) {
     const data = JSON.parse(read(file));
+    // `export const { a, b } = file` takes values by name; otherwise the file is one value
     const list = js.match(new RegExp(`export const \\{([^}]*)\\} = ${name};`));
+    // each value taken is checked against its type, and none may be left over
     const used = list ? list[1].split(",").map(s => s.trim()).filter(Boolean) : [name];
     const values = list ? data : { [name]: data };
     for (const n of used)
@@ -103,6 +116,7 @@ for (const m of modules) {
 
 const { patterns } = JSON.parse(read("data/text.json"));
 const places = text => [...new Set(text.match(/\{\w*\}?/g) ?? [])].sort().join(" ");
+// a place is {name}; those a pattern needs are read from the call that fills it in
 const filled = {};
 for (const [, name, values] of read("src/Jelly/Text.purs").matchAll(/fill patterns\.(\w+)\s+\[([^\]]*)\]/g))
   filled[name] = places([...values.matchAll(/(?:v|num) "(\w+)"/g)].map(m => `{${m[1]}}`).join(""));
@@ -138,6 +152,7 @@ for (const [, name] of (theme + css + style).matchAll(/var\((--[\w-]+)/g))
   if (!named.has(name) && name !== "--tip") problems.push(`css/theme.css: ${name} is used but not set`);
 for (const name of named)
   if (!`${theme}${style}`.includes(`var(${name})`) && !view.includes(`"${name}"`)) problems.push(`css/theme.css ${name}: nothing uses this name`);
+// every instrument that a song or the sound settings name needs its recording
 const known = JSON.parse(read("data/sounds.json")).instruments.map(i => i.name);
 for (const s of songs)
   for (const part of ["lead", "alt", "chord", "bass", "arp", "pad"])

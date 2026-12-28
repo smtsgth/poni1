@@ -37,10 +37,12 @@
 <!-- 対戦: how many players, who sits where, 連鎖縛り. The seats are written by Jelly.Setup. -->
 <section class="panel" id="panel0">
         <p>{{howToPlay}}</p>
+        <!-- How many players, then a row for each seat, written by Jelly.Setup. -->
         <div id="np"><button id="np1">1</button><button id="np2">2</button><button id="np3">3</button><button id="np4">4</button></div>
         <div id="slots"></div>
         <p id="weightsnote"></p>
         <div class="rule"><label>{{minChain}}<input type="range" id="minchain"><b id="minchainv"></b></label><p id="minchainnote"></p></div>
+        <!-- Which keys play which board, written by Jelly.Setup. -->
         <p id="ctl"></p>
 </section>
 <!-- ゲーム: times, dots and how the CPUs act. The sliders get their limits from data/*.json. -->
@@ -54,6 +56,7 @@
     </div>
 <div class="stack">
     <div class="box"><b>{{dots}}</b><div class="seg"><button id="gon" aria-pressed="true">{{dotsOn}}</button><button id="goff" aria-pressed="false">{{dotsOff}}</button></div></div>
+    <!-- How far those CPUs think ahead, what the tactics play for, and whether CPUs take their time. -->
     <div class="box"><b>{{think}}</b><div class="seg">
       <button id="th0" aria-pressed="true">{{thinkLight}}</button>
       <button id="th1" aria-pressed="false">{{thinkUsual}}</button>
@@ -68,12 +71,14 @@
 <!-- 通常CPU: the kept sets, the strength shown, and its settings, written by Jelly.CpuCards. -->
 <section class="panel" id="panel2" hidden>
 <div class="nnbox">
+  <!-- The ten kept sets, the name of the one chosen, saving to it and calling it up, and the strength shown. -->
   <div id="cpuslots" role="group" aria-label="{{cpuSlots}}"></div>
   <div class="row cpuhead">
     <label class="slotname">{{cpuSlotName}}<input id="cpuslotname"></label>
     <div class="row"><button type="button" id="cpusave"></button><button type="button" id="cpuload"></button></div>
     <div class="row" role="group" aria-label="{{cpuLevels}}"><button id="cpu0" aria-pressed="false"></button><button id="cpu1" aria-pressed="false"></button><button id="cpu2" aria-pressed="false"></button></div>
   </div>
+  <!-- A knob for each setting, and the way back to the usual ones (only when something is changed). -->
   <div id="cpuknobs"></div>
   <button id="cpureset" hidden></button>
   <p>{{cpuNote}}</p>
@@ -82,16 +87,20 @@
 <!-- ニューラル学習: the saved weights, their files, and practice. -->
 <section class="panel" id="panel3" hidden>
 <div class="nnbox">
+  <!-- Which weights are in use and how many games they have learned from; choosing, naming, adding, deleting. -->
   <b id="nnstat"></b>
   <div class="row"><select id="nnslot" aria-label="{{weightsInUse}}"></select><input id="nnname" aria-label="{{weightsName}}"></div>
   <div class="row"><button id="nnnew">{{weightsNew}}</button><button id="nncopy">{{weightsCopy}}</button><button id="nndel">{{weightsDelete}}</button></div>
+  <!-- To and from files, as text or as safetensors. -->
   <div class="row" id="nnfiles">
     <span role="group" aria-label="{{fileFormat}}"><button id="nnjson" aria-pressed="true">JSON</button><button id="nnsafe" aria-pressed="false">safetensors</button></span>
     <button id="nnsave">{{fileSave}}</button><button id="nnsaveall">{{fileSaveAll}}</button><button id="nnload">{{fileLoad}}</button>
   </div>
+  <!-- How many practice games, and how many of them side by side. -->
   <label class="nncount" id="nncount">{{practiceGames}}<b id="nnnum"></b><input type="range" id="nnrange"></label>
   <label class="nncount" id="nnatonce">{{practiceAtOnce}}<b id="nnatoncev"></b><input type="range" id="nnatoncer"></label>
   <div class="row">
+    <!-- Learning on or off, CPUs in a practice game, and what starts, stops or undoes practice. -->
     <button id="nnlearn" aria-pressed="true"></button>
     <span id="nnplayers" role="group" aria-label="{{practicePlayers}}"><button id="nnp2" aria-pressed="true">{{practiceTwo}}</button><button id="nnp3" aria-pressed="false">{{practiceThree}}</button><button id="nnp4" aria-pressed="false">{{practiceFour}}</button></span>
     <button id="nntrain">{{practiceSelf}}</button>
@@ -99,6 +108,7 @@
     <button id="nnstop" hidden>{{practiceStop}}</button>
     <button id="nnreset">{{practiceReset}}</button>
   </div>
+  <!-- How practice is getting on. -->
   <p id="nnprog"></p>
 </div>
 </section>
@@ -107,6 +117,7 @@
 <div class="cards">
     <div class="box">
       <label>{{music}}<select id="bgm"></select></label>
+      <!-- The song that is playing. -->
       <div id="now">{{musicHint}}</div>
       <label>{{musicVolume}}<input type="range" id="vol"></label>
       <label>{{effectsVolume}}<input type="range" id="sfxvol"></label>
@@ -119,6 +130,7 @@
 <section class="panel" id="panel5" hidden>
 <div class="row" id="recwho" role="group" aria-label="{{recordWho}}"></div>
 <div class="row" id="reccats" role="group" aria-label="{{recordKinds}}"></div>
+<!-- The best games, then the totals, written by Jelly.Setup. -->
 <ol id="reclist"></ol>
 <p id="rectotals"></p>
 </section>

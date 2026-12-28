@@ -138,14 +138,17 @@ helpButton words = do
 showBubble :: D.Element -> String -> Effect Unit
 showBubble about text = do
   bubble <- D.byId Id.bubble
+  -- it must be shown with its text before its size can be measured
   D.setText bubble text
   D.setHidden bubble false
   a <- D.bounds about
   size <- D.bounds bubble
   win <- D.windowSize
   let
+    -- over the middle of what it is about, but not out of the window at either side
     middle = a.left + a.width / 2.0
     left = max bubbleGap (min (win.w - size.width - bubbleGap) (middle - size.width / 2.0))
+    -- `--tip` is where its little point goes, still at that middle
     above = a.top - size.height - bubbleGap
     fits = above >= bubbleGap
     px n = toString n <> "px"

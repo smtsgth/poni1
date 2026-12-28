@@ -167,6 +167,8 @@ tick music@{ state } = do
     t <- A.now
     loop s (60.0 / s.bpm / toNumber stepsPerBeat) (t + lookAhead)
   where
+  -- every step that begins before `horizon` is handed to the audio clock now, which plays it on
+  -- time however late the next tick comes
   loop s sd horizon = do
     st <- Ref.read state
     when (st.playing && st.nextT < horizon) do
@@ -181,6 +183,8 @@ tick music@{ state } = do
     | st.step + 1 < stepsPerBar = st { step = st.step + 1 }
     | st.bar + 1 < maybe introBars _.bars (st.secs !! st.si) = st { step = 0, bar = st.bar + 1 }
     | otherwise = st { step = 0, bar = 0, si = st.si + 1 }
+  -- the song is over: after a pause the next one, or the same again. `token` counts what has been
+  -- started, so that the pause leads to nothing if other music was chosen meanwhile
   finish st = do
     let tok = st.token + 1
     Ref.write st { playing = false, token = tok } state
@@ -208,6 +212,7 @@ playStep s x bar step t sd = do
   melody
   where
   -- where in the song this is
+  -- (`full`: a main theme, with everything playing)
   full = x.t == PartA || x.t == PartB
   bridge = x.t == PartC
   edge = x.t == Intro || x.t == Outro
@@ -228,6 +233,7 @@ playStep s x bar step t sd = do
   runLen pattern = 1 + length (takeWhile (\i -> ch pattern i == '.') (if step + 1 < stepsPerBar then (step + 1) .. (stepsPerBar - 1) else []))
 
   drums
+    -- the song ends on one stroke
     | lastBar = when (step == 0) (A.drum A.Kick t mix.kick)
     | otherwise = do
         when (at s.hat == 'x' && (onBeat || not bridge)) $ A.drum A.Hat swung (if onBeat then mix.hat else mix.softHat)
@@ -246,26 +252,33 @@ playStep s x bar step t sd = do
     A.note s.bass (key - 2 * octave + root `mod` octave + above) swung dur (if bridge then mix.quietBass else mix.bass) 0.0
 
   chords = do
+    -- short chords in the pattern's rhythm, but not in the bridge
     when (not bridge && not lastBar && at s.comp == 'x') do
       let len = min maxChordSteps (runLen s.comp)
       for_ voices \n -> A.note s.chord n swung (toNumber len * sd * held.chord) (if edge then mix.quietChord else mix.chord) mix.chordPan
+    -- a held chord under the bar, if the song has an instrument for it
     when (s.pad /= "" && step == 0 && (bridge || full)) $ for_ voices \n -> A.note s.pad n t (toNumber stepsPerBar * sd) mix.pad mix.padPan
+    -- the last chord, left to ring
     when (lastBar && step == 0) $ for_ voices \n -> A.note (if s.pad /= "" then s.pad else s.chord) n t ringOut.chord mix.ending 0.0
 
   -- on every eighth note
   arpeggio = when (step `mod` 2 == 0 && (x.t == PartB || (x.t == PartA && x.n >= arpFrom))) do
     let
+      -- which note of the chord is next, up and down in a fixed order
       j = fromMaybe 0 (arpOrder !! ((step / 2) `mod` length arpOrder))
       v = fromMaybe 0 (chord !! (j `mod` max 1 (length chord)))
     A.note s.arp (key + octave + v) swung (sd * held.arp) mix.arp mix.arpPan
 
   melody = for_ (M.lookup (bar * stepsPerBar + step) x.mel) \m -> do
     let
+      -- in a minor key the leading tone is raised over the dominant, as in its chord (`chordSemis`)
       raised = s.minor && degree == dominant && m.d `mod` degreesPerOctave == leadingTone
       tone = key + semi (scaleOf s.minor) m.d + (if raised then 1 else 0)
       dur = toNumber m.len * sd * held.melody
+      -- the second instrument, in its own octave
       second level pan = A.note s.alt (tone + octave * s.altOct) swung dur level pan
     if bridge then second mix.solo 0.0
     else do
       A.note s.lead (tone + octave * s.leadOct) swung dur mix.lead mix.leadPan
+      -- every so often it joins in on the main theme, and on the last note
       when ((x.t == PartA && x.n `mod` doubleEvery == doubleEvery - 1) || lastBar) $ second mix.double mix.doublePan

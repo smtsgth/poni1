@@ -1,3 +1,5 @@
+-- | The browser calls that the PureScript libraries do not cover (or read wrongly): numbers from
+-- | the stylesheet, controllers, a canvas as a picture, keeping practice awake, the date, the wheel.
 module FFI.Browser (cssNumber, gamepads, toDataURL, keepAwake, letSleep, today, wheelPixels) where
 
 import Prelude (Unit)

@@ -126,6 +126,7 @@ chordSemis :: Song -> Int -> Array Int
 chordSemis s deg =
   let
     r = deg - 1
+    -- every other degree of the scale, from the root up
     ds = if s.seventh then [ r, r + 2, r + 4, r + 6 ] else [ r, r + 2, r + 4 ]
     v = map (semi (scaleOf s.minor)) ds
   in
@@ -208,6 +209,8 @@ phraseOf bar = case bar / phraseBars of
 -- | The melody of a theme over the chords `prog`, drawn from `seed` and ending on the degree
 -- | `endDeg`; `alt` gives it another close, for a theme that comes again.
 genMelody :: Song -> Array (Array Int) -> Int -> Int -> Boolean -> M.Map Int MNote
+-- Going along, `d` is the degree sounded last, `motif` the degrees of the first phrase, `shift` how
+-- far they are moved, and `k` which of them comes next.
 genMelody s prog seed endDeg alt = (foldl oneBar begin (0 .. (themeBars - 1))).notes
   where
   -- what is drawn first: three rhythms of a bar, and the degree the melody starts from
@@ -227,6 +230,7 @@ genMelody s prog seed endDeg alt = (foldl oneBar begin (0 .. (themeBars - 1))).n
   oneBar st bar =
     let
       phrase = phraseOf bar
+      -- (a phrase of two bars is begun in its first)
       ready = if bar `mod` phraseBars == 0 then beginPhrase phrase bar st else st
       notes = cellEv (fromMaybe s.cad (rhythms !! bar))
       isLast i = bar == themeBars - 1 && i == length notes - 1
@@ -288,9 +292,13 @@ type Sec = { t :: Part, bars :: Int, n :: Int, tr :: Int, prog :: Array (Array I
 arrange :: Song -> Array Sec
 arrange s =
   let
+    -- a bar in seconds, and the whole song in bars
     barSec = barBeatSeconds / s.bpm
     total = round (s.len / barSec)
+    -- a section without chords and melody yet
     blank t b = { t, bars: b, n: 0, tr: 0, prog: [], mel: M.empty }
+    -- add theme `k` of the form, over and over, while there is room for it and the ending; `cnt`
+    -- counts how often each part has come
     go acc bars cnt k =
       let
         t = partOf (form !! (k `mod` length form))

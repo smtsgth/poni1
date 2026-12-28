@@ -287,6 +287,7 @@ input act rep b
       ARotL -> mv (rotate (-1) b) EvRotate
       AHard -> if rep then quiet b else hardDrop b
   where
+  -- what a move or turn came to; one that is not possible makes no sound either
   mv m ev = case m of
     Just b' -> { b: b', evs: [ ev ] }
     Nothing -> quiet b
@@ -337,12 +338,15 @@ popGroups :: Env -> Board -> Array (Array Int) -> Step
 popGroups env b gs =
   let
     chain = b.chain + 1
+    -- the points of this link, by its groups' sizes and colours
     gained = clearScore chain (map (\gp -> { size: length gp, color: fromMaybe 0 (map (colourIx b.grid) (gp !! 0)) }) gs)
     first = fromMaybe 0 (gs !! 0 >>= (_ !! 0))
+    -- the cells that go, garbage beside the groups included
     cleared = clearedBy (colorAt b.grid) gs
     -- garbage earned first cancels garbage on its way here
     garbage = garbageFor (env.players > 1) (gained + b.carry)
     total = b.held + garbage.send
+    -- `off` of it is cancelled, `att` goes out now, and the rest is held back
     off = min b.pending total
     att = if chain >= env.minChain then total - off else 0
     -- under 連鎖縛り the first link that can send picks its rival afresh, as the first
@@ -351,6 +355,7 @@ popGroups env b gs =
     b1 = b
       { grid = foldl markPop b.grid cleared
       , chain = chain, maxChain = max b.maxChain chain, score = b.score + gained
+      -- (from the second link on, the word goes up from the first cell of the first group)
       , texts = if chain > 1 then snoc b.texts (chainText chain (colOf first) (rowOf first)) else b.texts
       , phase = Pop, popT = 0.0, carry = garbage.carry, pending = b.pending - off
       , held = total - off - att, target = target
@@ -368,13 +373,17 @@ dropGarbage :: Board -> Step
 dropGarbage b =
   let
     n = min b.pending garbageDropMax
+    -- two random numbers for each column: one to draw lots with, one for how high it starts
     rs = randoms b.seed (cols + cols)
     r i = fromMaybe 0.0 (rs !! i)
     order = map fst (sortBy (comparing snd) (map (\x -> Tuple x (r x)) (0 .. (cols - 1))))
+    -- the odd ones go to the columns drawn first
     extra = take (n `mod` cols) order
     count x = n / cols + (if elem x extra then 1 else 0)
     addCol g x =
       let
+        -- stacked in their final places already, but shown above the board, from where they fall;
+        -- each column starts a little higher or lower than its neighbours
         lowest = landRow g x
         jitter = r (cols + x) * garbageJitter
         add gg k = setCell x (lowest - k) (newCell garb) { oy = -(toNumber rows) - jitter } gg

@@ -74,10 +74,15 @@ paint p g w h s = do
 -- | What a value in a line works out to: a number or a colour.
 data Value = Size Number | Colour String
 
+-- | A value as it is written, before the names in it are known.
 data Expr
+  -- | A number or a colour that stands there itself.
   = Plain Value
+  -- | Something named by `let`, `for`, a piece's `takes` or the page.
   | Name String
+  -- | Two values with `+`, `-`, `*` or `/` between them.
   | Sum String Expr Expr
+  -- | A function with the values in its brackets, such as `sin(k)`.
   | Call String (Array Expr)
 
 -- | The parts of a value: colours, numbers, names and signs.
@@ -87,6 +92,7 @@ partsOf = unsafeRegex "rgba\\([^)]*\\)|#[0-9a-f]+|[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+
 -- | Read a value; nothing if it is not written as one.
 exprOf :: String -> Maybe Expr
 exprOf text = do
+  -- cut into parts; if they do not make up the whole text, it has something that is no part
   parts <- match partsOf text >>= (NE.toArray >>> sequence)
   if joinWith "" parts /= text then Nothing
   else do
@@ -153,6 +159,7 @@ value names rs = go
   where
   go = case _ of
     Plain v -> Just v
+    -- the names are looked up only now, as they change from step to step
     Name n -> M.lookup n names
     Sum sign a b -> do
       x <- size a
@@ -162,6 +169,7 @@ value names rs = go
         "-" -> x - y
         "*" -> x * y
         _ -> x / y
+    -- angles are in radians, as on the canvas
     Call "sin" [ a ] -> Size <<< sin <$> size a
     Call "cos" [ a ] -> Size <<< cos <$> size a
     Call "floor" [ a ] -> Size <<< Number.floor <$> size a
@@ -196,8 +204,11 @@ stepsOf ls = do
   block at steps = case ls !! at of
     Nothing -> pure { steps, at }
     Just line -> case filter (_ /= "") (split (Pattern " ") line) of
+      -- (left unread, so that the `for` can see that it is there)
       [ "end" ] -> pure { steps, at }
       ws -> do
+        -- the first word says what to do, the others are values; a `for` takes the lines up to its
+        -- `end` in, and reading goes on after that
         args <- maybe (unreadable line) pure (traverse exprOf (drop 1 ws))
         let word = fromMaybe "" (ws !! 0)
         inside <- if word == "for" then block (at + 1) [] else pure { steps: [], at }
@@ -253,8 +264,10 @@ step paper@{ g, w, h } names rs (Step { line, word, args, inside }) = case word,
     "sky", _ | Just cs <- traverse colour vs, length cs > 1 -> do
       linearFill g 0.0 0.0 0.0 h (mapWithIndex (\i c -> { o: toNumber i / toNumber (length cs - 1), c }) cs)
       fillRect g 0.0 0.0 w h
+    -- a filled shape by itself
     "rect", [ Size x, Size y, Size rw, Size rh, Colour c ] -> fillStyle g c *> fillRect g x y rw rh
     "disc", [ Size x, Size y, Size d, Colour c ] -> circle g x y d c
+    -- an outline, drawn point by point, then filled (or stroked, see above)
     "begin", [] -> beginPath g
     "move", [ Size x, Size y ] -> moveTo g x y
     "line", [ Size x, Size y ] -> lineTo g x y
@@ -264,6 +277,7 @@ step paper@{ g, w, h } names rs (Step { line, word, args, inside }) = case word,
     "box", [ Size x, Size y, Size bw, Size bh, Size corner ] -> roundRect g x y bw bh corner
     "close", [] -> closePath g
     "fill", [ Colour c ] -> fillStyle g c *> fill g
+    -- numbers from a seed, so that the picture is the same each time
     "random", [ Size seed, Size count ] -> Ref.write (randoms (floor seed) (floor count)) rs
     -- not a word of the language, so a piece: do its lines with what it takes, beside the
     -- page's own names (w, h, s) but none of the picture's

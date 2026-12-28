@@ -71,12 +71,14 @@ const safetensors = (bs, prefixed, wide) => {
   let size = 0;
   const entries = [];
   bs.forEach((b, i) => {
+    // what the names of this brain begin with
     const pre = prefixed ? i + "." : "";
     header.__metadata__[pre + "name"] = b.name;
     header.__metadata__[pre + "games"] = String(b.games);
     parts.forEach(p => {
       const data = dataOf(b, p);
       header[pre + p] = { dtype: wide ? "F64" : "F32", shape: shapeOf(b, p), data_offsets: [size, size + data.length * width] };
+      // remember where its numbers go; the next tensor follows right after
       entries.push([size, data]);
       size += data.length * width;
     });
@@ -87,8 +89,10 @@ const safetensors = (bs, prefixed, wide) => {
   const head = enc.encode(json);
   const out = new Uint8Array(8 + head.length + size);
   const view = new DataView(out.buffer);
+  // (`true`: the lowest byte first, as the format wants all its numbers)
   view.setBigUint64(0, BigInt(head.length), true);
   out.set(head, 8);
+  // the numbers begin after those 8 bytes and the header
   const put = wide ? view.setFloat64 : view.setFloat32;
   const base = 8 + head.length;
   for (const [at, data] of entries) data.forEach((v, k) => put.call(view, base + at + k * width, v, true));
@@ -102,6 +106,7 @@ const readTensor = (view, base, t) => {
   const bytes = { F32: 4, F64: 8 }[t.dtype];
   const [from, to] = t.data_offsets || [];
   if (!bytes || !Number.isInteger(from) || !Number.isInteger(to)) return null;
+  // how many numbers the shape asks for
   const count = t.shape.reduce((x, y) => x * y, 1);
   if (to - from !== bytes * count || base + to > view.byteLength) return null;
   const out = [];
@@ -136,6 +141,7 @@ const fromSafetensors = buffer => {
 };
 // A chosen file is JSON text or safetensors bytes; either way, hand over the brains in it.
 export const pickBrains = f => () => {
+  // a file chooser that is never put on the page: made, clicked and forgotten
   const input = document.createElement("input");
   input.type = "file";
   input.accept = ".json,.safetensors,application/json";

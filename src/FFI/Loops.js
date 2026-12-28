@@ -33,6 +33,7 @@ export const layers = leak => w => hidden1 => hidden2 => inputs => {
 export const groupsBy = (cols, rows, firstRow, garbage, grid) => {
   const size = cols * rows, top = firstRow * cols;
   const seen = new Uint8Array(size), stack = [], groups = [];
+  // take cell j in, if it is of colour c and not in a group yet
   const visit = (j, c) => {
     if (grid[j] === c && !seen[j]) { seen[j] = 1; stack.push(j); }
   };
@@ -46,6 +47,8 @@ export const groupsBy = (cols, rows, firstRow, garbage, grid) => {
     while (stack.length) {
       const j = stack.pop(), x = j % cols;
       group.push(j);
+      // its neighbours: right, left, below, above (none beyond the edges or in the hidden rows).
+      // The order of the cells in a group follows from this, and a chain's word is put at the first
       if (x < cols - 1) visit(j + 1, c);
       if (x > 0) visit(j - 1, c);
       if (j + cols < size) visit(j + cols, c);
@@ -86,6 +89,8 @@ export const dropsBy = (cols, rows, firstRow, colours, garbage, groupSize, grid)
     seen[i] = 1;
     for (let k = 0; k < n; k++) {
       const j = group[k], x = j % cols;
+      // left, right, above, below: whoever is of the colour joins the list, which is read on to
+      // its growing end
       if (x > 0 && !seen[j - 1] && g[j - 1] === c) { seen[j - 1] = 1; group[n++] = j - 1; }
       if (x < cols - 1 && !seen[j + 1] && g[j + 1] === c) { seen[j + 1] = 1; group[n++] = j + 1; }
       if (j - cols >= firstRow * cols && !seen[j - cols] && g[j - cols] === c) { seen[j - cols] = 1; group[n++] = j - cols; }

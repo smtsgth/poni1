@@ -144,11 +144,13 @@ include id new old
   | null new.entries = old
   | otherwise = { totals: foldl tally played new.entries, entries: filter isBest entries, next: id + 1 }
   where
+  -- the totals count every game; the entries only stay if some list still shows them
   t = old.totals
   played = t { games = t.games + 1, chains = zipWith (+) t.chains new.chains }
   entries = old.entries <> map (_ { replay = id }) new.entries
   best = concatMap (\c -> ranking c entries) categories
   isBest e = any (\o -> o.replay == e.replay && o.board == e.board) best
+  -- the totals with one board's entry added
   tally sum e = sum
     { wins = sum.wins + (if e.result > 0 then 1 else 0), losses = sum.losses + (if e.result < 0 then 1 else 0)
     , popped = sum.popped + e.popped, sent = sum.sent + e.sent, clears = sum.clears + e.clears, secs = sum.secs + e.secs
@@ -190,8 +192,10 @@ write :: Records -> String
 write r = joinWith "\n" ([ head_, commas t.chains ] <> map entry r.entries)
   where
   t = r.totals
+  -- (the order here is the one `read` expects)
   head_ = commas [ r.next, t.games, t.wins, t.losses, t.popped, t.sent, t.clears, t.secs ]
   entry e = joinWith "|" ([ plain e.date, commas (marks e) ] <> (if e.name == "" then [] else [ plain e.name ]))
+  -- an entry's numbers, in the order in which `resultOf` reads them
   marks e = [ e.replay, e.board, e.players, e.result, e.score, e.chain, e.sent, e.big, e.groups, e.popped, e.clears, e.secs ]
 
 -- | Read them back. What is missing counts as 0, and an entry that cannot be read is left out,
@@ -229,6 +233,8 @@ writeReplay :: Replay -> String
 writeReplay r = joinWith "\n" ([ commas [ r.id, r.minChain, r.pop, r.drop, r.length ], r.pairs ] <> map board r.boards)
   where
   board b = joinWith "|"
+    -- a move is its time, column, row, turn and score; a patch how many moves had been
+    -- made by then and the cells as they really were
     [ plain b.name, show b.end, show b.score
     , joinWith ";" (map (\m -> commas [ m.t, m.x, m.y, m.r, m.score ]) b.moves)
     , joinWith ";" (map (\p -> show p.k <> "," <> p.cells) b.patches)
@@ -248,6 +254,7 @@ readReplay s = case uncons (lines s) of
     [ name, end, score, moves, patches ] -> { e: _, s: _ } <$> fromString end <*> fromString score <#> \n ->
       { name, end: n.e, score: n.s, moves: mapMaybe move (split (Pattern ";") moves), patches: mapMaybe patch (split (Pattern ";") patches) }
     _ -> Nothing
+  -- one move, and one patch; what cannot be read is left out
   move m = case numbers m of
     [ t, x, y, r, score ] -> Just { t, x, y, r, score }
     _ -> Nothing

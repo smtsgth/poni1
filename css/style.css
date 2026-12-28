@@ -62,18 +62,21 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--focus);outline
 #np{display:flex;gap:8px}
 #np button{width:56px;height:56px;font:22px var(--title);border-radius:16px;background:var(--paper);color:var(--dark);border:3px solid var(--edge);box-shadow:0 4px 0 var(--edge)}
 #np button[aria-pressed=true]{border-color:var(--dark);box-shadow:0 4px 0 var(--dark)}
+/* A row for each seat: its name, who sits there, and for a neural CPU a second menu of weights. */
 .slot span{color:var(--dark)}
 #slots{display:flex;flex-direction:column;gap:6px;width:100%;max-width:460px}
 .slot{display:grid;grid-template-columns:3em 1fr;align-items:center;gap:8px;font-weight:900}
 .seat{display:flex;flex-wrap:wrap;gap:4px 6px}
 .seat select{flex:1 1 150px}
 .seat select+select{font-size:13px}
+/* Which keys play which board, then the slider of the shortest chain that sends garbage. */
 #ctl{font-size:13px}
 .rule{display:flex;flex-direction:column;align-items:center;gap:2px;font-weight:900}
 .rule label{white-space:nowrap;display:flex;align-items:center;gap:8px}
 .rule input{width:min(180px,40vw);min-height:34px;margin:0}
 .rule b{min-width:5.5em;text-align:start}
 .ovb .rule p{font-size:12px;font-weight:500;line-height:1.4}
+/* A note with nothing to say takes no room. */
 .rule p:empty,#weightsnote:empty{display:none}
 .ovb #weightsnote{font-size:12px;line-height:1.4}
 @media(max-width:759px){
@@ -92,6 +95,7 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--focus);outline
 @media(max-width:759px){
   #cpuslots{grid-template-columns:repeat(5,minmax(0,1fr))}
 }
+/* The kept set's name, saving and calling up, and the strengths, in one line where there is room. */
 .cpuhead{align-items:center;column-gap:24px}
 .nnbox #cpuslots button{min-height:30px;padding:0 2px;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .slotname{display:flex;align-items:center;gap:6px;font-weight:900}
@@ -122,6 +126,7 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--focus);outline
 #bubble::after{content:"";position:absolute;left:var(--tip);border:7px solid transparent;transform:translateX(-50%)}
 #bubble.above::after{top:100%;border-top-color:var(--dark)}
 #bubble.below::after{bottom:100%;border-bottom-color:var(--dark)}
+/* Menus, notes and rows of buttons in both cards. */
 .nnbox select{width:auto;min-height:36px;font-size:13px;margin:0}
 .nnbox p{min-height:1.4em}
 .row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}

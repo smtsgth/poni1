@@ -143,17 +143,22 @@ layout vs = do
   win <- windowSize
   css <- readCss
   let
+    -- how many boards go side by side, and in how many rows
     n = max 1 (length vs)
     narrow = css.narrow
     across = if narrow && n > narrowColumns then narrowColumns else n
     down = (n + across - 1) / across
+    -- the width one board may take: what the window leaves beside the side panel and the gaps
     sideW = if narrow then 0.0 else css.sidePanelRoom
     availW = min (win.w - pageMargin) pageMaxWidth - sideW - stageMargin
     perW = (availW - toNumber (across - 1) * css.boardGap) / toNumber across
+    -- the height one may take: what is left under and over the rows, and under each board's name
     reserve = if narrow then (if n > 1 then reserved.narrowMany else reserved.narrowOne) else (if n > 1 then reserved.wideMany else reserved.wideOne)
     capH = (win.h - reserve) / toNumber down - (if n > 1 then headerHeight.many else headerHeight.one)
+    -- the largest height that fits both ways, rounded down to whole pixels for a row
     h0 = min capH ((perW - css.wellPadding) / widthPerHeight)
     h = max minBoardHeight (toNumber (floor (h0 / toNumber visibleRows) * visibleRows))
+    -- from CSS pixels to those of the screen: a cell, the preview, and the board's width
     dpr = if n >= manyBoards then min manyBoardsDpr win.dpr else win.dpr
     s = toNumber (round (h * dpr / toNumber visibleRows))
     nxw = toNumber (round (h * previewShare.width * dpr))
@@ -163,6 +168,7 @@ layout vs = do
   setStyle host ("grid-template-columns:repeat(" <> show across <> ",auto)")
   for_ vs \v -> do
     for_ [ v.board, v.bg ] \c -> setStyle c.el (px "width" boardW <> px "height" h)
+    -- the elements get their size on the page, the canvases theirs in pixels of the screen
     setStyle v.next.el (px "width" (toNumber (round (h * previewShare.width))) <> px "height" (toNumber (round (h * previewShare.height))))
     for_ [ v.board.cv, v.bg.cv, v.layers.pileEl, v.layers.restEl ] \c -> setSize c (round (toNumber cols * s)) (round (toNumber visibleRows * s))
     Ref.write blank v.layers.keys -- resized canvases are blank

@@ -128,6 +128,7 @@ imitate app { total, atOnce } = do
   addBrain app \id ->
     let fresh = newBrain id T.imitationWeights
     in fresh { net = fresh.net { w2 = map (const 0.0) fresh.net.w2, b2 = 0.0 } }
+  -- the boards that have been judged so far, some of which are learned from again
   seen <- Ref.new []
   began <- D.nowMs
   progress (T.imitationStart total)
@@ -206,19 +207,24 @@ drive r w = do
   base <- Ref.new (Net.init 1 1 1) -- the network that its game began with
   let
     request = do
+      -- (the workers share one count: whoever is free takes the next game)
       n <- Ref.read r.sent
       when (n < r.job.total) do
         Ref.write (n + 1) r.sent
         m <- Ref.read r.app.brain
+        -- what the worker learns is added later to the network as it is by then, so remember
+        -- which one it began with
         Ref.write m.net base
         seed <- randomInt 1 seedMax
         W.post w (writeRequest (r.job.ask seed m.net))
   W.onMessage w \msg -> whileTraining r.app do
+    -- an answer: `take` learns from it, or finds that it cannot be read
     before <- Ref.read base
     got <- r.job.take before msg
     case got of
       Nothing -> switchToPage r
       Just counts -> do
+        -- one game more is done: say so, let the trial worker look, and go on or stop
         k <- Ref.modify (_ + 1) r.count
         r.job.note k counts
         join (Ref.read r.onGame)
@@ -314,12 +320,16 @@ bestSlotKey id = "bestslot-" <> show id
 watchBest :: Run -> Effect Unit
 watchBest { app, count, onGame } = W.spawn workerScript >>= traverse_ \w -> do
   cur <- Ref.read app.brain
+  -- the longest chain any earlier practice of these weights reached
   best <- D.storeGet (bestChainKey cur.id) "" >>= \s -> Ref.new (fromMaybe (-1.0) (Number.fromString s))
+  -- the count of games at the last trial, set so that the first one comes at once
   last <- Ref.new (negate trialEvery)
   -- what the worker is trying now, if anything
   trying <- Ref.new Nothing
   let
     try = do
+      -- `try` is called after every game; it only acts when the worker is idle and enough
+      -- games have been played since the last trial
       k <- Ref.read count
       l <- Ref.read last
       idle <- isNothing <$> Ref.read trying
@@ -328,9 +338,11 @@ watchBest { app, count, onGame } = W.spawn workerScript >>= traverse_ \w -> do
         m <- Ref.read app.brain
         Ref.write (Just m) trying
         W.post w (writeRequest (Try m.net))
+    -- a new best: it goes to the slot kept for the best, made the first time
     better tried chain = do
       Ref.write chain best
       D.storeSet (bestChainKey cur.id) (show chain)
+      -- the slot it had before is written over
       kept <- D.storeGet (bestSlotKey cur.id) ""
       id <- maybe nextId pure (fromString kept)
       D.storeSet (bestSlotKey cur.id) (show id)
@@ -344,5 +356,6 @@ watchBest { app, count, onGame } = W.spawn workerScript >>= traverse_ \w -> do
     whileTraining app try
   W.onError w (pure unit)
   Ref.modify_ (_ <> [ w ]) app.workers
+  -- from now on every finished game calls `try`; the first trial starts now
   Ref.write try onGame
   try

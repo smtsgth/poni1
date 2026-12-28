@@ -45,26 +45,32 @@ sparks seed chain col row c = orbs <> stars <> rings
   -- three random numbers per orb, and some spare for the stars
   rs = randoms seed (3 * nOrbs + 16)
   r k = fromMaybe 0.0 (rs !! k)
+  -- the middle of the jelly, in cells from the board's upper left (row 0 is hidden above it)
   x = toNumber col + 0.5
   y = toNumber row - 0.5
+  -- how much there is of everything, by the number of the link
   level = min levelCap chain
   nOrbs = min orbsMax chain
   nStars = if chain >= starsFrom then min starsMax (chain - 1) else 0
   swirl = if chain >= curveFrom then orbLook.swirl * toNumber level else 0.0
   -- an orb at rest where the jelly was
   base = { x, y, vx: 0.0, vy: 0.0, l: 1.0, r: 0.0, c, k: sparkOrb, w: 0.0, d: 0.0, life: 0.0 }
+  -- the orbs fly off all around, evenly spread, each a little off its direction and speed
   orbs = map orb (0 .. (nOrbs - 1))
   orb k =
     let
+      -- direction and speed; `designCell` turns pixels, as the look was drawn, into cells
       a = (toNumber k + r (k * 3) * orbLook.jitter) / toNumber nOrbs * fullTurn
       v = (orbLook.speed + r (k * 3 + 1) * orbLook.speedSpread) / designCell
     in
       base
+        -- every other one curves the other way, and from `wavesFrom` links on they start in waves
         { vx = cos a * v, vy = sin a * v, r = (orbLook.size + r (k * 3 + 2) * orbLook.sizeSpread) / designCell
         , w = if k `mod` 2 == 0 then swirl else negate swirl
         , d = if chain >= wavesFrom then toNumber (k `mod` waves) * orbLook.waveGap else 0.0
         , life = orbLook.life + r (k * 3 + 2) * orbLook.lifeSpread + orbLook.lifePerLevel * toNumber level
         }
+  -- the stars likewise, from a turned start so that they fly between the orbs, and a bit upwards
   stars = map star (0 .. (nStars - 1))
   star k =
     let
@@ -76,6 +82,7 @@ sparks seed chain col row c = orbs <> stars <> rings
         , k = sparkStar, w = starLook.spin, life = starLook.life + starLook.lifePerLevel * toNumber level
         }
   rings =
+    -- one ring that widens in place
     if chain >= curveFrom then [ base { r = ringLook.size, k = sparkRing, life = ringLook.life } ]
     else []
 

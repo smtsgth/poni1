@@ -119,8 +119,10 @@ react i s = case _ of
 remember :: Experience -> SelfPlay -> SelfPlay
 remember e s = s { net = net, memory = memory, seen = s.seen + 1 }
   where
+  -- a remembered step, by strides that spread over the whole memory
   old k = s.memory !! ((s.seen * replayStride + k * replayOffset) `mod` max 1 (length s.memory))
   again = mapMaybe old (1 .. replayedSteps)
+  -- learn the new step first, then the old ones again, so that they are not forgotten
   net = foldl (\n x -> learn s.rate x n) (learn s.rate e s.net) again
   memory = if length s.memory < memoryMax then snoc s.memory e else setAt (s.seen `mod` memoryMax) e s.memory
 
@@ -144,6 +146,7 @@ collectValues own net seed ms = go start (map (const 0) start.boards) []
     | finished s || s.elapsed >= ms = out
     | otherwise =
         let
+          -- one step of the battle, then a look at every board that has just taken a pair
           s' = tick s
           noted = foldl (note s') { seen, out } s'.boards
         in
@@ -151,6 +154,8 @@ collectValues own net seed ms = go start (map (const 0) start.boards) []
   note s acc b = case b.ai, b.cur of
     Just a, Just c | b.qi /= fromMaybe 0 (acc.seen !! b.idx) && a.tries == 0 ->
       let
+        -- the choice as the teacher faces it: every place for this pair, each with the board it
+        -- leaves and what it is worth (kept within limits); lost ones teach nothing
         g0 = toI b.grid
         nx = pairAt s b.qi
         judge m = case place g0 m c.a c.b of
@@ -159,6 +164,7 @@ collectValues own net seed ms = go start (map (const 0) start.boards) []
             in Just { f, v: max (-valueLimit) (min valueLimit (teacherWorth f res nx)) }
           _ -> Nothing
       in
+        -- (this pair is noted now, and not again while it falls)
         { seen: setAt b.idx b.qi acc.seen, out: acc.out <> mapMaybe judge moves }
     _, _ -> acc
 

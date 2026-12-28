@@ -204,6 +204,8 @@ drawParticles g s b = unless (null b.parts) do
       star = do
         -- a four-point star turning slowly
         let
+          -- it turns with the time gone and shrinks with the time left; an arm is a line through
+          -- the middle
           turn = (1.0 - p.l) * starShape.turn
           arm = r * starShape.arm * a
           ray ang = segment g (x - cos ang * arm) (y - sin ang * arm) (x + cos ang * arm) (y + sin ang * arm)
@@ -214,6 +216,7 @@ drawParticles g s b = unless (null b.parts) do
         ray (turn + quarterTurn)
         circle g x y (r * starShape.core) sparkCore
       ring = do
+        -- a circle that gets thinner as it widens (`ageParticles` makes `r` grow)
         globalAlpha g (a * ringLine.alpha)
         strokeStyle g k.l
         lineWidth g (s * ringLine.width * a)
@@ -475,6 +478,7 @@ shape g s grid x y e = do
   far = s * bodyShape.reach
   neck at = do
     beginPath g
+    -- along one side with its waist, over at the far end, and back along the other
     point (moveTo g) (at (-far) (-half))
     curve (at 0.0 (-pull)) (at far (-half))
     point (lineTo g) (at far half)

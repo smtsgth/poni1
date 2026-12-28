@@ -45,17 +45,21 @@ foreign import patterns ::
   , helpPad :: String
   , helpLine :: String
   , chain :: String
+  -- the end of a game
   , soloResult :: String
   , winner :: String
   , cpuWon :: String
+  -- the music
   , songLoading :: String
   , songPlaying :: String
   , songChoice :: String
+  -- the seats and their CPUs
   , weightsFor :: String
   , weightsOnCard :: String
   , ruleChoice :: String
   , cpuWithSet :: String
   , ruleNote :: String
+  -- numbers with their units
   , seconds :: String
   , millis :: String
   , percent :: String

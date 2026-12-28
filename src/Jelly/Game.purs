@@ -60,6 +60,7 @@ sfx = case _ of
   EvRotate -> A.beep turnSound
   EvLock _ -> A.beep lockSound
   EvPop _ _ -> pure unit
+  -- a chord one note after the other, higher with every link
   EvChain c -> forWithIndex_ chainChord \k st ->
     D.after (k * chainNoteGapMs) (A.beep (chainNote (chainBaseHz * A.semitones (st + c * chainRise))))
   EvGarbage -> A.beep garbageSound
@@ -89,13 +90,15 @@ applyStep app i st = do
         when live $ checkEnd app
       _ -> pure unit
 
--- | A neural CPU's looking ahead is done in a worker, so that the game does not stop for
--- | it; the CPU meanwhile goes by its quick choice and changes its mind when the answer
+-- | The looking ahead of a neural CPU, or of an ordinary one that reads far, is done in a worker,
+-- | so that the game does not stop for it; the CPU meanwhile goes by its quick choice and changes
+-- | its mind when the answer
 -- | comes. Without a worker it is done here and now.
 think :: App -> Thought -> Effect Unit
 think app t = do
   g <- Ref.read app.g
   mw <- thinker app
+  -- the request for a worker, and the same thinking to be done here if there is none
   if t.lv == neuralLevel then do
     m <- weightsOf app t.idx
     let brain = brainOf g.think m
@@ -181,12 +184,15 @@ build app = do
     idxs = 0 .. (g.players - 1)
   loadOwn app
   clearBoards
+  -- what stands above each board: who plays there and with which keys
   labels <- for (zip idxs (zip seats keys)) \(Tuple i (Tuple seat k)) -> do
     name <- traverse (cpuNameAt app i) (cpuLevel seat)
     pure (boardLabel g.players i name k)
   vs <- for labels makeBoard
   bs <- for (zip idxs seats) \(Tuple i seat) ->
+    -- (a seed of its own for each board)
     newBoard i (cpuLevel seat) <$> randomInt 1 seedMax
+  -- every game is recorded from its first moment, and is no replay
   Ref.write (map newTape labels) app.tapes
   Ref.write Nothing app.watching
   Ref.write g { keys = keys } app.g
@@ -243,12 +249,15 @@ advance app dt = do
   g <- Ref.read app.g
   watching <- Ref.read app.watching
   unless g.paused case watching of
+    -- no game: only what still flies over the lost boards
     _ | not g.running -> do
       env <- envOf app 0
       Ref.modify_ (map (\b -> if b.alive then b else (update env dt b { phase = Dead }).b)) app.boards
+    -- a replay, at double speed two steps a frame and so on
     Just w -> for_ (1 .. w.speed) \_ -> replayFrame app dt
     Nothing -> do
       passTime app dt
+      -- a game: the boards take their turn one after the other
       n <- length <$> Ref.read app.boards
       for_ (0 .. (n - 1)) \i -> do
         env <- envOf app i
@@ -323,12 +332,15 @@ keepRecords app winner = do
   pairs <- Ref.read app.pairs
   date <- B.today
   let
+    -- what one board did, as a line of the records: `b` how it ended, `t` what was counted on
+    -- the way. `result` is 1 for won, -1 for lost and 0 for alone or a draw
     entry (Tuple b t) name =
       { replay: 0, board: b.idx, name, date, players: g.players
       , result: if g.players == 1 then 0 else maybe 0 (\w -> if w == b.idx then 1 else -1) winner
       , score: b.score, chain: b.maxChain, sent: t.sent, big: t.big, groups: t.groups
       , popped: t.popped, clears: t.clears, secs: floor (g.elapsed / 1000.0)
       }
+    -- the entries of one kind of player, and how many chains of each length they made in all
     playedBy isTheirs = do
       let theirs = filter (\(Tuple b _) -> isTheirs b) (zip bs tapes)
       -- (a person's board needs no name: whose it was is plain)
@@ -336,6 +348,7 @@ keepRecords app winner = do
       pure { entries, chains: foldl (\sum (Tuple _ t) -> zipWith (+) sum (finalChains t)) emptyTotals.chains theirs }
   people <- playedBy (isNothing <<< _.cpu)
   cpus <- playedBy (isJust <<< _.cpu)
+  -- the replay goes with them: the rules it was played by, the pairs, and each board's moves
   Records.add { people, cpus }
     { id: 0, length: floor g.elapsed, minChain: ruleOf g, pop: floor g.pop, drop: floor g.drop
     , pairs: writeQueues pairs, boards: zipWith finalLog bs tapes

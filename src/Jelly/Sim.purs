@@ -103,6 +103,7 @@ place g0 m a b = map runChains placed
   reachable = all (\x -> at g0 x spawnY < 0) (lo .. hi)
   placed
     | not reachable = Nothing
+    -- upright: both in one column, which needs room for two (the upper one may be hidden)
     | m.r == 0 || m.r == 2 =
         let
           y = colTop g0 m.x
@@ -112,6 +113,7 @@ place g0 m a b = map runChains placed
           if y < firstRow then Nothing else Just (set m.x (y - 1) upper (set m.x y bottom g0))
     | otherwise =
         let
+          -- side by side: each falls by itself, so neither column may be full
           y1 = colTop g0 m.x
           y2 = colTop g0 cx
         in
@@ -230,6 +232,7 @@ links g = go (firstRow * cols) 0 0
         let
           c = sure g i
         in
+          -- (not beyond the right edge into the next row, nor below the floor)
           if c < 0 || c == garb then go (i + 1) beside above
           else go (i + 1)
             (if (i + 1) `mod` cols /= 0 && sure g (i + 1) == c then beside + 1 else beside)

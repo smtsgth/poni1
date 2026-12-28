@@ -133,6 +133,7 @@ showSetup app = do
 -- | best games by the one chosen, each with a way to watch it, and the totals.
 wireRecords :: App -> Effect Unit
 wireRecords app = do
+  -- what is shown now: whose records, and by which measure (its place in `categories`)
   whose <- Ref.new Records.People
   chosen <- Ref.new 0
   who <- D.byId Id.recordWho
@@ -145,6 +146,7 @@ wireRecords app = do
   void $ buttonRow who [ Tuple T.human Records.People, Tuple T.cpus Records.Cpus ] (Just Records.People) \w -> Ref.write w whose *> render
   void $ buttonRow kinds (mapWithIndex (\i c -> Tuple c.name i) Records.categories) (Just 0) \i -> Ref.write i chosen *> render
   D.onClickId (Id.tabButton recordsTab) render
+  -- the speeds of a replay, beside the boards while one runs
   speeds <- D.byId Id.speedButtons
   pressSpeed <- buttonRow speeds (map (\n -> Tuple (T.replaySpeed n) n) replaySpeeds) Nothing \n ->
     Ref.modify_ (map (_ { speed = n })) app.watching
@@ -217,6 +219,7 @@ wireSpeeds app g = do
     choose @"grid" app S.gridChoice on
     -- a paused game is not drawn each frame, so show the change now
     D.nowMs >>= draw app
+  -- the times, each with its label; what is moved is stored and holds from the next frame on
   sliderId Id.popSlider Id.popLabel
     { range: popRange, start: g.pop, say: inSeconds, move: choose @"pop" app S.popChoice }
   sliderId Id.fallSlider Id.fallLabel
@@ -225,6 +228,7 @@ wireSpeeds app g = do
     { range: waitRange, start: g.wait, say: T.millis <<< round, move: choose @"wait" app S.waitChoice }
   wholeSliderId Id.alarmSlider Id.alarmLabel
     { range: alarmRange, start: g.alarm, say: T.alarmFrom, move: choose @"alarm" app S.alarmChoice }
+  -- how the CPUs think, as buttons of which one is pressed
   segment (map (\k -> Tuple (Id.thinkButton k) k) (thinkLight .. thinkBest)) g.think (choose @"think" app S.thinkChoice)
   segment [ Tuple Id.chainsOn true, Tuple Id.chainsOff false ] g.chains (choose @"chains" app S.chainsChoice)
   segment [ Tuple Id.quickOn false, Tuple Id.quickOff true ] g.quick (choose @"quick" app S.quickChoice)
@@ -238,6 +242,8 @@ wireBackgrounds app g = do
     (numbered (map _.name tiles) <> [ { value: S.randomTile, label: T.randomBackground } ])
     (if g.randomTheme then S.randomTile else show g.theme)
     \v -> do
+      -- a number is a pattern of its own; anything else is "another one with each game", of which
+      -- one is shown right away
       case fromString v of
         Just t -> do
           Ref.modify_ (_ { theme = t, randomTheme = false }) app.g

@@ -78,6 +78,7 @@ tacticPlan
   -> Pair
   -> Int
   -> Maybe { x :: Int, r :: Int }
+-- `sight` is what it sees, `hand` where the pair is, `pr` its colours, `nx` the next pair
 tacticPlan env lv sight hand pr nx seed = Tactics.plan how sight hand pr nx seed
   where
   tr = traits env.styles lv
@@ -148,13 +149,18 @@ judge tr minChain danger g0 m a b = map score (place g0 m a b)
   score r =
     let
       g = r.g
+      -- the board it leaves: how high its columns stand
       hs = heights g
       h x = fromMaybe 0 (hs !! x)
       chainV
+        -- a chain worth going for; the longer, the more by its square
         | r.chain >= wanted = toNumber (r.chain * r.chain * chainWorth + r.cleared * clearedWorth)
+        -- a shorter one: welcome in danger or to a CPU that aims for anything, else a waste
         | r.chain >= 1 = if danger || (tr.aim <= 1 && reach == 0) then popInDangerWorth else shortPopCost
         | otherwise = 0.0
+      -- in danger every link counts on top, as it brings the pile down
       dangerV = if danger then toNumber (r.chain * dangerChainWorth) else 0.0
+      -- what may become groups, and what makes the pile dangerous
       touching = links g
       tall = sum (map (\x -> max 0 (h x - tallFrom) * tallPenalty) (0 .. (cols - 1)))
       centre = max 0 (h spawnX - spawnTallFrom) * spawnTallPenalty + max 0 (h (spawnX + 1) - nextTallFrom) * nextTallPenalty
@@ -182,6 +188,7 @@ classicPlan minChain tr g0 cur nx coming seed =
     stands = heights g0
     danger = tr.danger > 0
       && (fromMaybe 0 (stands !! spawnX) >= tr.danger || fromMaybe 0 (maximum stands) >= tr.danger + dangerSpare)
+    -- with all three weights at 0 the pairs ahead would change nothing, so they are not read
     heeds = tr.nextChain > 0.0 || tr.nextLinks > 0.0 || tr.nextLow > 0.0
     ahead = if heeds then take tr.depth ([ nx ] <> coming) else []
     -- what a board reached by a pair ahead is worth
@@ -195,10 +202,14 @@ classicPlan minChain tr g0 cur nx coming seed =
         | null tail -> foldl (\b m -> maybe b (max b <<< weigh) (judge tr minChain danger g m p.a p.b)) noRating moves
         | otherwise ->
             let
+              -- of all the places for this pair only the `lookBeam` best are read on: each pair more
+              -- would otherwise take 22 times as long
               judged = mapMaybe (\m -> judge tr minChain danger g m p.a p.b) moves
               promising = take lookBeam (bestFirst weigh judged)
             in
               foldl (\b o -> max b (onward o tail)) noRating promising
+    -- one place and what may follow it: half the board now, half the best later. Nothing
+    -- follows a chain, as the board will look quite different, nor a lost game
     onward o ps =
       let
         later = if o.chain == 0 && o.v > lostWorth then best o.g ps else noRating
@@ -210,6 +221,8 @@ classicPlan minChain tr g0 cur nx coming seed =
         after = if o.chain == 0 then best o.g ps else noRating
       in
         (if after > noRating then o.v * classicBoardShare + after else o.v) + (n - 0.5) * tr.noise
+    -- one place for the pair in hand. Its noise is drawn here, in the order of `moves`, so that
+    -- the same seed always gives the same choice
     step acc m =
       case judge tr minChain danger g0 m cur.a cur.b of
         Nothing -> acc

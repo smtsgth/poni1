@@ -146,41 +146,40 @@ type Experience = { feat :: Array Number, reward :: Number, next :: Maybe (Array
 -- | What the neural CPU aimed for at its last choice, and the score then.
 type Aim = { feat :: Array Number, score :: Int }
 
--- | Everything about one player's board. `cpu` is the CPU's level, or Nothing for a
--- | person. `qi` counts the pairs taken (it indexes its queue). `score`, `chain` (now)
--- | and `maxChain` (best). `acc` is time collected towards the next row of fall, `lockT`
--- | how long the pair has rested and `lockMoves` how often a move has delayed locking.
--- | `soft` is the down key. `popT` how long the popping has gone on. `pending` is garbage
--- | on its way to this board and `carry` points not yet turned into garbage. `held` is garbage
--- | this chain has earned but is too short to send yet (連鎖縛り, `Jelly.Logic`). `target` is
--- | the rival this board last attacked. `ai` is the CPU's plan for the pair in hand and
--- | `aim` what it aimed for last time (for learning). `seed` drives this board's randomness.
+-- | Everything about one player's board. `Jelly.Logic` is what changes it; the screen, the
+-- | records and the workers only read it.
 type Board =
-  { idx :: Int
-  , cpu :: Maybe Int
+  { idx :: Int -- which board this is, from 0
+  , cpu :: Maybe Int -- the CPU's level, or Nothing for a person
+  -- what is on it
   , grid :: Grid
-  , cur :: Maybe Piece
+  , cur :: Maybe Piece -- the pair in hand, while one falls
   , phase :: Phase
-  , qi :: Int
+  , qi :: Int -- how many pairs it has taken, which is also the place of the next in its queue
+  -- points and chains
   , score :: Int
-  , chain :: Int
-  , maxChain :: Int
-  , acc :: Number
-  , lockT :: Number
-  , lockMoves :: Int
-  , soft :: Boolean
-  , popT :: Number
-  , pending :: Int
-  , carry :: Int
-  , held :: Int
-  , garbDone :: Boolean
-  , alive :: Boolean
-  , target :: Int
+  , chain :: Int -- the links of the chain that is running
+  , maxChain :: Int -- the longest one so far
+  -- the pair's fall
+  , acc :: Number -- time collected towards the next row (ms)
+  , lockT :: Number -- how long it has rested on something (ms)
+  , lockMoves :: Int -- how often a move or turn has begun that time anew
+  , soft :: Boolean -- the down key is held
+  , popT :: Number -- how long the popping has gone on (ms)
+  -- garbage
+  , pending :: Int -- on its way to this board
+  , carry :: Int -- points not yet turned into garbage
+  , held :: Int -- earned by this chain, which is too short yet to send it (連鎖縛り, `Jelly.Logic`)
+  , garbDone :: Boolean -- some has come down since the last pair: no more until the next
+  , alive :: Boolean -- not lost yet
+  , target :: Int -- the rival attacked last (`Logic.noTarget`: none)
+  -- what flies over it
   , parts :: Array Particle
   , texts :: Array FText
-  , ai :: Maybe AiPlan
-  , aim :: Maybe Aim
-  , seed :: Int
+  -- the CPU
+  , ai :: Maybe AiPlan -- its plan for the pair in hand
+  , aim :: Maybe Aim -- what it aimed for last time, to learn from
+  , seed :: Int -- drives everything random on this board
   }
 
 -- | A jelly of colour `c`, resting.

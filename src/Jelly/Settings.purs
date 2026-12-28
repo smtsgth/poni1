@@ -73,6 +73,7 @@ type Settings =
 -- | first.
 load :: Effect Settings
 load = do
+  -- (each into a variable of the name it has in `Choices`)
   hi <- get hiChoice
   players <- get playersChoice
   seats <- get seatsChoice
@@ -274,27 +275,33 @@ type Knob =
 -- | All of them, in the order of the card.
 knobs :: Array Knob
 knobs =
+  -- the time it takes
   [ number Slide "delay" T.traits.delay traitRanges.delay _.delay (_ { delay = _ }) millis
   , number Slide "step" T.traits.stepMs traitRanges.stepMs _.stepMs (_ { stepMs = _ }) millis
   , count Slide "drop" T.traits.drop traitRanges.drop _.drop (_ { drop = _ }) T.dropStyle
   , count onOff "tactics" T.traits.tactics traitRanges.tactics _.tactics (_ { tactics = _ }) T.tacticsStyle
+  -- what it aims for, and what it minds
   , number Slide "noise" T.traits.noise traitRanges.noise _.noise (_ { noise = _ }) (show <<< round)
   , count Slide "aim" T.traits.aim traitRanges.aim _.aim (_ { aim = _ }) T.aimAt
   , number off "links" T.traits.links traitRanges.links _.links (_ { links = _ }) percent
   , number off "low" T.traits.low traitRanges.low _.low (_ { low = _ }) percent
   , count off "danger" T.traits.danger traitRanges.danger _.danger (_ { danger = _ }) T.rowsHigh
+  -- the pairs ahead: how many, and how much each view of them counts
   , count depths "depth" T.traits.depth traitRanges.depth _.depth (_ { depth = _ }) show
   , number Slide "nchain" T.traits.nextChain traitRanges.nextChain _.nextChain (_ { nextChain = _ }) percent
   , number Slide "nlinks" T.traits.nextLinks traitRanges.nextLinks _.nextLinks (_ { nextLinks = _ }) percent
   , number Slide "nlow" T.traits.nextLow traitRanges.nextLow _.nextLow (_ { nextLow = _ }) percent
   ]
   where
+  -- `from` and `into` read and change the trait, `say` writes its value beside the slider;
+  -- `code` is its name in storage
   number kind code words range from into say = { kind, code, words, range, get: from, set: flip into, say }
   -- a setting that is a whole number
   count kind code words range from into say = number kind code words range
     (toNumber <<< from)
     (\t x -> into t (round x))
     (say <<< round)
+  -- the kinds of knob: a slider with an "off" (stored as 0), two buttons, a button for each depth
   off = Optional 0.0
   onOff = Pick [ Tuple T.tacticsOn 1.0, Tuple T.tacticsOff 0.0 ]
   depths = Pick (mapWithIndex (\i name -> Tuple name (toNumber i)) T.depths)
@@ -348,6 +355,7 @@ stylesChoice slot = { key: if slot == 0 then "cpus" else "cpus-" <> show (slot +
       pure (knob.set (if knob.kind == Optional x then x else within knob.range x) tr)
     _ -> Nothing
   write = joinWith ";" <<< zipWith (\usual tr -> joinWith "," (mapMaybe (changed usual tr) knobs)) ordinaryTraits
+  -- one knob as text, if it is not as usual
   changed usual tr knob
     | knob.get tr == knob.get usual = Nothing
     | otherwise = Just (knob.code <> ":" <> toString (knob.get tr))
