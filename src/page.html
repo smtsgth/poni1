@@ -97,6 +97,11 @@
     <button id="nnsave">{{fileSave}}</button><button id="nnsaveall">{{fileSaveAll}}</button><button id="nnload">{{fileLoad}}</button>
   </div>
   <!-- How many practice games, and how many of them side by side. -->
+  <!-- The same weights on every device, through a secret gist on GitHub. -->
+  <div class="row" id="nnshare">
+    <input type="password" id="nntoken" autocomplete="off" placeholder="{{gistToken}}" aria-label="{{gistToken}}" title="{{gistNote}}">
+    <button id="nnsync" title="{{gistNote}}">{{gistSync}}</button>
+  </div>
   <label class="nncount" id="nncount">{{practiceGames}}<b id="nnnum"></b><input type="range" id="nnrange"></label>
   <label class="nncount" id="nnatonce">{{practiceAtOnce}}<b id="nnatoncev"></b><input type="range" id="nnatoncer"></label>
   <div class="row">

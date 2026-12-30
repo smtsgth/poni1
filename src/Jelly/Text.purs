@@ -74,6 +74,7 @@ foreign import patterns ::
   , gamesAtOnce :: String
   , copyOf :: String
   , longestChainOf :: String
+  , synced :: String
   , savedFile :: String
   , loadedWeights :: String
   , practiceDone :: String
@@ -418,6 +419,28 @@ foreign import learningReset :: String
 
 -- | After weights were deleted.
 foreign import deleted :: String
+
+-- | The name of the file in the gist that devices share weights through.
+foreign import gistFile :: String
+
+-- | Sharing: under way, and what can go wrong.
+foreign import syncing :: String
+
+-- | No token has been typed in.
+foreign import syncNoToken :: String
+
+-- | GitHub did not accept it.
+foreign import syncBadToken :: String
+
+-- | GitHub cannot be reached (from the claude.ai page, never).
+foreign import syncOffline :: String
+
+-- | Anything else.
+foreign import syncFailed :: String
+
+-- | Done: how many weights came and went.
+synced :: { got :: Int, sent :: Int } -> String
+synced x = fill patterns.synced [ num "got" x.got, num "sent" x.sent ]
 
 -- | After the weights of this name were saved to a file.
 savedFile :: String -> String

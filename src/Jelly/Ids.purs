@@ -412,3 +412,15 @@ nnLiveText = "nnlivetxt"
 -- | The button there that stops practice.
 nnLiveStop :: String
 nnLiveStop = "nnstop2"
+
+-- | The row for sharing weights between devices, its token and its button.
+nnShare :: String
+nnShare = "nnshare"
+
+-- | The GitHub token typed in.
+nnToken :: String
+nnToken = "nntoken"
+
+-- | Share now.
+nnSync :: String
+nnSync = "nnsync"
