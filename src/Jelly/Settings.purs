@@ -12,7 +12,7 @@ module Jelly.Settings
   , randomThemeChoice, pageChoice, gridChoice
   , popChoice, dropChoice, quickChoice, waitChoice, thinkChoice, chainsChoice, alarmChoice
   , stylesChoice, currentStylesChoice, hasStyles, savedSets, slotChoice, slotNameChoice, Knob, Kind(..), knobs
-  , atOnceChoice, bgmChoice, volumeChoice, sfxVolumeChoice, tabKeys
+  , atOnceChoice, bgmChoice, volumeChoice, sfxVolumeChoice, sharedKeys
   ) where
 
 import Prelude
@@ -253,19 +253,18 @@ sfxVolumeChoice = amount "sfxvol" volumeRange defaultSfxVolume
 
 -- ---- what devices share ----
 
--- | Where the settings of each tab are stored, those that mean the same on every device, by the
--- | tab's number (none for a tab that has no such settings). Left out are the high score (it goes
--- | with the records), what counts in this machine's numbers (the seats' weights) and what suits
--- | this machine (practice side by side).
-tabKeys :: Int -> Array String
-tabKeys = case _ of
-  0 -> [ playersChoice.key, seatsChoice.key, seatSetsChoice.key, minChainChoice.key ]
-  1 -> [ popChoice.key, dropChoice.key, waitChoice.key, alarmChoice.key, gridChoice.key, thinkChoice.key, chainsChoice.key, quickChoice.key ]
-  2 -> [ slotChoice.key, currentStylesChoice.key ]
+-- | Where the settings are stored, those that mean the same on every device. Left out are the
+-- | high score (it goes with the records), what counts in this machine's numbers (the seats'
+-- | weights) and what suits this machine (practice side by side).
+sharedKeys :: Array String
+sharedKeys =
+  [ playersChoice.key, seatsChoice.key, seatSetsChoice.key, minChainChoice.key, popChoice.key
+  , dropChoice.key, waitChoice.key, alarmChoice.key, gridChoice.key, thinkChoice.key, chainsChoice.key
+  , quickChoice.key, themeChoice.key, randomThemeChoice.key, pageChoice.key, bgmChoice.key
+  , volumeChoice.key, sfxVolumeChoice.key, slotChoice.key, currentStylesChoice.key
+  ]
     <> map (\n -> (stylesChoice n).key) (0 .. (cpuSlots - 1))
     <> map (\n -> (slotNameChoice n).key) (0 .. (cpuSlots - 1))
-  4 -> [ themeChoice.key, randomThemeChoice.key, pageChoice.key, bgmChoice.key, volumeChoice.key, sfxVolumeChoice.key ]
-  _ -> []
 
 -- ---- how the ordinary CPUs play ----
 

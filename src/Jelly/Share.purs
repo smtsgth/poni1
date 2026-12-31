@@ -1,5 +1,5 @@
 -- | Sharing between devices, through a secret gist (`FFI.Gist`). Records are merged. Weights are
--- | sent or received as chosen, one or several at a time, and the settings of a tab as a whole.
+-- | sent or received as chosen, one or several at a time, and all the settings as a whole.
 module Jelly.Share (wireShare) where
 
 import Prelude
@@ -34,7 +34,7 @@ import Jelly.Widgets (choose)
 import Promise.Aff (toAffE)
 
 -- | The token, typed once on each device and kept in its browser, and the bar under the tabs:
--- | it sends or receives the settings of the tab that is open, or merges weights and records.
+-- | it sends or receives all the settings (on the neural tab, weights), or merges the records.
 wireShare :: App -> Effect Unit
 wireShare app = do
   D.byId Id.shareToken >>= \el -> do
@@ -42,12 +42,12 @@ wireShare app = do
     D.onChange el (D.storeSet tokenKey)
   button Id.shareSync (syncRecords app >>> map T.synced)
   -- on the neural tab these two open a list of weights to choose from; elsewhere they are about
-  -- the tab's settings
+  -- all the settings
   D.byId Id.shareSend >>= \el -> D.onClick el (pressed el Send)
   D.byId Id.shareReceive >>= \el -> D.onClick el (pressed el Receive)
   D.onClickId Id.shareDelete (offerWeights app Delete)
   follow app openTab \tab -> do
-    let settings = not (null (S.tabKeys tab)) || tab == neuralTab
+    let settings = tab /= recordsTab
     D.setTextId Id.shareWhat (T.shareOf tab)
     D.setHiddenId Id.shareSend (not settings)
     D.setHiddenId Id.shareReceive (not settings)
@@ -65,7 +65,7 @@ wireShare app = do
   tokenKey = "gist-token"
   pressed el offer = openTab >>= \tab ->
     if tab == neuralTab then offerWeights app offer
-    else run el \token -> if offer == Send then sendSettings token tab else receiveSettings token tab
+    else run el (if offer == Send then sendSettings else receiveSettings tab)
 
 -- | The number of the tab that is open.
 openTab :: Effect Int
@@ -273,29 +273,27 @@ deviceName = D.storeGet key "" >>= case _ of
   where
   key = "device-id"
 
--- | Put this device's settings of one tab in the gist, in place of those that were there.
-sendSettings :: String -> Int -> Aff String
-sendSettings token tab = do
-  there <- unpack <$> get token T.gistSettings
-  texts <- liftEffect $ traverse (\k -> Tuple k <$> D.storeGet k "") (S.tabKeys tab)
-  let
-    others = M.filterKeys (\k -> not (elem k (S.tabKeys tab))) there
-    -- (a setting as it is at first has nothing stored; the mark says the tab was sent)
-    mine = M.filter (_ /= "") (M.fromFoldable texts)
-  put token T.gistSettings (pack (M.insert (mark tab) "1" (M.union mine others)))
+-- | Put all of this device's settings in the gist, in place of what was there.
+sendSettings :: String -> Aff String
+sendSettings token = do
+  texts <- liftEffect $ traverse (\k -> Tuple k <$> D.storeGet k "") S.sharedKeys
+  -- (a setting as it is at first has nothing stored; the mark says that they were sent)
+  let mine = M.filter (_ /= "") (M.fromFoldable texts)
+  put token T.gistSettings (pack (M.insert sentMark "1" mine))
   pure T.settingsSent
 
--- | Take the settings of one tab from the gist and start the page afresh with them.
-receiveSettings :: String -> Int -> Aff String
-receiveSettings token tab = do
+-- | Take all the settings from the gist and start the page afresh with them, at the tab that
+-- | was open.
+receiveSettings :: Int -> String -> Aff String
+receiveSettings tab token = do
   there <- unpack <$> get token T.gistSettings
-  if not (M.member (mark tab) there) then pure T.noSharedSettings
+  if not (M.member sentMark there) then pure T.noSharedSettings
   else liftEffect do
-    for_ (S.tabKeys tab) \k -> maybe (D.storeRemove k) (D.storeSet k) (M.lookup k there)
+    for_ S.sharedKeys \k -> maybe (D.storeRemove k) (D.storeSet k) (M.lookup k there)
     D.storeSet reopenKey (show tab)
     reload
     pure T.syncing
 
--- | The name under which the gist notes that a tab's settings are there.
-mark :: Int -> String
-mark tab = "tab:" <> show tab
+-- | The name under which the gist notes that settings are there.
+sentMark :: String
+sentMark = "sent"
