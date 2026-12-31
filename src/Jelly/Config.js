@@ -13,7 +13,7 @@ export const {
 } = rules;
 
 export const {
-  cpuSlots, cpuSlotNameMax, tacticLooks, tacticMix, tacticOrdinaryLooks, tacticNoiseScale,
+  cpuSlots, cpuSlotNameMax, tacticDeepMax, tacticMix, tacticOrdinaryLooks, tacticNoiseScale,
   quickPauseMs, usualAim, weakTraits, usualTraits, strongTraits, traitRanges,
   maxTries, lookAheadWaitMs, answeredPauseMs, waitRange, alarmAt, alarmRange, sideLinkWorth,
   stackLinkWorth, tallFrom, tallPenalty, spawnTallFrom, spawnTallPenalty, nextTallFrom,

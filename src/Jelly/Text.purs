@@ -14,6 +14,7 @@ import Data.Maybe (Maybe(..), fromMaybe)
 import Data.String (Pattern(..), joinWith, split)
 import Data.String as Str
 import Data.Tuple (Tuple(..))
+import Jelly.Config (strongLooks, styleSteps, thinkBest, thinkLight, usualLooks)
 
 -- ---- words with places to fill in ----
 
@@ -44,6 +45,8 @@ foreign import patterns ::
   , boardPad :: String
   , helpPad :: String
   , helpLine :: String
+  , thinkCount :: String
+  , styleChains :: String
   , chain :: String
   -- the end of a game
   , soloResult :: String
@@ -679,19 +682,31 @@ foreign import restored :: String
 -- | When the file is no such backup.
 foreign import notBackup :: String
 
--- | How hard the neural and tactics CPUs think, by the setting (`Config.thinkLight` on).
+-- | How hard the neural and tactics CPUs think, by the setting: the named ones, and the count
+-- | of placements read ahead between them.
 thinkName :: Int -> String
-thinkName n = fromMaybe "" (thinkNames !! n)
+thinkName n = fromMaybe (fill patterns.thinkCount [ num "n" n ]) (lookup n named >>= (thinkNames !! _))
+  where
+  named = [ Tuple thinkLight 0, Tuple usualLooks 1, Tuple strongLooks 2, Tuple thinkBest 3 ]
 
 -- | Those words.
 foreign import thinkNames :: Array String
 
--- | What the tactics CPU plays for: 0 to win, 1 for long chains.
+-- | What the tactics CPU plays for, `0` (to win) to `styleSteps` (long chains).
 styleName :: Int -> String
-styleName n = fromMaybe "" (styleNames !! n)
+styleName n
+  | n <= 0 = fromMaybe "" (styleNames !! 0)
+  | n >= styleSteps = fromMaybe "" (styleNames !! 1)
+  | otherwise = fill patterns.styleChains [ num "n" (n * 100 / styleSteps) ]
 
--- | The two words.
+-- | The words at the two ends.
 foreign import styleNames :: Array String
+
+-- | The explanations of the two sliders.
+foreign import thinkWords :: Words
+
+-- | That of the style.
+foreign import styleWords :: Words
 
 -- | After settings and records were sent by hand.
 foreign import sentAll :: String

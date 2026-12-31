@@ -24,7 +24,7 @@ import Data.Maybe (Maybe(..), fromMaybe, maybe)
 import Data.Newtype (unwrap)
 import Data.Number (abs)
 import Jelly.AI (Brain, learn, teacherWorth)
-import Jelly.Config (alarmAt, battleLimitMs, battlePairs, boardSeedStep, fallMs, memoryMax, neuralLevel, noMinChain, ordinaryTraits, popMs, practiceStepMs, replayOffset, replayStride, replayedSteps, straying, teacherLevel, thinkLight, valueLimit)
+import Jelly.Config (alarmAt, battleLimitMs, battlePairs, boardSeedStep, fallMs, memoryMax, neuralLevel, noMinChain, ordinaryTraits, popMs, practiceStepMs, replayOffset, replayStride, replayedSteps, straying, styleSteps, teacherLevel, thinkLight, valueLimit)
 import Jelly.Core (Board, Experience, Pair, pairFrom, randoms, setAt, toI)
 import Jelly.Logic (Env, Ev(..), newBoard, pairAt, resetBoard, send, targetOf, update)
 import Jelly.Net (Net)
@@ -59,7 +59,7 @@ newSelfPlay net explore rate players = newBattle net explore rate (replicate pla
 headless :: Array Pair -> Int -> Number -> Brain -> Env
 headless pairs players elapsed brain =
   { pairs, players, elapsed, brain: Just brain, styles: ordinaryTraits, quick: false, grid: false
-  , pop: popMs, drop: fallMs, wait: 0.0, ask: false, minChain: noMinChain, alarm: alarmAt, chains: true, rivals: []
+  , pop: popMs, drop: fallMs, wait: 0.0, ask: false, minChain: noMinChain, alarm: alarmAt, style: styleSteps, rivals: []
   }
 
 -- | What the neural CPUs of a battle play with. They do not look ahead, which would take long.

@@ -57,7 +57,7 @@ type Env =
   , ask :: Boolean -- looking further ahead is left to others (see `decide`)
   , minChain :: Int -- the shortest chain that sends garbage (連鎖縛り; 1 = every chain does)
   , alarm :: Int -- announced garbage that makes a CPU that holds chains back pop what it can (`heed`)
-  , chains :: Boolean -- the tactics CPU goes for long chains, not only for the win
+  , style :: Int -- what the tactics CPU plays for: 0, the win, to `styleSteps`, long chains
   , rivals :: Array Board -- the other boards still playing, which the tactics look at
   }
 

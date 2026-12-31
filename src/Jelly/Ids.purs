@@ -476,3 +476,11 @@ syncSend = "syncsend"
 -- | Receives them.
 syncReceive :: String
 syncReceive = "syncreceive"
+
+-- | The names of those two sliders, where their "?" goes.
+thinkTitle :: String
+thinkTitle = "thinktitle"
+
+-- | That of the style.
+styleTitle :: String
+styleTitle = "tactictitle"

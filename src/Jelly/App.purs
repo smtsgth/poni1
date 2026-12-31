@@ -228,7 +228,7 @@ envOf app i = do
   pure
     -- what is the board's own: its pairs, and how the CPU on it plays
     { pairs: fromMaybe [] (ps !! i), players: g.players, elapsed: g.elapsed
-    , brain: Just (brainOf g.think m), styles, minChain: ruleOf g, alarm: g.alarm, chains: g.chains, ask: true
+    , brain: Just (brainOf g.think m), styles, minChain: ruleOf g, alarm: g.alarm, style: g.style, ask: true
     -- what is the same for all
     , quick: g.quick, grid: g.grid, pop: g.pop, drop: g.drop, wait: g.wait
     -- those it can still send garbage to

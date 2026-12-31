@@ -182,7 +182,7 @@ tacticLevel = 5
 
 -- | How many of the best places the tactics CPU looks into with the next pair, for each
 -- | setting of the neural CPU's thinking (`thinkLight` .. `thinkBest`).
-foreign import tacticLooks :: Array Int
+foreign import tacticDeepMax :: Int
 
 -- | How much the looking ahead counts in the tactics' rating.
 foreign import tacticMix :: Number
@@ -199,13 +199,9 @@ foreign import tacticNoiseScale :: Number
 thinkLight :: Int
 thinkLight = 0
 
--- | Looks at the next pair for more of the best places.
-thinkStrong :: Int
-thinkStrong = 2
-
 -- | Plays as the teacher does and leaves the network out.
 thinkBest :: Int
-thinkBest = 3
+thinkBest = 23
 
 -- | The neural CPU and the teacher pause this long before moving a pair (ms).
 foreign import quickPauseMs :: Number
@@ -654,3 +650,7 @@ foreign import tacticScales ::
   , fullest :: Number -- the most that garbage against the room left counts
   , highRival :: Number -- makes an attack on a rival whose spawn column is half full count once
   }
+
+-- | The steps of the tactics CPU's style, from playing for the win (0) to long chains (this).
+styleSteps :: Int
+styleSteps = 10

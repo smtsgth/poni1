@@ -108,6 +108,7 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--focus);outline
 #panel2 .knob .set{min-height:24px}
 #panel2 .knob input{min-height:20px}
 #panel2 #cpuall{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
+#panel2 #cpuall .knob{white-space:normal}
 #panel2 p{font-size:11px;min-height:0}
 /* One setting: its name with the "?", what it is set to with its buttons, its slider. */
 .knob{text-align:center;white-space:nowrap;font-weight:900}

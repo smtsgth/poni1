@@ -1,7 +1,7 @@
 {
   "cpuSlots": 10,
   "cpuSlotNameMax": 8,
-  "tacticLooks": [ 0, 4, 8, 8 ],
+  "tacticDeepMax": 8,
   "tacticMix": 0.5,
   "tacticOrdinaryLooks": 4,
   "tacticNoiseScale": 20,

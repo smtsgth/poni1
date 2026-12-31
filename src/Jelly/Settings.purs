@@ -10,13 +10,14 @@ module Jelly.Settings
   , Choice, get, save, saveTheme, randomTile
   , hiChoice, playersChoice, seatsChoice, weightsChoice, seatSetsChoice, minChainChoice
   , randomThemeChoice, pageChoice, gridChoice
-  , popChoice, dropChoice, quickChoice, waitChoice, thinkChoice, chainsChoice, alarmChoice
+  , popChoice, dropChoice, quickChoice, waitChoice, thinkChoice, styleChoice, alarmChoice
   , stylesChoice, currentStylesChoice, hasStyles, savedSets, slotChoice, slotNameChoice, Knob, Kind(..), knobs
   , atOnceChoice, bgmChoice, volumeChoice, sfxVolumeChoice, sharedKeys
   ) where
 
 import Prelude
 
+import Data.Foldable (for_)
 import Data.Array (filterA, find, foldl, length, mapMaybe, mapWithIndex, zipWith, (!!), (..))
 import Data.Tuple (Tuple(..))
 import Data.Int (fromString, round, toNumber)
@@ -29,7 +30,7 @@ import Effect (Effect)
 import Jelly.AI (Memory)
 import Jelly.Backgrounds (names)
 import Jelly.Brains (loadBrain)
-import Jelly.Config (Range, Traits, alarmAt, alarmRange, cpuSlotNameMax, cpuSlots, defaultSfxVolume, defaultVolume, fallMs, fallRange, maxMinChain, maxPlayers, maxWorkers, noMinChain, ordinaryTraits, popMs, popRange, thinkBest, thinkLight, traitRanges, volumeRange, waitRange)
+import Jelly.Config (Range, Traits, alarmAt, alarmRange, cpuSlotNameMax, cpuSlots, defaultSfxVolume, defaultVolume, fallMs, fallRange, maxMinChain, maxPlayers, maxWorkers, noMinChain, ordinaryTraits, popMs, popRange, styleSteps, thinkBest, thinkLight, traitRanges, volumeRange, waitRange)
 import Jelly.Dom (flagText, isFlagOn, storeGet, storeSet)
 import Jelly.Look (tiles)
 import Jelly.Music (Bgm, bgmCode, parseBgm)
@@ -53,7 +54,7 @@ type Choices r =
   , quick :: Boolean -- CPUs act with no delay
   , wait :: Number -- extra ms a CPU waits before moving
   , think :: Int -- how hard the neural CPU thinks (`thinkLight` .. `thinkBest`)
-  , chains :: Boolean -- the tactics CPU goes for long chains rather than only for the win
+  , style :: Int -- what the tactics CPU plays for, 0 (the win) to `styleSteps` (long chains)
   , alarm :: Int -- announced garbage that makes a holding CPU pop what it can
   , styles :: Array Traits -- how the ordinary CPUs play, in the order of their levels
   , styleSlot :: Int -- which of the kept sets of settings `styles` is (from 0)
@@ -68,6 +69,13 @@ type Settings =
   , sfxVolume :: Number
   , brain :: Memory
   }
+
+-- | Store under its new name what stands under an old one, if nothing does yet.
+renew :: forall a. Choice a -> String -> (String -> Maybe a) -> Effect Unit
+renew choice old value = do
+  now <- storeGet choice.key ""
+  was <- storeGet old ""
+  when (now == "" && was /= "") $ for_ (value was) (save choice)
 
 -- | Read every choice, and the brain in use. What was never chosen, or cannot be read, is as at
 -- | first.
@@ -88,8 +96,11 @@ load = do
   drop <- get dropChoice
   quick <- get quickChoice
   wait <- get waitChoice
+  -- (what earlier versions stored, under other names and on coarser scales)
+  renew thinkChoice "think" \old -> [ thinkLight, 4, 6, thinkBest ] !! fromMaybe 0 (fromString old)
+  renew styleChoice "chains" \old -> Just (if isFlagOn old then styleSteps else 0)
   think <- get thinkChoice
-  chains <- get chainsChoice
+  style <- get styleChoice
   alarm <- get alarmChoice
   styleSlot <- get slotChoice
   -- the settings in use are kept apart from the sets; before there were any, the set
@@ -102,7 +113,7 @@ load = do
   sfxVolume <- get sfxVolumeChoice
   brain <- loadBrain
   pure
-    { choices: { hi, players, seats, weights, seatSets, minChain, theme, randomTheme, page, grid, pop, drop, quick, wait, think, chains, alarm, styles, styleSlot }
+    { choices: { hi, players, seats, weights, seatSets, minChain, theme, randomTheme, page, grid, pop, drop, quick, wait, think, style, alarm, styles, styleSlot }
     , bgm, volume, sfxVolume, brain
     }
 
@@ -225,11 +236,11 @@ waitChoice = amount "wait" waitRange 0.0
 
 -- | How hard the neural CPU thinks.
 thinkChoice :: Choice Int
-thinkChoice = whole "think" thinkLight thinkBest thinkLight
+thinkChoice = whole "looks" thinkLight thinkBest thinkLight
 
--- | Whether the tactics CPU goes for long chains.
-chainsChoice :: Choice Boolean
-chainsChoice = switch "chains" true
+-- | What the tactics CPU plays for.
+styleChoice :: Choice Int
+styleChoice = whole "style" 0 styleSteps styleSteps
 
 -- | From how much announced garbage a CPU that holds chains back pops.
 alarmChoice :: Choice Int
@@ -259,7 +270,7 @@ sfxVolumeChoice = amount "sfxvol" volumeRange defaultSfxVolume
 sharedKeys :: Array String
 sharedKeys =
   [ playersChoice.key, seatsChoice.key, seatSetsChoice.key, minChainChoice.key, popChoice.key
-  , dropChoice.key, waitChoice.key, alarmChoice.key, gridChoice.key, thinkChoice.key, chainsChoice.key
+  , dropChoice.key, waitChoice.key, alarmChoice.key, gridChoice.key, thinkChoice.key, styleChoice.key
   , quickChoice.key, themeChoice.key, randomThemeChoice.key, pageChoice.key, bgmChoice.key
   , volumeChoice.key, sfxVolumeChoice.key, slotChoice.key, currentStylesChoice.key
   ]

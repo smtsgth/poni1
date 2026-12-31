@@ -18,7 +18,7 @@ import Effect (Effect)
 import Effect.Ref as Ref
 import Jelly.App (App, G, draw, follow, randomTheme, seatsInPlay)
 import Jelly.Backgrounds (names, setPage, tileAt)
-import Jelly.Config (alarmRange, chainCounts, fallRange, maxMinChain, maxPlayers, neuralLevel, noMinChain, popRange, replaySpeeds, thinkBest, thinkLight, volumeRange, waitRange)
+import Jelly.Config (alarmRange, chainCounts, fallRange, maxMinChain, maxPlayers, neuralLevel, noMinChain, popRange, replaySpeeds, styleSteps, thinkBest, thinkLight, volumeRange, waitRange)
 import Jelly.Core (setAt)
 import Jelly.CpuCards (chooseWeights, wireCpus, wireNeural, wireSeatMenus)
 import Jelly.Dom as D
@@ -35,7 +35,7 @@ import Jelly.Sound as A
 import Jelly.SoundMix (volumeTest)
 import Jelly.Text as T
 import Jelly.View (Panel(..), placeSettings, recordsTab, showPanel, showTab, tabs)
-import Jelly.Widgets (adjust, buttonRow, choose, menu, plainButton, segment, setRange, sliderId, wholeRange, wholeSliderId)
+import Jelly.Widgets (helpButton, hideBubble, showBubble, adjust, buttonRow, choose, menu, plainButton, segment, setRange, sliderId, wholeRange, wholeSliderId)
 
 -- | Connect everything.
 wireControls :: App -> Settings -> Effect Unit
@@ -251,7 +251,9 @@ wireSpeeds app g = do
   wholeSliderId Id.thinkSlider Id.thinkLabel
     { range: wholeRange thinkLight thinkBest, start: g.think, say: T.thinkName, move: choose @"think" app S.thinkChoice }
   wholeSliderId Id.styleSlider Id.styleLabel
-    { range: wholeRange 0 1, start: if g.chains then 1 else 0, say: T.styleName, move: \n -> choose @"chains" app S.chainsChoice (n == 1) }
+    { range: wholeRange 0 styleSteps, start: g.style, say: T.styleName, move: choose @"style" app S.styleChoice }
+  explainSlider Id.thinkTitle Id.thinkSlider T.thinkWords
+  explainSlider Id.styleTitle Id.styleSlider T.styleWords
   segment [ Tuple Id.quickOn false, Tuple Id.quickOff true ] g.quick (choose @"quick" app S.quickChoice)
   where
   inSeconds ms = T.seconds (Number.round (ms / 10.0) / 100.0)
@@ -312,3 +314,10 @@ wireSound app set = do
   minutes sec =
     let t = round sec
     in show (t / 60) <> ":" <> (if t `mod` 60 < 10 then "0" else "") <> show (t `mod` 60)
+
+-- | Give a slider its "?" after its name; the explanation also shows while it is moved.
+explainSlider :: String -> String -> T.Words -> Effect Unit
+explainSlider titleId sliderId' words = do
+  help <- helpButton words
+  D.byId titleId >>= \title -> D.appendTo title help
+  D.byId sliderId' >>= \el -> D.onHeldSlider el (showBubble help words.hint) hideBubble

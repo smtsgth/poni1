@@ -24,7 +24,7 @@ import Data.Foldable (maximum, minimum, sum)
 import Data.Int (floor, toNumber)
 import Data.Maybe (Maybe(..), fromMaybe, maybe)
 import Data.Tuple (Tuple(..))
-import Jelly.Config (Traits, boardShare, buildWorth, chainWorth, classicBoardShare, clearedWorth, counterPointWeight, dangerChainWorth, dangerSpare, deathReward, deepAim, discount, hiddenUnits, keepLowPenalty, learningExplore, longChain, lookBeam, lookRoots, lostWorth, maxTries, neuralLevel, nextShare, nextTallFrom, nextTallPenalty, noRating, ordinaryClearPoints, popInDangerWorth, quickPauseMs, rewardMax, seedWeight, shortChainCost, shortPopCost, sideLinkWorth, spawnTallFrom, spawnTallPenalty, spreadPenalty, stackLinkWorth, strongLevel, strongLooks, strongTraits, tacticLevel, tacticLooks, tacticMix, tacticNoiseScale, tacticOrdinaryLooks, tallDanger, tallFrom, tallPenalty, teacherBeam, teacherLevel, teacherMix, teacherNextShare, thinkBest, thinkLight, thinkStrong, usualLooks, waysWeight)
+import Jelly.Config (Traits, boardShare, buildWorth, chainWorth, classicBoardShare, clearedWorth, counterPointWeight, dangerChainWorth, dangerSpare, deathReward, deepAim, discount, hiddenUnits, keepLowPenalty, learningExplore, longChain, lookBeam, lookRoots, lostWorth, maxTries, neuralLevel, nextShare, nextTallFrom, nextTallPenalty, noRating, ordinaryClearPoints, popInDangerWorth, quickPauseMs, rewardMax, seedWeight, shortChainCost, shortPopCost, sideLinkWorth, spawnTallFrom, spawnTallPenalty, spreadPenalty, stackLinkWorth, strongLevel, strongTraits, styleSteps, tacticDeepMax, tacticLevel, tacticMix, tacticNoiseScale, tacticOrdinaryLooks, tallDanger, tallFrom, tallPenalty, teacherBeam, teacherLevel, teacherMix, teacherNextShare, thinkBest, thinkLight, usualLooks, waysWeight)
 import Jelly.Core (AiPlan, Experience, Grid, IGrid, Pair, Piece, bestBy, bestFirst, cols, dxOf, heightAt, nextRand, spawnX, tallest, toI)
 import Jelly.Net (Net)
 import Jelly.Net as Net
@@ -70,7 +70,7 @@ tactical styles lv = lv == tacticLevel || (lv <= strongLevel && (traits styles l
 -- | noise, and looks at the next pair if it does at all. Nothing when every place loses.
 tacticPlan
   :: forall r
-   . { brain :: Maybe Brain, styles :: Array Traits, chains :: Boolean | r }
+   . { brain :: Maybe Brain, styles :: Array Traits, style :: Int | r }
   -> Int
   -> Tactics.Sight
   -> Tactics.Hand
@@ -85,8 +85,8 @@ tacticPlan env lv sight hand pr nx seed = Tactics.plan how sight hand pr nx seed
   how
     -- the tactics CPU: the network, for wins or for chains as the settings say
     | lv == tacticLevel =
-        { rate: Tactics.netRate (if env.chains then Preset.tacticsForChains else Preset.tacticsForWins)
-        , deep: fromMaybe 0 (tacticLooks !! maybe thinkLight _.think env.brain)
+        { rate: blended (toNumber env.style / toNumber styleSteps)
+        , deep: deepOf (maybe thinkLight _.think env.brain)
         , mix: tacticMix
         , noise: 0.0
         }
@@ -292,15 +292,28 @@ teacherPlan g0 cur nx =
 
 -- ---- the neural CPU ----
 
+-- | How many places the tactics CPU looks ahead from, by the thinking setting: as many as the
+-- | setting up to the usual one, then two more for each step, up to `tacticDeepMax`.
+deepOf :: Int -> Int
+deepOf think = min tacticDeepMax (if think <= usualLooks then think else usualLooks + 2 * (think - usualLooks))
+
+-- | The tactics CPU's rating: the network for wins and the one for chains, mixed by `share`
+-- | of the latter. (At either end only the one is run.)
+blended :: Number -> Array Number -> Number
+blended share
+  | share <= 0.0 = Tactics.netRate Preset.tacticsForWins
+  | share >= 1.0 = Tactics.netRate Preset.tacticsForChains
+  | otherwise = \f -> (1.0 - share) * Tactics.netRate Preset.tacticsForWins f + share * Tactics.netRate Preset.tacticsForChains f
+
 -- How the neural CPU decides, from the outside in:
 --   1. `neuralPlan` lists every placement of the falling pair (about 22 of them).
 --   2. Each placement leaves a board. `features` turns it into 28 numbers, and `worth` rates
 --      them: `prior` (a hand-made sense of a good board) plus what the network learned on top.
 --   3. `outcome` = points earned at once + discount * worth of the board; a placement that
 --      blocks the spawn point is a loss (`deathReward`).
---   4. Thinking settings (`Brain.think`): 0 takes the best `outcome`; 1/2/3 also look at the
---      next pair for the best 4/6/22 placements (`looks`) and add the teacher's rating
---      scaled by `teacherMix`.
+--   4. Thinking settings (`Brain.think`): 0 takes the best `outcome`; from 1 the next pair is
+--      looked at too for that many of the best placements (`looks`), with the teacher's rating
+--      scaled by `teacherMix` added. `thinkBest` plays the teacher's own way.
 --   5. While learning, with chance `Brain.explore` a random placement is taken instead.
 --
 -- Learning (`learn`) is temporal-difference: the network is nudged so that a board's
@@ -321,12 +334,10 @@ type Memory = { id :: Int, name :: String, net :: Net, games :: Int, learn :: Bo
 brainOf :: Int -> Memory -> Brain
 brainOf think m = { net: m.net, explore: if m.learn then learningExplore else 0.0, think }
 
--- | How many of the best-looking placements are looked into when thinking ahead: the
--- | usual setting takes `usualLooks` and adds the teacher's rating, the strong one
--- | `strongLooks` and the strongest all of them.
--- | The light setting does not look ahead at all.
+-- | How many of the best-looking placements are looked into when thinking ahead: as many as
+-- | the setting says, all of them at the most.
 looks :: Int -> Int
-looks think = if think >= thinkBest then length moves else if think >= thinkStrong then strongLooks else usualLooks
+looks think = min think (length moves)
 
 -- | Points scaled so that an ordinary clear is worth about 1, up to `rewardMax`.
 rewardOf :: Int -> Number

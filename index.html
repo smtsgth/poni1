@@ -77,8 +77,8 @@
   <div class="knobs" id="cpuall">
     <label class="knob">CPUの操作の遅れ<span class="set"><b id="waitv"></b></span><input type="range" id="cpuwait"></label>
     <label class="knob">CPUが消し始める予告<span class="set"><b id="alarmv"></b></span><input type="range" id="alarm"></label>
-    <label class="knob">ニューラル・戦術の思考<span class="set"><b id="thinkv"></b></span><input type="range" id="think"></label>
-    <label class="knob">戦術CPUの打ち方<span class="set"><b id="tacticv"></b></span><input type="range" id="tactic"></label>
+    <div class="knob"><div id="thinktitle">思考（ニューラルネット・戦術）</div><span class="set"><b id="thinkv"></b></span><input type="range" id="think" aria-label="思考（ニューラルネット・戦術）"></div>
+    <div class="knob"><div id="tactictitle">戦術CPUの打ち方</div><span class="set"><b id="tacticv"></b></span><input type="range" id="tactic" aria-label="戦術CPUの打ち方"></div>
     <div class="knob">CPUの操作遅延<div class="pick"><button id="qon" aria-pressed="true">あり</button><button id="qoff" aria-pressed="false">なし</button></div></div>
   </div>
 </div>
