@@ -3,6 +3,7 @@
 // X.js) must be there and be of that type, and nothing may be in a file that no module takes.
 import { readFileSync, readdirSync } from "node:fs";
 
+// the repository, a file of it as text, the modules that may take data, and what is wrong
 const root = new URL("../", import.meta.url);
 const read = path => readFileSync(new URL(path, root), "utf8");
 const modules = readdirSync(new URL("src/Jelly/", root)).filter(f => f.endsWith(".purs")).map(f => f.slice(0, -5));

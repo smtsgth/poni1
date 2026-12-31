@@ -48,6 +48,7 @@ export const putFile = token => names => name => text => async () => {
 
 // Named texts as one JSON object, and back (what is not a text is left out).
 export const writeTexts = list => JSON.stringify(Object.fromEntries(list.map(x => [x.name, x.text])));
+// (what is no such object gives no texts)
 export const readTexts = json => {
   try {
     return Object.entries(JSON.parse(json)).filter(e => typeof e[1] === "string").map(([name, text]) => ({ name, text }));

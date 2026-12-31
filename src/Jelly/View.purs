@@ -21,11 +21,15 @@ module Jelly.View
   , placeSettings
   , tabs
   , recordsTab
+  , settingsTab
+  , neuralTab
+  , openTab
   ) where
 
 import Prelude
 
-import Data.Array (length, range, replicate)
+import Data.Maybe (fromMaybe)
+import Data.Array (filterA, head, length, range, replicate)
 import Data.Foldable (for_)
 import Data.Int (floor, round, toNumber)
 import Data.Tuple (Tuple(..))
@@ -33,7 +37,7 @@ import Effect (Effect)
 import Effect.Ref (Ref)
 import Effect.Ref as Ref
 import Jelly.Core (Board, cols, visibleRows)
-import Jelly.Dom (Element, addNew, appendTo, byId, clear, create, cssNumber, setHidden, setHiddenId, setPressedId, setStyle, setText, setTextId, windowSize)
+import Jelly.Dom (Element, addNew, appendTo, byId, clear, create, cssNumber, setHidden, setHiddenId, setPressedId, setStyle, setText, setTextId, windowSize, isHidden)
 import Jelly.Gfx (CanvasEl, Ctx, getContext, newCanvas, setSize)
 import Jelly.Ids as Id
 import Jelly.Logic (Env)
@@ -227,7 +231,7 @@ showPanel = case _ of
 
 -- ---- the settings' tabs ----
 
--- | The match (players and seats), the game, the ordinary CPUs, the neural CPU's learning,
+-- | The match (players and seats), the game's settings, the CPUs, the neural CPU's learning,
 -- | the looks and sound, and the records.
 tabs :: Int
 tabs = 6
@@ -236,13 +240,23 @@ tabs = 6
 matchTab :: Int
 matchTab = 0
 
--- | Shown first on the pause screen.
-gameTab :: Int
-gameTab = 1
+-- | The game's settings: shown first on the pause screen, and where sharing and backups are.
+settingsTab :: Int
+settingsTab = 1
+
+-- | The neural CPU's learning and weights.
+neuralTab :: Int
+neuralTab = 3
 
 -- | Shown after a replay.
 recordsTab :: Int
 recordsTab = 5
+
+-- | The number of the tab that is open.
+openTab :: Effect Int
+openTab = do
+  open <- filterA (\k -> byId (Id.tabPanel k) >>= map not <<< isHidden) (range 0 (tabs - 1))
+  pure (fromMaybe 0 (head open))
 
 -- | Show one tab of the settings.
 showTab :: Int -> Effect Unit
@@ -256,4 +270,4 @@ placeSettings :: Boolean -> Effect Unit
 placeSettings paused = do
   host <- byId (if paused then Id.pauseSlot else Id.setupSlot)
   byId Id.settings >>= appendTo host
-  showTab (if paused then gameTab else matchTab)
+  showTab (if paused then settingsTab else matchTab)

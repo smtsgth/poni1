@@ -1,11 +1,12 @@
 -- | Sharing between devices, through a secret gist (`FFI.Gist`). Once a token is typed in,
 -- | records and settings are shared by themselves: records are merged, and of the settings those
--- | changed later win. Weights are sent, received or deleted as chosen.
+-- | changed later win. Both can be sent and received by hand too; weights only so, as chosen.
+-- | Also here: saving everything to a file and restoring it.
 module Jelly.Share (wireShare) where
 
 import Prelude
 
-import Data.Array (any, delete, elem, filter, filterA, find, head, length, nubByEq, null, snoc, (..))
+import Data.Array (any, delete, elem, filter, find, length, nubByEq, null, snoc)
 import Data.Either (Either(..), either)
 import Data.Foldable (for_)
 import Data.Int (fromString)
@@ -34,9 +35,43 @@ import Jelly.Practice (keep, useBrain)
 import Jelly.Records as Records
 import Jelly.Settings as S
 import Jelly.Text as T
-import Jelly.View (showTab, tabs)
+import Jelly.View (neuralTab, openTab, settingsTab, showTab)
 import Jelly.Widgets (choose)
 import Promise.Aff (toAffE)
+
+-- ---- what is stored under which name ----
+
+-- | The token.
+tokenKey :: String
+tokenKey = "gist-token"
+
+-- | The settings as last looked at, when they last became so, and that time as last shared
+-- | (see `observeSettings`). `atKey` is the time's name in the gist too.
+seenKey :: String
+seenKey = "settings-seen"
+
+atKey :: String
+atKey = "settings-at"
+
+pushedKey :: String
+pushedKey = "settings-pushed"
+
+-- | A name for this device, under which its totals are shared.
+deviceKey :: String
+deviceKey = "device-id"
+
+-- | Which tab to come back to over a fresh start of the page, and whether it follows a restore.
+reopenKey :: String
+reopenKey = "share-reopen"
+
+restoredKey :: String
+restoredKey = "restored"
+
+-- | The name in a backup that says it is one.
+backupMark :: String
+backupMark = "backup"
+
+-- ---- the bar at the foot of the setup screen ----
 
 -- | The token, typed once on each device and kept in its browser; the buttons for the weights,
 -- | and for settings and records; and the sharing of records and settings by themselves: at once,
@@ -74,13 +109,12 @@ wireShare app redrawRecords = do
     D.after 100 (say (if restored == "" then T.settingsReceived else T.restored))
   share app redrawRecords auto true
   D.every syncEveryMs (share app redrawRecords auto false)
-  where
-  tokenKey = "gist-token"
 
 -- | What the sharing by itself remembers: whether it is at work, when it last failed, and the
 -- | records as they were when last shared.
 type Auto = { busy :: Ref Boolean, failedAt :: Ref Number, records :: Ref String }
 
+-- | As at the start: idle, never failed, nothing shared.
 newAuto :: Effect Auto
 newAuto = { busy: _, failedAt: _, records: _ } <$> Ref.new false <*> Ref.new 0.0 <*> Ref.new ""
 
@@ -119,10 +153,6 @@ share app redrawRecords auto whole = do
             say (failed e)
           Right _ -> pure unit
 
--- | The tab with the game's settings, where the token and the buttons for sharing are.
-settingsTab :: Int
-settingsTab = 1
-
 -- | By hand: this device's settings replace those in the gist, and the records are merged.
 sendAll :: App -> String -> Aff String
 sendAll app token = do
@@ -132,8 +162,7 @@ sendAll app token = do
     now <- D.nowMs
     D.storeSet atKey (show now)
     observeSettings
-  put token T.gistSettings (pack (M.insert atKey (show here.at) (unpack here.texts)))
-  liftEffect (D.storeSet pushedKey (show here.at))
+  putSettings token here
   pure T.sentAll
 
 -- | By hand: the settings in the gist replace those here, whichever were changed later, and the
@@ -200,26 +229,8 @@ wireBackup = do
 -- | What goes into a backup: all but the token, which is a secret, what sharing notes about
 -- | itself, and the time of the last clearing, which must not go back.
 backedUp :: String -> Boolean
-backedUp k = k /= backupMark && not (elem k [ "gist-token", "settings-seen", "settings-at", "settings-pushed", "records-cleared", reopenKey, restoredKey ])
+backedUp k = k /= backupMark && not (elem k [ tokenKey, seenKey, atKey, pushedKey, Records.clearedKey, reopenKey, restoredKey ])
   && not (isJust (stripPrefix (Pattern "others-") k))
-
--- | The name in a backup that says it is one.
-backupMark :: String
-backupMark = "backup"
-
--- | Notes, over the fresh start, that it follows a restore.
-restoredKey :: String
-restoredKey = "restored"
-
--- | The number of the tab that is open.
-openTab :: Effect Int
-openTab = do
-  open <- filterA (\k -> D.byId (Id.tabPanel k) >>= map not <<< D.isHidden) (0 .. (tabs - 1))
-  pure (fromMaybe 0 (head open))
-
--- | Where the tab to come back to is noted.
-reopenKey :: String
-reopenKey = "share-reopen"
 
 -- | Do something with the gist for a press of `el`: it needs a token, `el` cannot be pressed
 -- | again meanwhile, and the message says how it went (`act` gives the words).
@@ -258,6 +269,9 @@ sharedWeights token = F.parseBrains <$> get token T.gistFile
 -- | Weights as the list to choose from shows them.
 type Choosable = { name :: String, games :: Int }
 
+choosable :: F.Brain -> Choosable
+choosable b = { name: b.name, games: b.games }
+
 -- | What can be done with chosen weights.
 data Offer = Send | Receive | Delete
 
@@ -273,7 +287,7 @@ offerWeights app offer = withToken \token -> do
       keep app identity
       m <- Ref.read app.brain
       own <- ownWeights
-      list (map (\b -> { name: b.name, games: b.games }) own) [ m.name ] T.weightsSend sendWeights
+      list (map choosable own) [ m.name ] T.weightsSend sendWeights
     Receive -> fromGist token T.weightsReceive (receiveWeights app)
     Delete -> fromGist token T.weightsDelete deleteWeights
   where
@@ -285,7 +299,7 @@ offerWeights app offer = withToken \token -> do
         Left e -> say (failed e)
         Right there -> do
           say ""
-          list (map (\b -> { name: b.name, games: b.games }) there) [] word act
+          list (map choosable there) [] word act
   list :: Array Choosable -> Array String -> String -> (Array String -> String -> Aff String) -> Effect Unit
   list weights first word act = do
     host <- D.byId Id.sharePick
@@ -347,10 +361,6 @@ receiveWeights app names token = do
   liftEffect (receive app got)
   pure (T.weightsReceived (length got))
 
--- | The tab of the neural CPU's weights.
-neuralTab :: Int
-neuralTab = 3
-
 -- | All the files the game keeps in its gist.
 files :: Array String
 files = [ T.gistFile, T.gistRecords, T.gistSettings ]
@@ -359,6 +369,7 @@ files = [ T.gistFile, T.gistRecords, T.gistSettings ]
 get :: String -> String -> Aff String
 get token name = toAffE (Gist.getFile token files name)
 
+-- | Write one of the files.
 put :: String -> String -> String -> Aff Unit
 put token name text = toAffE (Gist.putFile token files name text)
 
@@ -366,6 +377,7 @@ put token name text = toAffE (Gist.putFile token files name text)
 unpack :: String -> M.Map String String
 unpack = M.fromFoldable <<< map (\x -> Tuple x.name x.text) <<< Gist.readTexts
 
+-- | The map as the text of a file.
 pack :: M.Map String String -> String
 pack m = Gist.writeTexts (map (\(Tuple name text) -> { name, text }) (M.toUnfoldable m))
 
@@ -404,14 +416,12 @@ syncRecords app token = do
 
 -- | A name for this device, made up the first time.
 deviceName :: Effect String
-deviceName = D.storeGet key "" >>= case _ of
+deviceName = D.storeGet deviceKey "" >>= case _ of
   "" -> do
     name <- show <$> randomInt 1 2000000000
-    D.storeSet key name
+    D.storeSet deviceKey name
     pure name
   name -> pure name
-  where
-  key = "device-id"
 
 -- ---- the settings ----
 -- What is stored about them here: the settings as last looked at, when they last became so
@@ -433,6 +443,12 @@ observeSettings = do
     D.storeSet atKey (show now)
     pure { texts, at: now }
 
+-- | Put the settings here in the gist, with when they became so.
+putSettings :: String -> { texts :: String, at :: Number } -> Aff Unit
+putSettings token here = do
+  put token T.gistSettings (pack (M.insert atKey (show here.at) (unpack here.texts)))
+  liftEffect (D.storeSet pushedKey (show here.at))
+
 -- | Of the settings here and in the gist, those changed later replace the others. They are only
 -- | taken over at the start (`take`), and not while a game or practice runs, as the page starts
 -- | afresh with them.
@@ -452,16 +468,5 @@ syncSettings app token take = do
       when (take && not (running || training || isJust watching)) do
         takeSettings theirs at
     Just at | at >= here.at -> liftEffect (D.storeSet pushedKey (show here.at))
-    _ -> do
-      put token T.gistSettings (pack (M.insert atKey (show here.at) (unpack here.texts)))
-      liftEffect (D.storeSet pushedKey (show here.at))
+    _ -> putSettings token here
 
--- | Under these names the above is stored; `atKey` is its name in the gist too.
-seenKey :: String
-seenKey = "settings-seen"
-
-atKey :: String
-atKey = "settings-at"
-
-pushedKey :: String
-pushedKey = "settings-pushed"

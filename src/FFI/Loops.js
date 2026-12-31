@@ -1,7 +1,9 @@
 // Loops that run very many times: see Loops.purs for what each function answers.
 // The bytes that a base64 text stands for.
 const bytes = text => Uint8Array.from(atob(text), c => c.charCodeAt(0)).buffer;
+// as an ArrayBuffer, for the sound files
 export const base64Bytes = text => () => bytes(text);
+// as 32-bit numbers, for the networks that come with the game
 export const floats = text => Array.from(new Float32Array(bytes(text)));
 
 // One layer: `inputs` to `out` units, weights at `w[at]` (all of one input's together), offsets after them.
@@ -17,6 +19,7 @@ const layer = (leak, w, at, inputs, out) => {
   return sums.map(s => (s > 0 ? s : leak * s));
 };
 
+// A network of two hidden layers and one output, run on `inputs`.
 export const layers = leak => w => hidden1 => hidden2 => inputs => {
   // the weights lie one layer after the other in `w`: skip what the layers before have used
   const first = layer(leak, w, 0, inputs, hidden1);
@@ -173,6 +176,7 @@ const grow = (a, b, c, ma, mb, mc) => {
     a = na; b = nb; c = nc;
   }
 };
+// The same for the planes as PureScript holds them.
 export const flood = seed => mask => grow(seed.a, seed.b, seed.c, mask.a, mask.b, mask.c);
 
 // Which cells have three neighbours of their colour at least (`three`), and which two (`two`),
@@ -180,6 +184,8 @@ export const flood = seed => mask => grow(seed.a, seed.b, seed.c, mask.a, mask.b
 const three = (u, d, l, r) => (u & d & (l | r)) | (l & r & (u | d));
 const two = (u, d, l, r) => (u & d) | (l & r) | ((u | d) & (l | r));
 
+// The cells of the colour's plane `m` that are in groups of four or more. Rather than filling
+// from every cell, it fills only from where such a group must have a cell.
 export const vanishing = m => {
   const { a, b, c } = m;
   const ua = a & (a << 1) & ALL, ub = b & (b << 1) & ALL, uc = c & (c << 1) & ALL;
@@ -207,4 +213,5 @@ const squeeze = (v, gone) => {
 };
 const squeezeTwo = (v, gone) => gone === 0 ? v
   : squeeze(v & 0xFFFF, gone & 0xFFFF) | (squeeze(v >>> 16, gone >>> 16) << 16);
+// A whole plane without the cells of `gone`.
 export const squeezeP = m => gone => ({ a: squeezeTwo(m.a, gone.a), b: squeezeTwo(m.b, gone.b), c: squeezeTwo(m.c, gone.c) });

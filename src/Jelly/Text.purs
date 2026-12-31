@@ -686,9 +686,10 @@ foreign import notBackup :: String
 -- | How hard the neural and tactics CPUs think, by the setting: the named ones, and the count
 -- | of placements read ahead between them.
 thinkName :: Int -> String
-thinkName n = fromMaybe (fill patterns.thinkCount [ num "n" n ]) (lookup n named >>= (thinkNames !! _))
-  where
-  named = [ Tuple thinkLight 0, Tuple thinkBest 1 ]
+thinkName n
+  | n == thinkLight = fromMaybe "" (thinkNames !! 0)
+  | n == thinkBest = fromMaybe "" (thinkNames !! 1)
+  | otherwise = fill patterns.thinkCount [ num "n" n ]
 
 -- | Those words.
 foreign import thinkNames :: Array String

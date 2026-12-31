@@ -15,6 +15,7 @@ export const keepAwake = () => {
   if (release || !navigator.locks) return;
   navigator.locks.request("neural-practice", () => new Promise(done => { release = done; })).catch(() => {});
 };
+// (nothing to do if none is held)
 export const letSleep = () => { if (release) { release(); release = null; } };
 
 // The date and time of a record, such as "12/27 09:05".

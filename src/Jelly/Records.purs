@@ -8,7 +8,7 @@ module Jelly.Records
   ( Move, Patch, BoardLog, Replay, Entry, Totals, Records
   , Who(..), Played, Category, categories, ranking
   , emptyTotals, load, add, hasReplay, loadReplay
-  , shown, merge, export, saveOthers, clear, clearedAt, stamp
+  , shown, merge, export, saveOthers, clear, clearedAt, clearedKey, stamp
   ) where
 
 import Prelude

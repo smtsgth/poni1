@@ -42,7 +42,7 @@ wireControls :: App -> Settings -> Effect Unit
 wireControls app set = do
   g <- Ref.read app.g
   wireSetup app g
-  wireSpeeds app g
+  wireGame app g
   followScores app
   wireBackgrounds app g
   wireSound app set
@@ -231,9 +231,9 @@ followScores app = follow app look \{ chain, high } -> do
       , high: if g.players == 1 then max g.hi (maybe 0 _.score first) else g.hi
       }
 
--- | The dots on the board, the speed of the game, and how the CPUs act.
-wireSpeeds :: App -> G -> Effect Unit
-wireSpeeds app g = do
+-- | The settings of the game (dots and times) and those that hold for every CPU.
+wireGame :: App -> G -> Effect Unit
+wireGame app g = do
   segment [ Tuple Id.gridOn true, Tuple Id.gridOff false ] g.grid \on -> do
     choose @"grid" app S.gridChoice on
     -- a paused game is not drawn each frame, so show the change now
@@ -256,6 +256,39 @@ wireSpeeds app g = do
   segment [ Tuple Id.quickOn false, Tuple Id.quickOff true ] g.quick (choose @"quick" app S.quickChoice)
   where
   inSeconds ms = T.seconds (Number.round (ms / 10.0) / 100.0)
+
+-- | Give a slider its "?" after its name; the explanation also shows while it is moved.
+explainSlider :: String -> String -> T.Words -> Effect Unit
+explainSlider titleId sliderId' words = do
+  help <- helpButton words
+  D.byId titleId >>= \title -> D.appendTo title help
+  D.byId sliderId' >>= \el -> D.onHeldSlider el (showBubble help words.hint) hideBubble
+
+-- | The slider for how hard the CPUs think, and beside its value the button for the strongest
+-- | way, the teacher's: while that is pressed the slider rests, keeping its place.
+wireThink :: App -> Int -> Effect Unit
+wireThink app now = do
+  kept <- if now == thinkBest then S.get S.thinkKeptChoice else pure now
+  place <- Ref.new kept
+  best <- Ref.new (now == thinkBest)
+  slider <- D.byId Id.thinkSlider
+  label <- D.byId Id.thinkLabel
+  let
+    set = choose @"think" app S.thinkChoice
+    shown on = do
+      at <- Ref.read place
+      D.setPressedId Id.thinkBestButton on
+      D.setDisabled slider on
+      D.setText label (T.thinkName (if on then thinkBest else at))
+  wholeSliderId Id.thinkSlider Id.thinkLabel
+    { range: wholeRange thinkLight (thinkBest - 1), start: kept, say: T.thinkName, move: \n -> Ref.write n place *> S.save S.thinkKeptChoice n *> set n }
+  shown (now == thinkBest)
+  D.onClickId Id.thinkBestButton do
+    on <- Ref.modify not best
+    at <- Ref.read place
+    S.save S.thinkKeptChoice at
+    set (if on then thinkBest else at)
+    shown on
 
 -- | The board's pattern (or another one with each game) and the picture behind the page.
 wireBackgrounds :: App -> G -> Effect Unit
@@ -313,36 +346,3 @@ wireSound app set = do
   minutes sec =
     let t = round sec
     in show (t / 60) <> ":" <> (if t `mod` 60 < 10 then "0" else "") <> show (t `mod` 60)
-
--- | Give a slider its "?" after its name; the explanation also shows while it is moved.
-explainSlider :: String -> String -> T.Words -> Effect Unit
-explainSlider titleId sliderId' words = do
-  help <- helpButton words
-  D.byId titleId >>= \title -> D.appendTo title help
-  D.byId sliderId' >>= \el -> D.onHeldSlider el (showBubble help words.hint) hideBubble
-
--- | The slider for how hard the CPUs think, and beside its value the button for the strongest
--- | way, the teacher's: while that is pressed the slider rests, keeping its place.
-wireThink :: App -> Int -> Effect Unit
-wireThink app now = do
-  kept <- if now == thinkBest then S.get S.thinkKeptChoice else pure now
-  place <- Ref.new kept
-  best <- Ref.new (now == thinkBest)
-  slider <- D.byId Id.thinkSlider
-  label <- D.byId Id.thinkLabel
-  let
-    set = choose @"think" app S.thinkChoice
-    shown on = do
-      at <- Ref.read place
-      D.setPressedId Id.thinkBestButton on
-      D.setDisabled slider on
-      D.setText label (T.thinkName (if on then thinkBest else at))
-  wholeSliderId Id.thinkSlider Id.thinkLabel
-    { range: wholeRange thinkLight (thinkBest - 1), start: kept, say: T.thinkName, move: \n -> Ref.write n place *> S.save S.thinkKeptChoice n *> set n }
-  shown (now == thinkBest)
-  D.onClickId Id.thinkBestButton do
-    on <- Ref.modify not best
-    at <- Ref.read place
-    S.save S.thinkKeptChoice at
-    set (if on then thinkBest else at)
-    shown on

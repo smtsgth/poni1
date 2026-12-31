@@ -42,6 +42,7 @@ const saveFile = (name, blob) => {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
+// Save a text under a file name.
 export const download = name => text => () => saveFile(name, new Blob([text], { type: "application/json" }));
 // --- inside the app: the same safetensors, as base64 text, in exact 64-bit numbers ---
 // Bytes as text. They go in pieces, as a function can be given only so many arguments at once.
@@ -50,10 +51,12 @@ const toBase64 = bytes => {
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
   return btoa(s);
 };
+// And back.
 const fromBase64 = text => Uint8Array.from(atob(text), c => c.charCodeAt(0));
 // 64-bit numbers here, so that learning goes on from exactly where it stood.
 export const brainBase64 = b => toBase64(safetensors([b], false, true));
 export const parseBase64 = text => { try { return fromSafetensors(fromBase64(text).buffer); } catch (e) { return []; } };
+// The same for the bytes of a safetensors file.
 export const downloadBytes = name => bytes => () => saveFile(name, new Blob([bytes], { type: "application/octet-stream" }));
 // --- safetensors: 8-byte header size, a JSON header, then raw little-endian numbers ---
 const enc = new TextEncoder();
@@ -140,33 +143,26 @@ const fromSafetensors = buffer => {
     }).filter(x => x);
   } catch (e) { return []; }
 };
-// A chosen file is JSON text or safetensors bytes; either way, hand over the brains in it.
-export const pickBrains = f => () => {
-  // a file chooser that is never put on the page: made, clicked and forgotten
+// Ask for one file of the kinds `accept` names and hand it to `use`. The chooser is never put
+// on the page: made, clicked and forgotten.
+const chooseFile = (accept, use) => {
   const input = document.createElement("input");
   input.type = "file";
-  input.accept = ".json,.safetensors,application/json";
+  input.accept = accept;
   input.onchange = () => {
     const file = input.files && input.files[0];
-    if (!file) return;
-    file.arrayBuffer().then(buffer => {
-      // JSON begins with { or [ (after any blanks); a safetensors file with the header's length.
-      const first = new Uint8Array(buffer).find(c => c > 32);
-      const brains = first === 123 || first === 91 ? parseBrains(new TextDecoder().decode(buffer)) : fromSafetensors(buffer);
-      f(brains)();
-    });
+    if (file) use(file);
   };
   input.click();
 };
+// A chosen file is JSON text or safetensors bytes; either way, hand over the brains in it.
+export const pickBrains = f => () => chooseFile(".json,.safetensors,application/json", file =>
+  file.arrayBuffer().then(buffer => {
+    // JSON begins with { or [ (after any blanks); a safetensors file with the header's length.
+    const first = new Uint8Array(buffer).find(c => c > 32);
+    const brains = first === 123 || first === 91 ? parseBrains(new TextDecoder().decode(buffer)) : fromSafetensors(buffer);
+    f(brains)();
+  }));
 
 // Let a file be chosen and hand over its text.
-export const pickText = f => () => {
-  const input = document.createElement("input");
-  input.type = "file";
-  input.accept = ".json,application/json";
-  input.onchange = () => {
-    const file = input.files && input.files[0];
-    if (file) file.text().then(text => f(text)());
-  };
-  input.click();
-};
+export const pickText = f => () => chooseFile(".json,application/json", file => file.text().then(text => f(text)()));
