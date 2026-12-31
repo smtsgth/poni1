@@ -105,7 +105,13 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--focus);outline
 #panel2 .nnbox{gap:4px}
 /* the cards of the CPUs: close set, so that the settings of all of them fit under the slots */
 #panel2 .knobs{row-gap:2px}
-#panel2 .knob .set{min-height:24px}
+#panel2 .knob .set{min-height:28px}
+/* (the sliders of a row stand level, however many lines their names take) */
+#panel2 .knob{display:flex;flex-direction:column}
+#panel2 .knob>:is(input,.pick:last-child){margin-top:auto}
+#panel2 .knob>.pick:last-child{margin-bottom:-2px}
+#cpuall .knob>.set{margin-top:auto}
+#panel2 #cpuall .knob>input{margin-top:0}
 #panel2 .knob input{min-height:20px}
 #panel2 #cpuall{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
 #panel2 #cpuall .knob{white-space:normal}
