@@ -21,7 +21,7 @@ import Effect.Ref as Ref
 import FFI.Files as F
 import FFI.Worker (cores)
 import Jelly.App (App, G, follow, loadSets, seatsInPlay)
-import Jelly.Brains (brainsList, builtinId, defaultName, deleteSlot, fromFile, newBrain, nextId, saveLearn, saveSlot, slots)
+import Jelly.Brains (brainsList, builtinId, defaultName, deleteSlot, fromFile, newBrain, saveLearn, slots)
 import Jelly.Config (Traits, brainNameMax, cpuSlotNameMax, cpuSlots, gamesPerTen, gamesRange, gamesStart, imitateGamesMax, maxPlayers, maxWorkers, neuralLevel, ordinaryTraits, practiceSizeMin, usualLevel)
 import Jelly.Core (changeAt)
 import Jelly.Dom as D
@@ -173,7 +173,6 @@ wireNeural app = do
   wireTrainer app
   wireSlots app
   wireFiles app
-  wireSync app
   followBrain app
 
 -- | Show the weights in use on their card and the state of its buttons; while practice runs,
@@ -193,7 +192,7 @@ followBrain app = follow app look \{ id: current, name, games, learn, training, 
   D.byId Id.nnName >>= (_ `D.setValue` name)
   -- during practice only stopping it is offered; the built-in weights have no name to change and
   -- cannot be deleted or reset
-  for_ [ Id.nnSlot, Id.nnNew, Id.nnCopy, Id.nnFiles, Id.nnShare, Id.nnTrain, Id.nnImitate, Id.nnCount, Id.nnAtOnce, Id.nnPracticeSizes ] \id -> D.setHiddenId id training
+  for_ [ Id.nnSlot, Id.nnNew, Id.nnCopy, Id.nnFiles, Id.share, Id.nnTrain, Id.nnImitate, Id.nnCount, Id.nnAtOnce, Id.nnPracticeSizes ] \id -> D.setHiddenId id training
   for_ [ Id.nnName, Id.nnDelete, Id.nnReset ] \id -> D.setHiddenId id (training || fixed)
   for_ [ Id.nnLive, Id.nnStop ] \id -> D.setHiddenId id (not training)
   where
@@ -311,51 +310,6 @@ wireFiles app = do
       for_ brains \b -> addBrain app \id ->
         { id, name: if b.name == "" then defaultName id else b.name, net: b.net, games: b.games, learn: false }
       progress (T.loadedWeights (length brains))
-
--- | Share the saved weights with the other devices (`F.syncGist`). The token is kept in this
--- | browser, so it is typed only once on each device.
-wireSync :: App -> Effect Unit
-wireSync app = do
-  D.byId Id.nnToken >>= \el -> do
-    D.storeGet tokenKey "" >>= D.setValue el
-    D.onChange el (D.storeSet tokenKey)
-  D.byId Id.nnSync >>= \button -> D.onClick button do
-    token <- D.byId Id.nnToken >>= D.getValue
-    if token == "" then progress T.syncNoToken
-    else do
-      D.setDisabled button true
-      progress T.syncing
-      -- what the brain on the card has learned since it was last stored goes too
-      keep app identity
-      here <- brainsList
-      F.syncGist T.gistFile token here
-        ( \r -> do
-            incoming <- receive app (fromFile r.incoming)
-            D.setDisabled button false
-            progress (T.synced { got: incoming, sent: r.sent })
-        )
-        \status -> do
-          D.setDisabled button false
-          progress case status of
-            0 -> T.syncOffline
-            401 -> T.syncBadToken
-            403 -> T.syncBadToken
-            404 -> T.syncBadToken
-            _ -> T.syncFailed
-  where
-  tokenKey = "gist-token"
-
--- | Store weights that came from another device: over the stored ones of the same name, or under
--- | a new number. The one in use stays in use. Gives how many there were.
-receive :: App -> Array F.Brain -> Effect Int
-receive app brains = do
-  for_ brains \b -> do
-    stored <- slots
-    id <- maybe nextId (pure <<< _.id) (find (\s -> s.id /= builtinId && s.name == b.name) stored)
-    saveSlot { id, name: b.name, net: b.net, games: b.games, learn: false }
-    m <- Ref.read app.brain
-    when (m.id == id) (useBrain app id)
-  pure (length brains)
 
 -- | The forms a weight file can be saved in: JSON, or safetensors in 64-bit numbers (true) or
 -- | 32-bit ones.

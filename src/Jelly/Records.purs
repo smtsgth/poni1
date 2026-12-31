@@ -8,17 +8,21 @@ module Jelly.Records
   ( Move, Patch, BoardLog, Replay, Entry, Totals, Records
   , Who(..), Played, Category, categories, ranking
   , emptyTotals, load, add, hasReplay, loadReplay
+  , shown, merge, export, saveOthers
   ) where
 
 import Prelude
 
 import Data.Array as Array
-import Data.Array (any, concatMap, drop, elem, filter, foldl, mapMaybe, mapWithIndex, nub, null, sort, sortBy, take, uncons, zipWith, (!!), (..))
-import Data.Foldable (for_)
+import Data.Array (any, concatMap, drop, elem, filter, find, foldl, head, mapMaybe, mapWithIndex, nub, null, sort, sortBy, take, uncons, zipWith, (!!), (..))
+import Data.Foldable (foldM, for_)
+import Data.Map as M
 import Data.Int (fromString)
-import Data.Maybe (Maybe(..), fromMaybe)
+import Data.Maybe (Maybe(..), fromMaybe, isNothing, maybe)
 import Data.String (Pattern(..), Replacement(..), joinWith, replaceAll, split)
 import Data.String as String
+import Data.Traversable (for)
+import Data.Tuple (Tuple(..))
 import Effect (Effect)
 import Jelly.Config (chainCounts, rankingSize, replayBudget)
 import Jelly.Dom (storeGet, storeRemove, storeSet)
@@ -115,46 +119,157 @@ add new replay = do
     id = max oldPeople.next oldCpus.next
     people = include id new.people oldPeople
     cpus = include id new.cpus oldCpus
+  keep { people: oldPeople, cpus: oldCpus } { people, cpus }
+    (if null new.people.entries && null new.cpus.entries then M.empty else M.singleton id (writeReplay (replay { id = id })))
+
+-- | The records of both kinds.
+type Both = { people :: Records, cpus :: Records }
+
+-- | Store both lists and the replays `new` (by game number) in place of `old`: as many replays
+-- | as there is room for, and none for a game that has dropped off every list.
+keep :: Both -> Both -> M.Map Int String -> Effect Unit
+keep old both new = do
+  let
     -- in the order they stay in while there is room: people's games, then those of CPUs alone,
     -- the newest first
-    kept = nub (newest people <> newest cpus)
+    kept = nub (newest both.people <> newest both.cpus)
   -- make room first, so that the lists themselves are always stored
-  for_ (newest oldPeople <> newest oldCpus) \i -> unless (i `elem` kept) $ storeRemove (replayKey i)
-  unless (null new.people.entries) $ storeSet (recordsKey People) (write people)
-  unless (null new.cpus.entries) $ storeSet (recordsKey Cpus) (write cpus)
-  let text = writeReplay (replay { id = id })
-  fits <- trim id (String.length text) replayBudget kept
-  when fits $ storeSet (replayKey id) text
+  for_ (newest old.people <> newest old.cpus) \i -> unless (i `elem` kept) $ storeRemove (replayKey i)
+  fitting <- fit replayBudget kept
+  unless (null both.people.entries) $ storeSet (recordsKey People) (write both.people)
+  unless (null both.cpus.entries) $ storeSet (recordsKey Cpus) (write both.cpus)
+  for_ fitting \i -> for_ (M.lookup i new) (storeSet (replayKey i))
   where
   newest r = Array.reverse (sort (nub (map _.replay r.entries)))
-  -- the replays that no longer fit are thrown away; says whether there is room for the new one
-  trim id size room list = case uncons list of
-    Nothing -> pure false
+  -- the replays that no longer fit are thrown away; gives the games whose replay does
+  fit room list = case uncons list of
+    Nothing -> pure []
     Just { head: i, tail } -> do
-      n <- if i == id then pure size else String.length <$> storeGet (replayKey i) ""
-      let fits = n <= room
-      unless (fits || i == id) $ storeRemove (replayKey i)
-      rest <- trim id size (if fits then room - n else room) tail
-      pure (if i == id then fits else rest)
+      n <- String.length <$> maybe (storeGet (replayKey i) "") pure (M.lookup i new)
+      if n <= room then Array.cons i <$> fit (room - n) tail
+      else storeRemove (replayKey i) *> fit room tail
 
 -- | The records with one more game, number `id`, in them: only what is among the best stays
 -- | in the list. (A game that had no such board changes nothing.)
 include :: Int -> Played -> Records -> Records
 include id new old
   | null new.entries = old
-  | otherwise = { totals: foldl tally played new.entries, entries: filter isBest entries, next: id + 1 }
+  | otherwise = { totals: foldl tally played new.entries, entries: onlyBest entries, next: id + 1 }
   where
   -- the totals count every game; the entries only stay if some list still shows them
   t = old.totals
   played = t { games = t.games + 1, chains = zipWith (+) t.chains new.chains }
   entries = old.entries <> map (_ { replay = id }) new.entries
-  best = concatMap (\c -> ranking c entries) categories
-  isBest e = any (\o -> o.replay == e.replay && o.board == e.board) best
   -- the totals with one board's entry added
   tally sum e = sum
     { wins = sum.wins + (if e.result > 0 then 1 else 0), losses = sum.losses + (if e.result < 0 then 1 else 0)
     , popped = sum.popped + e.popped, sent = sum.sent + e.sent, clears = sum.clears + e.clears, secs = sum.secs + e.secs
     }
+
+-- | The entries that some list still shows.
+onlyBest :: Array Entry -> Array Entry
+onlyBest entries = filter (\e -> any (\o -> o.replay == e.replay && o.board == e.board) best) entries
+  where
+  best = concatMap (\c -> ranking c entries) categories
+
+-- ---- shared between devices ----
+-- What is shared is a set of named texts, much like the storage itself: the two lists under
+-- their keys, the replays under theirs, and each device's totals under a key with its name, so
+-- that no game is counted twice.
+
+-- | The records with the totals of the other devices added: what is shown.
+shown :: Who -> Effect Records
+shown who = do
+  mine <- load who
+  others <- read <$> storeGet (othersKey who) ""
+  pure mine { totals = plus mine.totals others.totals }
+
+-- | Where the sum of the other devices' totals is stored.
+othersKey :: Who -> String
+othersKey who = "others-" <> recordsKey who
+
+-- | What the shared name of a device's totals begins with.
+totalsPrefix :: Who -> String
+totalsPrefix who = "totals:" <> recordsKey who <> ":"
+
+-- | Two totals added up.
+plus :: Totals -> Totals -> Totals
+plus a b =
+  { games: a.games + b.games, wins: a.wins + b.wins, losses: a.losses + b.losses, popped: a.popped + b.popped
+  , sent: a.sent + b.sent, clears: a.clears + b.clears, secs: a.secs + b.secs, chains: zipWith (+) a.chains b.chains
+  }
+
+-- | Store what the devices other than `device` have added up.
+saveOthers :: String -> M.Map String String -> Effect Unit
+saveOthers device there = for_ [ People, Cpus ] \who -> do
+  let
+    theirs = M.filterKeys (\k -> String.indexOf (Pattern (totalsPrefix who)) k == Just 0 && k /= totalsPrefix who <> device) there
+    sum' = foldl (\t text -> plus t (read text).totals) emptyTotals (Array.fromFoldable (M.values theirs))
+  storeSet (othersKey who) (write { totals: sum', entries: [], next: 1 })
+
+-- | Take the games of the shared records into the ones here; gives how many were new. A game
+-- | that is here already is told by a board with the same results, whatever its number.
+merge :: M.Map String String -> Effect Int
+merge there = do
+  people <- load People
+  cpus <- load Cpus
+  let
+    old = { people, cpus }
+    theirs = { people: read (text (recordsKey People)), cpus: read (text (recordsKey Cpus)) }
+    games = nub (map _.replay (theirs.people.entries <> theirs.cpus.entries))
+    all = foldl (take1 old theirs) { people, cpus, new: [], added: 0 } games
+    next = max all.people.next all.cpus.next
+    both =
+      { people: all.people { entries = onlyBest all.people.entries, next = next }
+      , cpus: all.cpus { entries = onlyBest all.cpus.entries, next = next }
+      }
+  -- the replays that are not here yet
+  new <- foldM
+    ( \m g -> do
+        mine <- storeGet (replayKey g.to) ""
+        pure case readReplay (text (replayKey g.from)) of
+          Just r | mine == "" -> M.insert g.to (writeReplay (r { id = g.to })) m
+          _ -> m
+    )
+    M.empty
+    all.new
+  keep old both new
+  pure all.added
+  where
+  text k = fromMaybe "" (M.lookup k there)
+  take1 old theirs acc from =
+    let
+      of' r = filter (\e -> e.replay == from) r.entries
+      same mine e = map _.replay (find (\m -> m { replay = 0 } == e { replay = 0 }) mine)
+      found = head (mapMaybe (same old.people.entries) (of' theirs.people) <> mapMaybe (same old.cpus.entries) (of' theirs.cpus))
+      to = fromMaybe (max acc.people.next acc.cpus.next) found
+      into r es = r
+        { next = max r.next (to + 1)
+        , entries = r.entries <> filter (\e -> not (any (\m -> m.replay == to && m.board == e.board) r.entries)) (map (_ { replay = to }) es)
+        }
+    in
+      { people: into acc.people (of' theirs.people), cpus: into acc.cpus (of' theirs.cpus)
+      , new: Array.snoc acc.new { from, to }, added: acc.added + (if isNothing found then 1 else 0)
+      }
+
+-- | What to share from here, `there` being what is shared so far (the other devices' totals
+-- | stay as they are).
+export :: String -> M.Map String String -> Effect (M.Map String String)
+export device there = do
+  people <- load People
+  cpus <- load Cpus
+  replays <- for (nub (map _.replay (people.entries <> cpus.entries))) \i ->
+    Tuple (replayKey i) <$> storeGet (replayKey i) ""
+  let
+    totals = M.filterKeys (\k -> String.indexOf (Pattern "totals:") k == Just 0) there
+    mine who r = Tuple (totalsPrefix who <> device) (write { totals: r.totals, entries: [], next: 1 })
+  pure $ M.union
+    ( M.fromFoldable
+        ( [ Tuple (recordsKey People) (write people), Tuple (recordsKey Cpus) (write cpus), mine People people, mine Cpus cpus ]
+            <> filter (\(Tuple _ t) -> t /= "") replays
+        )
+    )
+    totals
 
 -- | Whether a game's replay is still kept (the oldest go when there are too many).
 hasReplay :: Int -> Effect Boolean

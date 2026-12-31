@@ -417,14 +417,26 @@ nnLiveText = "nnlivetxt"
 nnLiveStop :: String
 nnLiveStop = "nnstop2"
 
--- | The row for sharing weights between devices, its token and its button.
-nnShare :: String
-nnShare = "nnshare"
+-- | The box for sharing between devices, its token, buttons and message.
+share :: String
+share = "share"
 
 -- | The GitHub token typed in.
-nnToken :: String
-nnToken = "nntoken"
+shareToken :: String
+shareToken = "sharetoken"
 
--- | Share now.
-nnSync :: String
-nnSync = "nnsync"
+-- | Merge weights and records.
+shareSync :: String
+shareSync = "sharesync"
+
+-- | Send the settings.
+shareSend :: String
+shareSend = "sharesend"
+
+-- | Receive the settings.
+shareReceive :: String
+shareReceive = "sharereceive"
+
+-- | How it went.
+shareMessage :: String
+shareMessage = "sharemsg"

@@ -159,53 +159,16 @@ export const pickBrains = f => () => {
   input.click();
 };
 
-// --- sharing through a gist: one secret gist of the token's owner holds the weights ----
-
-const api = "https://api.github.com";
-
-// A request to GitHub; what fails throws the status it was answered with (0: no answer).
-const ask = async (token, path, method, body) => {
-  let res;
-  try {
-    res = await fetch(api + path, {
-      method: method || "GET", cache: "no-store", body: body && JSON.stringify(body),
-      headers: { Authorization: "Bearer " + token, Accept: "application/vnd.github+json" },
-    });
-  } catch (e) { throw 0; }
-  if (!res.ok) throw res.status;
-  return res.json();
-};
-
-// The gist that has a file of that name, or null. The list comes a hundred at a time.
-const findGist = async (token, file) => {
-  for (let page = 1; page <= 10; page++) {
-    const list = await ask(token, "/gists?per_page=100&page=" + page);
-    const found = list.find(g => g.files && g.files[file]);
-    if (found) return found.id;
-    if (list.length < 100) break;
-  }
-  return null;
-};
-
-// The weights in that file. A long file is cut short in the answer and has to be fetched by
-// itself. A file that is no JSON must not be written over, so it counts as a failure.
-const readGist = async (token, id, file) => {
-  const f = (await ask(token, "/gists/" + id)).files[file];
-  let text = f.content;
-  try {
-    if (f.truncated) text = await (await fetch(f.raw_url, { cache: "no-store" })).text();
-    JSON.parse(text);
-  } catch (e) { throw 422; }
-  return parseBrains(text);
-};
-
 // Weights of one name are taken to be the same ones: the copy that has played more games wins,
-// and of equals the one here. `incoming` are those to store here, `sent` how many the gist gets.
-const merge = (there, here) => {
-  const all = new Map();
-  for (const b of there) if (!all.has(b.name) || b.games > all.get(b.name).games) all.set(b.name, b);
-  const mine = new Map();
-  for (const b of here) if (!mine.has(b.name) || b.games > mine.get(b.name).games) mine.set(b.name, b);
+// and of equals the one here. `incoming` are those to store here, `sent` how many of those here
+// are news to the others, and `all` what is to be shared.
+export const mergeBrains = there => here => {
+  const best = list => {
+    const m = new Map();
+    for (const b of list) if (!m.has(b.name) || b.games > m.get(b.name).games) m.set(b.name, b);
+    return m;
+  };
+  const all = best(there), mine = best(here);
   const incoming = [...all.values()].filter(b => !mine.has(b.name) || b.games > mine.get(b.name).games);
   let sent = 0;
   for (const b of mine.values()) if (!all.has(b.name) || b.games >= all.get(b.name).games) {
@@ -213,15 +176,4 @@ const merge = (there, here) => {
     all.set(b.name, b);
   }
   return { incoming, sent, all: [...all.values()] };
-};
-
-export const syncGist = file => token => here => done => failed => () => {
-  (async () => {
-    const id = await findGist(token, file);
-    const m = merge(id ? await readGist(token, id, file) : [], here);
-    const files = { [file]: { content: brainsJson(m.all) } };
-    if (!id) { if (m.all.length) await ask(token, "/gists", "POST", { public: false, files }); }
-    else if (m.sent) await ask(token, "/gists/" + id, "PATCH", { files });
-    return { incoming: m.incoming, sent: m.sent };
-  })().then(r => done(r)(), e => failed(typeof e === "number" ? e : 0)());
 };

@@ -12,7 +12,7 @@ module Jelly.Settings
   , randomThemeChoice, pageChoice, gridChoice
   , popChoice, dropChoice, quickChoice, waitChoice, thinkChoice, chainsChoice, alarmChoice
   , stylesChoice, currentStylesChoice, hasStyles, savedSets, slotChoice, slotNameChoice, Knob, Kind(..), knobs
-  , atOnceChoice, bgmChoice, volumeChoice, sfxVolumeChoice
+  , atOnceChoice, bgmChoice, volumeChoice, sfxVolumeChoice, sharedKeys
   ) where
 
 import Prelude
@@ -250,6 +250,21 @@ volumeChoice = amount "vol" volumeRange defaultVolume
 -- | The volume of the sound effects.
 sfxVolumeChoice :: Choice Number
 sfxVolumeChoice = amount "sfxvol" volumeRange defaultSfxVolume
+
+-- ---- what devices share ----
+
+-- | Where the settings that mean the same on every device are stored. Left out are the high
+-- | score (it goes with the records), what counts in this machine's numbers (the seats' weights)
+-- | and what suits this machine (practice side by side).
+sharedKeys :: Array String
+sharedKeys =
+  [ playersChoice.key, seatsChoice.key, seatSetsChoice.key, minChainChoice.key, themeChoice.key
+  , randomThemeChoice.key, pageChoice.key, gridChoice.key, popChoice.key, dropChoice.key, quickChoice.key
+  , waitChoice.key, thinkChoice.key, chainsChoice.key, alarmChoice.key, bgmChoice.key, volumeChoice.key
+  , sfxVolumeChoice.key, slotChoice.key, currentStylesChoice.key
+  ]
+    <> map (\n -> (stylesChoice n).key) (0 .. (cpuSlots - 1))
+    <> map (\n -> (slotNameChoice n).key) (0 .. (cpuSlots - 1))
 
 -- ---- how the ordinary CPUs play ----
 

@@ -423,6 +423,18 @@ foreign import deleted :: String
 -- | The name of the file in the gist that devices share weights through.
 foreign import gistFile :: String
 
+-- | The files for the records and the settings.
+foreign import gistRecords :: String
+
+-- | The settings' one.
+foreign import gistSettings :: String
+
+-- | After the settings were sent.
+foreign import settingsSent :: String
+
+-- | When there are none to receive.
+foreign import noSharedSettings :: String
+
 -- | Sharing: under way, and what can go wrong.
 foreign import syncing :: String
 
@@ -438,9 +450,9 @@ foreign import syncOffline :: String
 -- | Anything else.
 foreign import syncFailed :: String
 
--- | Done: how many weights came and went.
-synced :: { got :: Int, sent :: Int } -> String
-synced x = fill patterns.synced [ num "got" x.got, num "sent" x.sent ]
+-- | Done: how many weights came and went, and how many games were new.
+synced :: { got :: Int, sent :: Int, games :: Int } -> String
+synced x = fill patterns.synced [ num "got" x.got, num "sent" x.sent, num "games" x.games ]
 
 -- | After the weights of this name were saved to a file.
 savedFile :: String -> String

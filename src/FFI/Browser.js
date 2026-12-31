@@ -26,3 +26,6 @@ export const today = () => {
 // How far a wheel event turned, in pixels: some browsers count in lines (1) or pages (2) instead,
 // and `line` says how high a line is. (The web-uievents package misreads which it is.)
 export const wheelPixels = line => e => e.deltaY * (e.deltaMode === 0 ? 1 : line);
+
+// Start the page afresh.
+export const reload = () => location.reload();

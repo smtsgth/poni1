@@ -97,11 +97,6 @@
     <button id="nnsave">{{fileSave}}</button><button id="nnsaveall">{{fileSaveAll}}</button><button id="nnload">{{fileLoad}}</button>
   </div>
   <!-- How many practice games, and how many of them side by side. -->
-  <!-- The same weights on every device, through a secret gist on GitHub. -->
-  <div class="row" id="nnshare">
-    <input type="password" id="nntoken" autocomplete="off" placeholder="{{gistToken}}" aria-label="{{gistToken}}" title="{{gistNote}}">
-    <button id="nnsync" title="{{gistNote}}">{{gistSync}}</button>
-  </div>
   <label class="nncount" id="nncount">{{practiceGames}}<b id="nnnum"></b><input type="range" id="nnrange"></label>
   <label class="nncount" id="nnatonce">{{practiceAtOnce}}<b id="nnatoncev"></b><input type="range" id="nnatoncer"></label>
   <div class="row">
@@ -128,6 +123,12 @@
       <label>{{effectsVolume}}<input type="range" id="sfxvol"></label>
     </div>
     <div class="box"><label>{{pageBackground}}<select id="pagebg"></select></label><label>{{boardBackground}}<select id="bgsel"></select></label></div>
+</div>
+<!-- The same weights, records and settings on every device, through a secret gist on GitHub. -->
+<div class="box" id="share">
+  <div class="row"><input type="password" id="sharetoken" autocomplete="off" placeholder="{{gistToken}}" aria-label="{{gistToken}}" title="{{gistNote}}"><button type="button" id="sharesync" title="{{gistNote}}">{{gistSync}}</button></div>
+  <div class="row"><button type="button" id="sharesend">{{settingsSend}}</button><button type="button" id="sharereceive">{{settingsReceive}}</button></div>
+  <p id="sharemsg"></p>
 </div>
 <p class="credit">{{creditBefore}}<a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>{{creditBetween}}<a href="https://github.com/gleitz/midi-js-soundfonts">gleitz/midi-js-soundfonts</a>{{creditAfter}}</p>
 </section>

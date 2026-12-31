@@ -28,6 +28,7 @@ import Jelly.Look (tiles)
 import Jelly.Music as Music
 import Jelly.Players (Seat(..), controlsHelp, parseChoice, playerName)
 import Jelly.Records as Records
+import Jelly.Share (wireShare)
 import Jelly.Settings (Settings)
 import Jelly.Settings as S
 import Jelly.Sound as A
@@ -71,6 +72,7 @@ wireSetup app g = do
   wireSeatMenus app
   followNotes app
   wireRecords app
+  wireShare app
   for_ [ Id.pause, Id.resume ] \id -> D.onClickId id (togglePause app)
 
 -- | A row for each player, with the menus of the seat (`CpuCards.wireSeatMenus` fills them), and
@@ -156,7 +158,7 @@ wireRecords app = do
 -- | The best games of people or of CPUs by one measure, and the totals of all their games.
 renderRanking :: App -> Records.Who -> Records.Category -> Effect Unit
 renderRanking app who c = do
-  records <- Records.load who
+  records <- Records.shown who
   list <- D.byId Id.recordList
   D.clear list
   D.setAttr list "class" (if who == Records.Cpus then "named" else "")

@@ -5,7 +5,7 @@ module FFI.Files
   , brainBase64, parseBase64
   , brainBytes, brainsBytes
   , download, downloadBytes, pickBrains
-  , syncGist
+  , mergeBrains
   ) where
 
 import Prelude
@@ -53,14 +53,7 @@ foreign import downloadBytes :: String -> Bytes -> Effect Unit
 -- | Let the player choose a file (JSON or safetensors), then give the brains in it.
 foreign import pickBrains :: (Array Brain -> Effect Unit) -> Effect Unit
 
--- | Share weights through the secret gist that holds a file of this name (made if there is none),
--- | as the owner of the token: by name, the copy with more games wins, both here and there. `done`
--- | gets the weights to store here and how many were sent, `failed` the status GitHub answered
--- | with (0: it could not be reached, 422: the file there cannot be read).
-foreign import syncGist
-  :: String
-  -> String
-  -> Array Brain
-  -> ({ incoming :: Array Brain, sent :: Int } -> Effect Unit)
-  -> (Int -> Effect Unit)
-  -> Effect Unit
+
+-- | Put together the weights shared (`there`) and those here: by name, the copy with more games
+-- | wins. Gives those to store here, how many are news to the others, and all to be shared.
+foreign import mergeBrains :: Array Brain -> Array Brain -> { incoming :: Array Brain, sent :: Int, all :: Array Brain }

@@ -129,6 +129,22 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--focus);outline
 /* Menus, notes and rows of buttons in both cards. */
 .nnbox select{width:auto;min-height:36px;font-size:13px;margin:0}
 .nnbox p{min-height:1.4em}
+/* Sharing between devices; not while a game waits, as settings start the page afresh. */
+#share{width:100%}
+#share input{width:10em;min-height:36px;font:500 14px var(--text);border-radius:10px;border:2px solid var(--well);padding:0 8px}
+#share button{font:900 13px var(--text);border-radius:14px;cursor:pointer;min-height:36px;padding:0 12px;background:var(--paper);color:var(--dark);border:2px solid var(--edge)}
+#share button:disabled{opacity:.4}
+#share .row{margin:3px 0}
+#share p:empty,#paused #share{display:none}
+/* On a phone this tab is packed closer, so that sharing fits below the rest. */
+@media(max-width:759px){
+  #panel4 .box{padding:5px 10px}
+  #panel4 input[type=range]{min-height:26px;margin:0}
+  #panel4 select{min-height:32px;margin:0}
+  #panel4 #now{min-height:0}
+  #share input,#share button{min-height:32px}
+  #share .row{gap:6px}
+}
 /* On a phone the weight files' buttons stand closer, to stay on two lines. */
 @media(max-width:759px){
   #nnfiles{gap:6px}

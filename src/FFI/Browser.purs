@@ -1,6 +1,6 @@
 -- | The browser calls that the PureScript libraries do not cover (or read wrongly): numbers from
 -- | the stylesheet, controllers, a canvas as a picture, keeping practice awake, the date, the wheel.
-module FFI.Browser (cssNumber, gamepads, toDataURL, keepAwake, letSleep, today, wheelPixels) where
+module FFI.Browser (cssNumber, gamepads, toDataURL, keepAwake, letSleep, today, wheelPixels, reload) where
 
 import Prelude (Unit)
 
@@ -31,3 +31,6 @@ foreign import today :: Effect String
 -- | How far a wheel event turned, in CSS pixels (down is positive); the number is the height of a
 -- | line, for browsers that count in lines.
 foreign import wheelPixels :: Number -> WheelEvent -> Number
+
+-- | Start the page afresh.
+foreign import reload :: Effect Unit
