@@ -231,16 +231,16 @@ showPanel = case _ of
 
 -- ---- the settings' tabs ----
 
--- | The match (players and seats), the game's settings, the CPUs, the neural CPU's learning,
--- | the looks and sound, and the records.
+-- | The match (players and seats), the settings (the game, sound and backgrounds), the CPUs,
+-- | the neural CPU's learning, and the records.
 tabs :: Int
-tabs = 6
+tabs = 5
 
 -- | Shown first on the setup screen.
 matchTab :: Int
 matchTab = 0
 
--- | The game's settings: shown first on the pause screen, and where sharing and backups are.
+-- | The settings: shown first on the pause screen, and where sharing and backups are.
 settingsTab :: Int
 settingsTab = 1
 
@@ -250,7 +250,7 @@ neuralTab = 3
 
 -- | Shown after a replay.
 recordsTab :: Int
-recordsTab = 5
+recordsTab = 4
 
 -- | The number of the tab that is open.
 openTab :: Effect Int

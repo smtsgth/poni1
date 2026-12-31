@@ -30,8 +30,7 @@
   <button id="tab1" aria-pressed="false">{{tabGame}}</button>
   <button id="tab2" aria-pressed="false">{{tabCpu}}</button>
   <button id="tab3" aria-pressed="false">{{tabNeural}}</button>
-  <button id="tab4" aria-pressed="false">{{tabShow}}</button>
-  <button id="tab5" aria-pressed="false">{{tabRecords}}</button>
+  <button id="tab4" aria-pressed="false">{{tabRecords}}</button>
 </div>
 <div class="panels">
 <!-- 対戦: how many players, who sits where, 連鎖縛り. The seats are written by Jelly.Setup. -->
@@ -51,9 +50,18 @@
     <div class="box">
       <label>{{popTime}} <b id="popv"></b><input type="range" id="popms"></label>
       <label>{{fallTime}} <b id="dropv"></b><input type="range" id="dropms"></label>
+      <b>{{dots}}</b><div class="seg"><button id="gon" aria-pressed="true">{{dotsOn}}</button><button id="goff" aria-pressed="false">{{dotsOff}}</button></div>
     </div>
-    <div class="box"><b>{{dots}}</b><div class="seg"><button id="gon" aria-pressed="true">{{dotsOn}}</button><button id="goff" aria-pressed="false">{{dotsOff}}</button></div></div>
+    <div class="box">
+      <label>{{music}}<select id="bgm"></select></label>
+      <!-- The song that is playing. -->
+      <div id="now">{{musicHint}}</div>
+      <label>{{musicVolume}}<input type="range" id="vol"></label>
+      <label>{{effectsVolume}}<input type="range" id="sfxvol"></label>
+    </div>
+    <div class="box"><label>{{pageBackground}}<select id="pagebg"></select></label><label>{{boardBackground}}<select id="bgsel"></select></label></div>
 </div>
+<p class="credit">{{creditBefore}}<a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>{{creditBetween}}<a href="https://github.com/gleitz/midi-js-soundfonts">gleitz/midi-js-soundfonts</a>{{creditAfter}}</p>
 </section>
 <!-- CPU: the kept sets, the strength shown, and its settings, written by Jelly.CpuCards. -->
 <section class="panel" id="panel2" hidden>
@@ -113,22 +121,8 @@
   <p id="nnprog"></p>
 </div>
 </section>
-<!-- 音・背景: music, volumes and backgrounds. -->
-<section class="panel" id="panel4" hidden>
-<div class="cards">
-    <div class="box">
-      <label>{{music}}<select id="bgm"></select></label>
-      <!-- The song that is playing. -->
-      <div id="now">{{musicHint}}</div>
-      <label>{{musicVolume}}<input type="range" id="vol"></label>
-      <label>{{effectsVolume}}<input type="range" id="sfxvol"></label>
-    </div>
-    <div class="box"><label>{{pageBackground}}<select id="pagebg"></select></label><label>{{boardBackground}}<select id="bgsel"></select></label></div>
-</div>
-<p class="credit">{{creditBefore}}<a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>{{creditBetween}}<a href="https://github.com/gleitz/midi-js-soundfonts">gleitz/midi-js-soundfonts</a>{{creditAfter}}</p>
-</section>
 <!-- 成績: whose records, by which measure, the list and the totals. -->
-<section class="panel" id="panel5" hidden>
+<section class="panel" id="panel4" hidden>
 <div class="row" id="recwho" role="group" aria-label="{{recordWho}}"></div>
 <div class="row" id="reccats" role="group" aria-label="{{recordKinds}}"></div>
 <!-- The best games, then the totals, written by Jelly.Setup. -->

@@ -30,8 +30,7 @@
   <button id="tab1" aria-pressed="false">設定</button>
   <button id="tab2" aria-pressed="false">CPU</button>
   <button id="tab3" aria-pressed="false">ニューラルネット</button>
-  <button id="tab4" aria-pressed="false">音・背景</button>
-  <button id="tab5" aria-pressed="false">成績</button>
+  <button id="tab4" aria-pressed="false">成績</button>
 </div>
 <div class="panels">
 <!-- 対戦: how many players, who sits where, 連鎖縛り. The seats are written by Jelly.Setup. -->
@@ -51,9 +50,18 @@
     <div class="box">
       <label>消えるまでの時間 <b id="popv"></b><input type="range" id="popms"></label>
       <label>落ちる時間（1マス） <b id="dropv"></b><input type="range" id="dropms"></label>
+      <b>盤面の点</b><div class="seg"><button id="gon" aria-pressed="true">あり</button><button id="goff" aria-pressed="false">なし</button></div>
     </div>
-    <div class="box"><b>盤面の点</b><div class="seg"><button id="gon" aria-pressed="true">あり</button><button id="goff" aria-pressed="false">なし</button></div></div>
+    <div class="box">
+      <label>BGM<select id="bgm"></select></label>
+      <!-- The song that is playing. -->
+      <div id="now">スタートで再生</div>
+      <label>BGMの音量<input type="range" id="vol"></label>
+      <label>効果音の音量<input type="range" id="sfxvol"></label>
+    </div>
+    <div class="box"><label>全体の背景<select id="pagebg"></select></label><label>盤面の背景<select id="bgsel"></select></label></div>
 </div>
+<p class="credit">BGMの楽器音：FluidR3 GM サウンドフォント（<a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>、<a href="https://github.com/gleitz/midi-js-soundfonts">gleitz/midi-js-soundfonts</a> より）。曲はこのゲームのオリジナルです。</p>
 </section>
 <!-- CPU: the kept sets, the strength shown, and its settings, written by Jelly.CpuCards. -->
 <section class="panel" id="panel2" hidden>
@@ -113,22 +121,8 @@
   <p id="nnprog"></p>
 </div>
 </section>
-<!-- 音・背景: music, volumes and backgrounds. -->
-<section class="panel" id="panel4" hidden>
-<div class="cards">
-    <div class="box">
-      <label>BGM<select id="bgm"></select></label>
-      <!-- The song that is playing. -->
-      <div id="now">スタートで再生</div>
-      <label>BGMの音量<input type="range" id="vol"></label>
-      <label>効果音の音量<input type="range" id="sfxvol"></label>
-    </div>
-    <div class="box"><label>全体の背景<select id="pagebg"></select></label><label>盤面の背景<select id="bgsel"></select></label></div>
-</div>
-<p class="credit">BGMの楽器音：FluidR3 GM サウンドフォント（<a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>、<a href="https://github.com/gleitz/midi-js-soundfonts">gleitz/midi-js-soundfonts</a> より）。曲はこのゲームのオリジナルです。</p>
-</section>
 <!-- 成績: whose records, by which measure, the list and the totals. -->
-<section class="panel" id="panel5" hidden>
+<section class="panel" id="panel4" hidden>
 <div class="row" id="recwho" role="group" aria-label="だれの成績"></div>
 <div class="row" id="reccats" role="group" aria-label="成績の種類"></div>
 <!-- The best games, then the totals, written by Jelly.Setup. -->
