@@ -45,30 +45,17 @@
         <!-- Which keys play which board, written by Jelly.Setup. -->
         <p id="ctl"></p>
 </section>
-<!-- ゲーム: times, dots and how the CPUs act. The sliders get their limits from data/*.json. -->
+<!-- 設定: the game's times and dots. The sliders get their limits from data/*.json. -->
 <section class="panel" id="panel1" hidden>
 <div class="cards">
     <div class="box">
       <label>{{popTime}} <b id="popv"></b><input type="range" id="popms"></label>
       <label>{{fallTime}} <b id="dropv"></b><input type="range" id="dropms"></label>
-      <label>{{cpuWait}} <b id="waitv"></b><input type="range" id="cpuwait"></label>
-      <label>{{alarm}} <b id="alarmv"></b><input type="range" id="alarm"></label>
     </div>
-<div class="stack">
     <div class="box"><b>{{dots}}</b><div class="seg"><button id="gon" aria-pressed="true">{{dotsOn}}</button><button id="goff" aria-pressed="false">{{dotsOff}}</button></div></div>
-    <!-- How far those CPUs think ahead, what the tactics play for, and whether CPUs take their time. -->
-    <div class="box"><b>{{think}}</b><div class="seg">
-      <button id="th0" aria-pressed="true">{{thinkLight}}</button>
-      <button id="th1" aria-pressed="false">{{thinkUsual}}</button>
-      <button id="th2" aria-pressed="false">{{thinkStrong}}</button>
-      <button id="th3" aria-pressed="false">{{thinkBest}}</button>
-    </div></div>
-    <div class="box"><b>{{tacticStyle}}</b><div class="seg"><button id="tcon" aria-pressed="true">{{tacticChains}}</button><button id="tcoff" aria-pressed="false">{{tacticWins}}</button></div></div>
-    <div class="box"><b>{{cpuDelay}}</b><div class="seg"><button id="qon" aria-pressed="true">{{delayOn}}</button><button id="qoff" aria-pressed="false">{{delayOff}}</button></div></div>
-</div>
 </div>
 </section>
-<!-- 通常CPU: the kept sets, the strength shown, and its settings, written by Jelly.CpuCards. -->
+<!-- CPU: the kept sets, the strength shown, and its settings, written by Jelly.CpuCards. -->
 <section class="panel" id="panel2" hidden>
 <div class="nnbox">
   <!-- The ten kept sets, the name of the one chosen, saving to it and calling it up, and the strength shown. -->
@@ -79,12 +66,22 @@
     <div class="row" role="group" aria-label="{{cpuLevels}}"><button id="cpu0" aria-pressed="false"></button><button id="cpu1" aria-pressed="false"></button><button id="cpu2" aria-pressed="false"></button></div>
   </div>
   <!-- A knob for each setting, and the way back to the usual ones (only when something is changed). -->
-  <div id="cpuknobs"></div>
+  <div id="cpuknobs" class="knobs"></div>
   <button id="cpureset" hidden></button>
   <p>{{cpuNote}}</p>
 </div>
+<!-- What holds for every CPU, whatever its kind. -->
+<div class="nnbox">
+  <div class="knobs" id="cpuall">
+    <label class="knob">{{cpuWait}}<span class="set"><b id="waitv"></b></span><input type="range" id="cpuwait"></label>
+    <label class="knob">{{alarm}}<span class="set"><b id="alarmv"></b></span><input type="range" id="alarm"></label>
+    <label class="knob">{{think}}<span class="set"><b id="thinkv"></b></span><input type="range" id="think"></label>
+    <label class="knob">{{tacticStyle}}<span class="set"><b id="tacticv"></b></span><input type="range" id="tactic"></label>
+    <div class="knob">{{cpuDelay}}<div class="pick"><button id="qon" aria-pressed="true">{{delayOn}}</button><button id="qoff" aria-pressed="false">{{delayOff}}</button></div></div>
+  </div>
+</div>
 </section>
-<!-- ニューラル学習: the saved weights, their files, and practice. -->
+<!-- ニューラルネット: the saved weights, their files, and practice. -->
 <section class="panel" id="panel3" hidden>
 <div class="nnbox">
   <!-- Which weights are in use and how many games they have learned from; choosing, naming, adding, deleting. -->
@@ -112,7 +109,7 @@
   <p id="nnprog"></p>
 </div>
 </section>
-<!-- 表示と音: music, volumes and backgrounds. -->
+<!-- 音・背景: music, volumes and backgrounds. -->
 <section class="panel" id="panel4" hidden>
 <div class="cards">
     <div class="box">

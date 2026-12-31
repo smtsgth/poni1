@@ -27,10 +27,10 @@
 <div id="settings">
 <div class="tabs" role="group" aria-label="設定の分類">
   <button id="tab0" aria-pressed="true">対戦</button>
-  <button id="tab1" aria-pressed="false">ゲーム</button>
-  <button id="tab2" aria-pressed="false">通常CPU</button>
-  <button id="tab3" aria-pressed="false">ニューラル学習</button>
-  <button id="tab4" aria-pressed="false">表示と音</button>
+  <button id="tab1" aria-pressed="false">設定</button>
+  <button id="tab2" aria-pressed="false">CPU</button>
+  <button id="tab3" aria-pressed="false">ニューラルネット</button>
+  <button id="tab4" aria-pressed="false">音・背景</button>
   <button id="tab5" aria-pressed="false">成績</button>
 </div>
 <div class="panels">
@@ -45,30 +45,17 @@
         <!-- Which keys play which board, written by Jelly.Setup. -->
         <p id="ctl"></p>
 </section>
-<!-- ゲーム: times, dots and how the CPUs act. The sliders get their limits from data/*.json. -->
+<!-- 設定: the game's times and dots. The sliders get their limits from data/*.json. -->
 <section class="panel" id="panel1" hidden>
 <div class="cards">
     <div class="box">
       <label>消えるまでの時間 <b id="popv"></b><input type="range" id="popms"></label>
       <label>落ちる時間（1マス） <b id="dropv"></b><input type="range" id="dropms"></label>
-      <label>CPUの操作の遅れ <b id="waitv"></b><input type="range" id="cpuwait"></label>
-      <label>CPUが消し始める予告 <b id="alarmv"></b><input type="range" id="alarm"></label>
     </div>
-<div class="stack">
     <div class="box"><b>盤面の点</b><div class="seg"><button id="gon" aria-pressed="true">あり</button><button id="goff" aria-pressed="false">なし</button></div></div>
-    <!-- How far those CPUs think ahead, what the tactics play for, and whether CPUs take their time. -->
-    <div class="box"><b>ニューラル・戦術CPUの思考</b><div class="seg">
-      <button id="th0" aria-pressed="true">軽い（先読みなし）</button>
-      <button id="th1" aria-pressed="false">ふつう</button>
-      <button id="th2" aria-pressed="false">強い</button>
-      <button id="th3" aria-pressed="false">最強（手本）</button>
-    </div></div>
-    <div class="box"><b>戦術CPUの打ち方</b><div class="seg"><button id="tcon" aria-pressed="true">連鎖重視</button><button id="tcoff" aria-pressed="false">勝ち重視</button></div></div>
-    <div class="box"><b>CPUの操作遅延</b><div class="seg"><button id="qon" aria-pressed="true">あり</button><button id="qoff" aria-pressed="false">なし</button></div></div>
-</div>
 </div>
 </section>
-<!-- 通常CPU: the kept sets, the strength shown, and its settings, written by Jelly.CpuCards. -->
+<!-- CPU: the kept sets, the strength shown, and its settings, written by Jelly.CpuCards. -->
 <section class="panel" id="panel2" hidden>
 <div class="nnbox">
   <!-- The ten kept sets, the name of the one chosen, saving to it and calling it up, and the strength shown. -->
@@ -79,12 +66,22 @@
     <div class="row" role="group" aria-label="設定するCPU"><button id="cpu0" aria-pressed="false"></button><button id="cpu1" aria-pressed="false"></button><button id="cpu2" aria-pressed="false"></button></div>
   </div>
   <!-- A knob for each setting, and the way back to the usual ones (only when something is changed). -->
-  <div id="cpuknobs"></div>
+  <div id="cpuknobs" class="knobs"></div>
   <button id="cpureset" hidden></button>
   <p>変えた値はすぐに効きます。残したいときは枠を選んで「保存」、戻すときは「呼出」（1枠に3つの強さ）。操作遅延「なし」では、上の時間2つは効きません。</p>
 </div>
+<!-- What holds for every CPU, whatever its kind. -->
+<div class="nnbox">
+  <div class="knobs" id="cpuall">
+    <label class="knob">CPUの操作の遅れ<span class="set"><b id="waitv"></b></span><input type="range" id="cpuwait"></label>
+    <label class="knob">CPUが消し始める予告<span class="set"><b id="alarmv"></b></span><input type="range" id="alarm"></label>
+    <label class="knob">ニューラル・戦術の思考<span class="set"><b id="thinkv"></b></span><input type="range" id="think"></label>
+    <label class="knob">戦術CPUの打ち方<span class="set"><b id="tacticv"></b></span><input type="range" id="tactic"></label>
+    <div class="knob">CPUの操作遅延<div class="pick"><button id="qon" aria-pressed="true">あり</button><button id="qoff" aria-pressed="false">なし</button></div></div>
+  </div>
+</div>
 </section>
-<!-- ニューラル学習: the saved weights, their files, and practice. -->
+<!-- ニューラルネット: the saved weights, their files, and practice. -->
 <section class="panel" id="panel3" hidden>
 <div class="nnbox">
   <!-- Which weights are in use and how many games they have learned from; choosing, naming, adding, deleting. -->
@@ -112,7 +109,7 @@
   <p id="nnprog"></p>
 </div>
 </section>
-<!-- 表示と音: music, volumes and backgrounds. -->
+<!-- 音・背景: music, volumes and backgrounds. -->
 <section class="panel" id="panel4" hidden>
 <div class="cards">
     <div class="box">

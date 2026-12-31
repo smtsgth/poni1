@@ -678,3 +678,17 @@ foreign import restored :: String
 
 -- | When the file is no such backup.
 foreign import notBackup :: String
+
+-- | How hard the neural and tactics CPUs think, by the setting (`Config.thinkLight` on).
+thinkName :: Int -> String
+thinkName n = fromMaybe "" (thinkNames !! n)
+
+-- | Those words.
+foreign import thinkNames :: Array String
+
+-- | What the tactics CPU plays for: 0 to win, 1 for long chains.
+styleName :: Int -> String
+styleName n = fromMaybe "" (styleNames !! n)
+
+-- | The two words.
+foreign import styleNames :: Array String

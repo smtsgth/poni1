@@ -171,17 +171,21 @@ speedBox = "speed"
 speedButtons :: String
 speedButtons = "speeds"
 
--- | The buttons for what the tactics CPU goes for.
-chainsOn :: String
-chainsOn = "tcon"
+-- | How hard the CPUs think, its value beside it.
+thinkSlider :: String
+thinkSlider = "think"
 
--- | It goes for the win only.
-chainsOff :: String
-chainsOff = "tcoff"
+-- | Where that value is written.
+thinkLabel :: String
+thinkLabel = "thinkv"
 
--- | The buttons for how hard the neural CPU thinks.
-thinkButton :: Int -> String
-thinkButton k = "th" <> show k
+-- | What the tactics CPU plays for, the same.
+styleSlider :: String
+styleSlider = "tactic"
+
+-- | Where its value is written.
+styleLabel :: String
+styleLabel = "tacticv"
 
 -- | How long cleared jellies take to vanish.
 popSlider :: String

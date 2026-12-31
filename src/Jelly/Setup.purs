@@ -247,9 +247,11 @@ wireSpeeds app g = do
     { range: waitRange, start: g.wait, say: T.millis <<< round, move: choose @"wait" app S.waitChoice }
   wholeSliderId Id.alarmSlider Id.alarmLabel
     { range: alarmRange, start: g.alarm, say: T.alarmFrom, move: choose @"alarm" app S.alarmChoice }
-  -- how the CPUs think, as buttons of which one is pressed
-  segment (map (\k -> Tuple (Id.thinkButton k) k) (thinkLight .. thinkBest)) g.think (choose @"think" app S.thinkChoice)
-  segment [ Tuple Id.chainsOn true, Tuple Id.chainsOff false ] g.chains (choose @"chains" app S.chainsChoice)
+  -- how the neural and tactics CPUs think, and what the latter play for
+  wholeSliderId Id.thinkSlider Id.thinkLabel
+    { range: wholeRange thinkLight thinkBest, start: g.think, say: T.thinkName, move: choose @"think" app S.thinkChoice }
+  wholeSliderId Id.styleSlider Id.styleLabel
+    { range: wholeRange 0 1, start: if g.chains then 1 else 0, say: T.styleName, move: \n -> choose @"chains" app S.chainsChoice (n == 1) }
   segment [ Tuple Id.quickOn false, Tuple Id.quickOff true ] g.quick (choose @"quick" app S.quickChoice)
   where
   inSeconds ms = T.seconds (Number.round (ms / 10.0) / 100.0)

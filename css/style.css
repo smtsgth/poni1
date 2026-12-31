@@ -90,7 +90,7 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--focus);outline
 .nncount input{display:block;width:90%;margin:4px auto 0}
 .nnbox input:not([type=range]){width:8em;min-height:36px;font:500 14px var(--text);border-radius:10px;border:2px solid var(--well);padding:0 8px}
 /* The settings of a strength side by side, and the ten kept sets. */
-#cpuknobs{display:grid;grid-template-columns:repeat(auto-fit,minmax(174px,1fr));gap:8px 14px;width:100%;margin-top:2px}
+.knobs{display:grid;grid-template-columns:repeat(auto-fit,minmax(174px,1fr));gap:8px 14px;width:100%;margin-top:2px}
 #cpuslots{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:3px;width:100%}
 @media(max-width:759px){
   #cpuslots{grid-template-columns:repeat(5,minmax(0,1fr))}
@@ -103,6 +103,11 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--focus);outline
 .cpuhead button{min-height:30px}
 .cpuhead button:disabled{opacity:.4}
 #panel2 .nnbox{gap:4px}
+/* the cards of the CPUs: close set, so that the settings of all of them fit under the slots */
+#panel2 .knobs{row-gap:2px}
+#panel2 .knob .set{min-height:24px}
+#panel2 .knob input{min-height:20px}
+#panel2 #cpuall{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
 #panel2 p{font-size:11px;min-height:0}
 /* One setting: its name with the "?", what it is set to with its buttons, its slider. */
 .knob{text-align:center;white-space:nowrap;font-weight:900}
@@ -113,7 +118,7 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--focus);outline
 .knob b{min-width:3em}
 .knob input{display:block;min-height:28px;margin:0}
 @media(max-width:759px){
-  #cpuknobs{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 10px}
+  .knobs{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 10px}
   .knob{font-size:11px}
   .nnbox .pick button{padding:0 2px;font-size:12px}
   .knob .set{gap:4px}
@@ -206,7 +211,11 @@ body:has(#ov:not([hidden]) #setup:not([hidden]),#pov:not([hidden])) .pad,body.wa
 #panel0{padding-top:max(0px,calc((100vh - 640px)*.4))}
 .panels:has(#panel0:not([hidden])){scrollbar-gutter:stable both-edges}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;width:100%;align-items:start}
-.stack{display:flex;flex-direction:column;gap:10px}
+/* The match alone has the start button; the other tabs stand on the same pale ground as the
+   cards of the CPUs. */
+#setup:has(#panel0[hidden]) #go{display:none}
+#panel1,#panel4,#panel5{background:var(--haze);border-radius:14px;padding:8px 10px}
+#panel2 .nnbox+.nnbox{margin-top:6px}
 #settings .box{color:var(--dark);--panel:var(--paper);box-shadow:0 2px 0 var(--box-shade)}
 #panel4 .credit{margin-top:auto;margin-bottom:4px}
 .credit{font-size:13px;margin-top:12px;text-align:center;max-width:640px}
