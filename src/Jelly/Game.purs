@@ -17,7 +17,7 @@ module Jelly.Game
 
 import Prelude
 
-import Data.Array (filter, length, mapWithIndex, replicate, zip, zipWith, (!!), (..))
+import Data.Array (cons, filter, length, mapWithIndex, replicate, zip, zipWith, (!!), (..))
 import Data.Foldable (foldl, for_, traverse_)
 import Data.FoldableWithIndex (forWithIndex_)
 import Data.Int (floor, toNumber)
@@ -31,7 +31,7 @@ import FFI.Browser as B
 import FFI.Worker as W
 import Jelly.AI (brainOf, classicPlan, neuralPlan, traits)
 import Jelly.App (App, cpuNameAt, ensurePairs, envOf, forFirstHuman, loadOwn, modifyBoard, padReleased, randomTheme, refresh, relayout, ruleOf, seatsInPlay, stylesOf, weightsOf, withView)
-import Jelly.Config (answeredPauseMs, lookAheadWaitMs, neuralLevel, seedMax)
+import Jelly.Config (strongTraits, answeredPauseMs, lookAheadWaitMs, neuralLevel, seedMax)
 import Jelly.Core (Board, Phase(..), changeAt, setAt)
 import Jelly.Dom as D
 import Jelly.Ids as Id
@@ -99,7 +99,12 @@ think app t = do
   g <- Ref.read app.g
   mw <- thinker app
   -- the request for a worker, and the same thinking to be done here if there is none
-  if t.lv == neuralLevel then do
+  if t.deep && isJust mw then
+    decide mw (Search { idx: t.idx, qi: t.qi, minChain: ruleOf g, cur: t.cur, later: cons t.nx t.coming, grid: t.grid })
+      -- (never used: there is a worker; without one the teacher's way below is taken instead,
+      -- as this search would hold up the game)
+      \_ -> classicPlan (ruleOf g) strongTraits t.grid t.cur t.nx t.coming t.seed
+  else if t.lv == neuralLevel then do
     m <- weightsOf app t.idx
     let brain = brainOf g.think m
     decide mw

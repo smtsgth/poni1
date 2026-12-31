@@ -20,7 +20,7 @@ export const {
   nextTallPenalty, deepAim, buildWorth, lookRoots, lookBeam, ordinaryClearPoints, chainWorth,
   clearedWorth, popInDangerWorth, shortPopCost, dangerChainWorth, spreadPenalty, keepLowPenalty, dangerSpare,
   classicBoardShare, longChain, shortChainCost, tallDanger, seedWeight, waysWeight,
-  teacherNextShare, teacherBeam, usualLooks, teacherMix, boardShare, nextShare,
+  teacherNextShare, teacherBeam, deepDepth, deepWidth, deepRating, deepChain, deepFade, deepWaste, deepWaitMs, usualLooks, teacherMix, boardShare, nextShare,
   hiddenUnits, discount, rewardMax, deathReward, learningExplore, learnRate, battleLimitMs,
   replayedSteps, memoryMax, straying, valueLimit, practiceExplore, practiceRate, trialEvery,
   imitatePasses, imitateRate, keptSamples, reuseEvery, teacherMs, threeBonus, unevenPenalty,

@@ -493,6 +493,10 @@ backupRow = "backup"
 thinkBestButton :: String
 thinkBestButton = "thinkbest"
 
+-- | The button for searching the pairs to come.
+thinkDeepButton :: String
+thinkDeepButton = "thinkdeep"
+
 -- | The menus of the rivals of practice, from 1, their rows and the box of them all.
 rivalMenu :: Int -> String
 rivalMenu i = "rival" <> show i

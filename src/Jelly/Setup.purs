@@ -18,7 +18,7 @@ import Effect (Effect)
 import Effect.Ref as Ref
 import Jelly.App (App, G, draw, follow, randomTheme, seatsInPlay)
 import Jelly.Backgrounds (names, setPage, tileAt)
-import Jelly.Config (alarmRange, chainCounts, fallRange, maxMinChain, maxPlayers, neuralLevel, noMinChain, popRange, replaySpeeds, styleSteps, thinkBest, thinkLight, volumeRange, waitRange)
+import Jelly.Config (alarmRange, chainCounts, fallRange, maxMinChain, maxPlayers, neuralLevel, noMinChain, popRange, replaySpeeds, styleSteps, thinkBest, thinkDeep, thinkLight, volumeRange, waitRange)
 import Jelly.Core (setAt)
 import Jelly.CpuCards (chooseWeights, wireCpus, wireNeural, wireSeatMenus)
 import Jelly.Dom as D
@@ -109,7 +109,7 @@ followNotes app = do
   follow app (weightsNote <$> Ref.read app.g) (D.setTextId Id.weightsNote)
   follow app (ruleNote <$> Ref.read app.g) (D.setTextId Id.minChainNote)
   where
-  weightsNote g = if g.think == thinkBest && elem (Cpu neuralLevel) (seatsInPlay g) then T.weightsUnused else ""
+  weightsNote g = if g.think >= thinkBest && elem (Cpu neuralLevel) (seatsInPlay g) then T.weightsUnused else ""
   ruleNote g
     | g.minChain <= noMinChain = ""
     | g.players == 1 = T.ruleAlone
@@ -265,26 +265,32 @@ explainSlider titleId sliderId' words = do
   D.byId sliderId' >>= \el -> D.onHeldSlider el (showBubble help words.hint) hideBubble
 
 -- | How the neural and tactics CPUs think: ahead over as many placements as the slider says
--- | (none at its left end), unless the button for the teacher's way is pressed. Pressing it
--- | again, or moving the slider, goes back to the slider's width.
+-- | (none at its left end), unless one of the two buttons is pressed: the teacher's way, or the
+-- | search of the pairs to come. Pressing it again, or moving the slider, goes back to the
+-- | slider's width.
 wireThink :: App -> Int -> Effect Unit
 wireThink app now = do
-  kept <- if now == thinkBest then S.get S.thinkKeptChoice else pure now
+  kept <- if now >= thinkBest then S.get S.thinkKeptChoice else pure now
   place <- Ref.new kept
-  best <- Ref.new (now == thinkBest)
+  current <- Ref.new now
   let
-    set v = do
-      Ref.write (v == thinkBest) best
+    press v = do
       D.setPressedId Id.thinkBestButton (v == thinkBest)
+      D.setPressedId Id.thinkDeepButton (v == thinkDeep)
+    set v = do
+      Ref.write v current
+      press v
       choose @"think" app S.thinkChoice v
+    toggle v = do
+      was <- Ref.read current
+      at <- Ref.read place
+      S.save S.thinkKeptChoice at
+      set (if was == v then at else v)
   wholeSliderId Id.thinkSlider Id.thinkLabel
     { range: wholeRange thinkLight (thinkBest - 1), start: kept, say: T.thinkLooks, move: \n -> Ref.write n place *> S.save S.thinkKeptChoice n *> set n }
-  D.setPressedId Id.thinkBestButton (now == thinkBest)
-  D.onClickId Id.thinkBestButton do
-    was <- Ref.read best
-    at <- Ref.read place
-    S.save S.thinkKeptChoice at
-    set (if was then at else thinkBest)
+  press now
+  D.onClickId Id.thinkBestButton (toggle thinkBest)
+  D.onClickId Id.thinkDeepButton (toggle thinkDeep)
 
 -- | The board's pattern (or another one with each game) and the picture behind the page.
 wireBackgrounds :: App -> G -> Effect Unit

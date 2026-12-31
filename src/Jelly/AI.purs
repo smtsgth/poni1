@@ -12,19 +12,19 @@ module Jelly.AI
   -- the teacher
   , teacherWorth
   -- the neural CPU
-  , Brain, Memory, brainOf, looksAhead, newNet, neuralPlan, learn, rewardOf
+  , Brain, Memory, brainOf, looksAhead, newNet, neuralPlan, deepPlan, learn, rewardOf
   -- the tactics
   , tactical, tacticPlan, classicPlan
   ) where
 
 import Prelude
 
-import Data.Array (all, filter, foldl, length, mapMaybe, null, snoc, take, uncons, (!!), (..))
+import Data.Array ((!!), all, any, cons, filter, foldl, head, length, mapMaybe, null, snoc, sortBy, take, uncons, (..))
 import Data.Foldable (maximum, minimum, sum)
 import Data.Int (floor, toNumber)
 import Data.Maybe (Maybe(..), fromMaybe, maybe)
 import Data.Tuple (Tuple(..))
-import Jelly.Config (Traits, boardShare, buildWorth, chainWorth, classicBoardShare, clearedWorth, counterPointWeight, dangerChainWorth, dangerSpare, deathReward, deepAim, discount, hiddenUnits, keepLowPenalty, learningExplore, longChain, lookBeam, lookRoots, lostWorth, maxTries, neuralLevel, nextShare, nextTallFrom, nextTallPenalty, noRating, ordinaryClearPoints, popInDangerWorth, quickPauseMs, rewardMax, seedWeight, shortChainCost, shortPopCost, sideLinkWorth, spawnTallFrom, spawnTallPenalty, spreadPenalty, stackLinkWorth, strongLevel, strongTraits, styleSteps, tacticDeepMax, tacticLevel, tacticMix, tacticNoiseScale, tacticOrdinaryLooks, tallDanger, tallFrom, tallPenalty, teacherBeam, teacherLevel, teacherMix, teacherNextShare, thinkBest, thinkLight, usualLooks, waysWeight)
+import Jelly.Config (Traits, deepChain, deepDepth, deepFade, deepRating, deepWaste, deepWidth, boardShare, buildWorth, chainWorth, classicBoardShare, clearedWorth, counterPointWeight, dangerChainWorth, dangerSpare, deathReward, deepAim, discount, hiddenUnits, keepLowPenalty, learningExplore, longChain, lookBeam, lookRoots, lostWorth, maxTries, neuralLevel, nextShare, nextTallFrom, nextTallPenalty, noRating, ordinaryClearPoints, popInDangerWorth, quickPauseMs, rewardMax, seedWeight, shortChainCost, shortPopCost, sideLinkWorth, spawnTallFrom, spawnTallPenalty, spreadPenalty, stackLinkWorth, strongLevel, strongTraits, styleSteps, tacticDeepMax, tacticLevel, tacticMix, tacticNoiseScale, tacticOrdinaryLooks, tallDanger, tallFrom, tallPenalty, teacherBeam, teacherLevel, teacherMix, teacherNextShare, thinkBest, thinkLight, usualLooks, waysWeight)
 import Jelly.Core (AiPlan, Experience, Grid, IGrid, Pair, Piece, bestBy, bestFirst, cols, dxOf, heightAt, nextRand, spawnX, tallest, toI)
 import Jelly.Net (Net)
 import Jelly.Net as Net
@@ -289,6 +289,50 @@ teacherPlan g0 cur nx =
     case bestBy _.v finalists of
       Just b -> goTo quickPauseMs b.m []
       Nothing -> giveUp quickPauseMs cur
+
+-- ---- searching the pairs to come ----
+
+-- | A board the search has reached: the first move on the way to it, the points gathered
+-- | (in ordinary clears) and its rating.
+type Reached = { g :: IGrid, first :: Maybe Move, got :: Number, v :: Number }
+
+-- | Choose a placement knowing the pairs to come (`later`, the next one first): place pair
+-- | after pair, keep the best `deepWidth` boards each time, and take the first move of the
+-- | best line. Only long chains count for their points; short ones cost.
+deepPlan :: Int -> IGrid -> Piece -> Array Pair -> AiPlan
+deepPlan minChain g0 cur later =
+  case go 1.0 [ { g: g0, first: Nothing, got: 0.0, v: 0.0 } ] (take deepDepth (cons { a: cur.a, b: cur.b } later)) of
+    Just m -> goTo quickPauseMs m (maybe [] features (place g0 m cur.a cur.b))
+    Nothing -> giveUp quickPauseMs cur
+  where
+  counted = max minChain deepChain
+  go fade states pairs = case uncons pairs of
+    Nothing -> head states >>= _.first
+    Just { head: p, tail } ->
+      let
+        next = states >>= \s -> mapMaybe (step fade p s) moves
+      in
+        -- (when nothing survives the pair, the best line so far stands)
+        if null next then head states >>= _.first
+        else go (fade * deepFade) (widest (sortBy (\a b -> compare b.v a.v) next)) tail
+  step fade p s m = case place s.g m p.a p.b of
+    Just r | not (blocked r.g) ->
+      let
+        scored
+          | r.chain == 0 = 0.0
+          | r.chain >= counted = toNumber r.points / ordinaryClearPoints
+          | otherwise = negate (toNumber r.cleared / deepWaste)
+        got = s.got + fade * scored
+      in
+        Just { g: r.g, first: Just (fromMaybe m s.first), got, v: got + deepRating * teacherRate (features r) r }
+    _ -> Nothing
+  -- the best boards, each only once
+  widest sorted = keep [] sorted
+  keep kept rest
+    | length kept >= deepWidth = kept
+    | otherwise = case uncons rest of
+        Nothing -> kept
+        Just { head: s, tail } -> keep (if any (\o -> o.g == s.g) kept then kept else snoc kept s) tail
 
 -- ---- the neural CPU ----
 

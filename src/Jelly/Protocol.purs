@@ -45,6 +45,8 @@ data Request
       { idx :: Int, qi :: Int, minChain :: Int, seed :: Int
       , cur :: Piece, nx :: Pair, coming :: Array Pair, grid :: Array Int, traits :: Traits
       }
+  -- | Where should the pair go, knowing the pairs to come?
+  | Search { idx :: Int, qi :: Int, minChain :: Int, cur :: Piece, later :: Array Pair, grid :: Array Int }
   -- | Play a practice game and learn from it.
   | Play { rivals :: Array Rival, explore :: Number, rate :: Number, seed :: Int, net :: Net }
   -- | Collect the teacher's worths of boards in a game of `ms`.
@@ -63,6 +65,10 @@ writeRequest = case _ of
   Read q -> fields
     [ "C", show q.idx, show q.qi, show q.minChain, show q.seed, show q.cur.x, show q.cur.r, show q.cur.a, show q.cur.b
     , list (coloursOf ([ q.nx ] <> q.coming)), list q.grid, list (traitNumbers q.traits)
+    ]
+  Search q -> fields
+    [ "D", show q.idx, show q.qi, show q.minChain, show q.cur.x, show q.cur.r, show q.cur.a, show q.cur.b
+    , list (coloursOf q.later), list q.grid
     ]
   Play q -> fields [ joinWith "~" (map writeRival q.rivals), show q.explore, show q.rate, show q.seed, Net.toBase64 q.net ]
   Collect q -> fields [ "I", show q.seed, show q.ms, Net.toBase64 q.net ]
@@ -97,6 +103,14 @@ readRequest msg = case fieldsOf msg of
     -- the pairs come as one list, the next one first
     { head: nx, tail: coming } <- uncons (pairsOf colours)
     pure (Read { idx, qi, minChain, seed, cur, nx, coming, grid, traits })
+  [ "D", i, q, m, cx, cr, ca, cb, ps, g ] -> do
+    idx <- fromString i
+    qi <- fromString q
+    minChain <- fromString m
+    cur <- pieceOf cx cr ca cb
+    colours <- wholes ps
+    grid <- wholes g
+    pure (Search { idx, qi, minChain, cur, later: pairsOf colours, grid })
   [ "I", s, t, text ] -> do
     seed <- fromString s
     ms <- Number.fromString t

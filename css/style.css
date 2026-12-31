@@ -129,7 +129,7 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--focus);outline
 .nnbox .pick button{flex:1 0 auto;min-width:0;min-height:24px;padding:0 8px}
 .knob input:disabled{opacity:.35}
 /* The width of looking ahead is not in use while the teacher's button is pressed. */
-#cpuall:has(#thinkbest[aria-pressed=true]) :is(#think,#thinkv){opacity:.35}
+#cpuall:has(:is(#thinkbest,#thinkdeep)[aria-pressed=true]) :is(#think,#thinkv){opacity:.35}
 #tacticv{white-space:pre-line}
 .knob .set{display:flex;align-items:center;justify-content:center;gap:8px;min-height:28px}
 .knob b{min-width:3em}

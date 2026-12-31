@@ -30,7 +30,7 @@ import Effect (Effect)
 import Jelly.AI (Memory)
 import Jelly.Backgrounds (names)
 import Jelly.Brains (loadBrain)
-import Jelly.Config (Range, Traits, alarmAt, alarmRange, cpuSlotNameMax, cpuSlots, defaultSfxVolume, defaultVolume, fallMs, fallRange, maxMinChain, maxPlayers, maxWorkers, noMinChain, ordinaryTraits, popMs, popRange, styleSteps, thinkBest, thinkLight, usualLooks, traitRanges, volumeRange, waitRange, rivalSlotsMax)
+import Jelly.Config (Range, Traits, alarmAt, alarmRange, cpuSlotNameMax, cpuSlots, defaultSfxVolume, defaultVolume, fallMs, fallRange, maxMinChain, maxPlayers, maxWorkers, noMinChain, ordinaryTraits, popMs, popRange, styleSteps, thinkBest, thinkDeep, thinkLight, usualLooks, traitRanges, volumeRange, waitRange, rivalSlotsMax)
 import Jelly.Dom (flagText, isFlagOn, storeGet, storeRemove, storeSet)
 import Jelly.Look (tiles)
 import Jelly.Music (Bgm, bgmCode, parseBgm)
@@ -238,7 +238,7 @@ waitChoice = amount "wait" waitRange 0.0
 
 -- | How hard the neural CPU thinks.
 thinkChoice :: Choice Int
-thinkChoice = whole "looks" thinkLight thinkBest thinkLight
+thinkChoice = whole "looks" thinkLight thinkDeep thinkLight
 
 -- | Where the slider for it stands, to go back to when the button for the strongest is let go.
 thinkKeptChoice :: Choice Int

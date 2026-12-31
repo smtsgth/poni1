@@ -203,6 +203,24 @@ thinkLight = 0
 thinkBest :: Int
 thinkBest = 23
 
+-- | The setting past it: search the pairs to come, which are made ready but not shown.
+thinkDeep :: Int
+thinkDeep = 24
+
+-- | That search: how many pairs it places, how many boards it keeps after each, what the
+-- | teacher's rating of a board counts for beside the points, the shortest chain whose points
+-- | count, how much later points count for less, and what a shorter chain costs (per jelly it
+-- | uses up, divided by `deepWaste`).
+foreign import deepDepth :: Int
+foreign import deepWidth :: Int
+foreign import deepRating :: Number
+foreign import deepChain :: Int
+foreign import deepFade :: Number
+foreign import deepWaste :: Number
+
+-- | How long a CPU holds still for that search's answer (ms).
+foreign import deepWaitMs :: Number
+
 -- | The neural CPU and the teacher pause this long before moving a pair (ms).
 foreign import quickPauseMs :: Number
 

@@ -37,7 +37,7 @@ import Data.Maybe (Maybe(..), fromMaybe, isJust, isNothing, maybe)
 import Data.Tuple (Tuple(..), fst, snd)
 import Jelly.AI (Brain, rewardOf)
 import Jelly.AI as AI
-import Jelly.Config (Traits, deathReward, dropAtOnce, fallAccel, fallMs, garbageDropMax, garbageJitter, hardDropPoints, levelEveryMs, levelEveryPoints, lockMs, lockResets, lookAheadWaitMs, maxSpeedLevel, maxTries, neuralLevel, noMinChain, pairLevelStepMs, pairMinMs, pairStartMs, pressDown, readsFar, softDropMs, softDropPoints, softLockMs, squashMs, strongLevel, thinkLight, usualAim)
+import Jelly.Config (Traits, deathReward, dropAtOnce, fallAccel, fallMs, garbageDropMax, garbageJitter, hardDropPoints, levelEveryMs, levelEveryPoints, lockMs, lockResets, lookAheadWaitMs, maxSpeedLevel, maxTries, neuralLevel, noMinChain, pairLevelStepMs, pairMinMs, pairStartMs, pressDown, readsFar, softDropMs, softDropPoints, softLockMs, squashMs, strongLevel, thinkDeep, thinkLight, deepDepth, deepWaitMs, usualAim)
 import Jelly.Core (AiPlan, Board, Cell, Experience, Grid, Pair, Phase(..), Piece, allCells, bigOnes, byColumns, cellAt, cellIx, changeAt, clearScore, clearedBy, colOf, colorAt, cols, dxOf, dyOf, emptyGrid, garb, garbageFor, groupsOf, ix, newCell, nextRand, randoms, rowOf, rows, setAt, spawnX, spawnY, toI, turnTowards, turned)
 import Jelly.Effects (ageParticles, ageTexts, chainText, sparks)
 import Jelly.Tactics as Tactics
@@ -63,7 +63,7 @@ type Env =
 
 -- | A neural CPU's thinking that is done apart from the game (see `Env.ask`): the board
 -- | it is for, its placement counter, the grid, the pair to place, the next pair and the seed.
-type Thought = { idx :: Int, qi :: Int, lv :: Int, grid :: Array Int, cur :: Piece, nx :: Pair, coming :: Array Pair, seed :: Int }
+type Thought = { idx :: Int, qi :: Int, lv :: Int, grid :: Array Int, cur :: Piece, nx :: Pair, coming :: Array Pair, deep :: Boolean, seed :: Int }
 
 -- | What happened on a board in one step: a CPU asks for its look-ahead (`EvThink`), the pair
 -- | moved, turned or locked (where), a pop (jellies, groups), a link of a chain (its number),
@@ -152,11 +152,13 @@ decide env b piece = case b.cpu of
     let
       tr = AI.traits env.styles lv
       nx = pairAt env b.qi
-      coming = slice (b.qi + 1) (b.qi + 3) env.pairs
-      planned quick = hold (env.ask && ahead) (noWait env (heed env b lv (AI.plan quick lv b.grid piece nx coming b.seed)))
+      -- (the search of the pairs to come does not know of garbage: with it announced, think as usual)
+      deep = lv == neuralLevel && maybe false (\br -> br.think == thinkDeep) env.brain && b.pending < env.alarm
+      coming = slice (b.qi + 1) (b.qi + if deep then deepDepth - 1 else 3) env.pairs
+      planned quick = hold (env.ask && ahead) deep (noWait env (heed env b lv (AI.plan quick lv b.grid piece nx coming b.seed)))
       neuralAhead = lv == neuralLevel && maybe false AI.looksAhead env.brain
       ahead = neuralAhead || (lv <= strongLevel && readsFar tr)
-      asks = [ EvThink { idx: b.idx, qi: b.qi, lv, grid: toI b.grid, cur: piece, nx, coming, seed: b.seed } ]
+      asks = [ EvThink { idx: b.idx, qi: b.qi, lv, grid: toI b.grid, cur: piece, nx, coming, deep, seed: b.seed } ]
     in
       if AI.tactical env.styles lv then { ai: Just (noWait env (rethink env b lv (AI.goTo tr.delay { x: piece.x, r: piece.r } []))), asks: [] }
       else if not (env.ask && ahead) then { ai: Just (planned env), asks: [] }
@@ -241,9 +243,10 @@ sightOf env b =
 screenFrameMs :: Number
 screenFrameMs = 1000.0 / 60.0
 
--- | While its look-ahead is out, a CPU waits (up to `lookAheadWaitMs`) for the answer.
-hold :: Boolean -> AiPlan -> AiPlan
-hold on a = if on then a { t = -lookAheadWaitMs } else a
+-- | While its look-ahead is out, a CPU waits (up to `lookAheadWaitMs`, or `deepWaitMs` for the
+-- | longer search) for the answer.
+hold :: Boolean -> Boolean -> AiPlan -> AiPlan
+hold on deep a = if on then a { t = negate (if deep then deepWaitMs else lookAheadWaitMs) } else a
 
 -- | With `quick`, a CPU starts moving the moment its pair appears; otherwise
 -- | `env.wait` ms are added to its pause.

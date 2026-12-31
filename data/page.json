@@ -20,6 +20,7 @@
   "tacticStyle": "戦術の目志向",
   "cpuDelay": "CPUの操作遅延",
   "thinkBest": "手本",
+  "thinkDeep": "32組",
   "rivalSlots": "相手の枠：",
   "delayOn": "あり",
   "delayOff": "なし",
