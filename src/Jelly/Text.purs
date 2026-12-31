@@ -14,7 +14,7 @@ import Data.Maybe (Maybe(..), fromMaybe)
 import Data.String (Pattern(..), joinWith, split)
 import Data.String as Str
 import Data.Tuple (Tuple(..))
-import Jelly.Config (styleSteps, thinkBest, thinkLight)
+import Jelly.Config (styleSteps)
 
 -- ---- words with places to fill in ----
 
@@ -691,16 +691,9 @@ foreign import restored :: String
 -- | When the file is no such backup.
 foreign import notBackup :: String
 
--- | How hard the neural and tactics CPUs think, by the setting: the named ones, and the count
--- | of placements read ahead between them.
-thinkName :: Int -> String
-thinkName n
-  | n == thinkLight = fromMaybe "" (thinkNames !! 0)
-  | n == thinkBest = fromMaybe "" (thinkNames !! 1)
-  | otherwise = fill patterns.thinkCount [ num "n" n ]
-
--- | Those words.
-foreign import thinkNames :: Array String
+-- | How many placements the neural and tactics CPUs read ahead.
+thinkLooks :: Int -> String
+thinkLooks n = fill patterns.thinkCount [ num "n" n ]
 
 -- | What the tactics CPU plays for, `0` (to win) to `styleSteps` (long chains).
 styleName :: Int -> String

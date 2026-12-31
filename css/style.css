@@ -118,8 +118,10 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--focus);outline
 #cpuall .knob>.set{margin-top:auto}
 #panel2 #cpuall .knob>input{margin-top:0}
 #panel2 .knob input{min-height:20px}
-#panel2 #cpuall{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
+#panel2 #cpuall{grid-template-columns:repeat(auto-fit,minmax(126px,1fr));column-gap:8px}
 #panel2 #cpuall .knob{white-space:normal}
+#panel2 #cpuall .pick{gap:2px}
+#panel2 #cpuall .pick button{padding:0 4px}
 #panel2 p{font-size:11px;min-height:0}
 /* One setting: its name with the "?", what it is set to with its buttons, its slider. */
 .knob{text-align:center;white-space:nowrap;font-weight:900}

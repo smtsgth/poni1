@@ -75,7 +75,8 @@
   <div class="knobs" id="cpuall">
     <label class="knob">{{cpuWait}}<span class="set"><b id="waitv"></b></span><input type="range" id="cpuwait"></label>
     <label class="knob">{{alarm}}<span class="set"><b id="alarmv"></b></span><input type="range" id="alarm"></label>
-    <div class="knob"><div id="thinktitle">{{think}}</div><span class="set"><b id="thinkv"></b><span class="pick"><button type="button" id="thinkbest" aria-pressed="false">{{thinkBest}}</button></span></span><input type="range" id="think" aria-label="{{think}}"></div>
+    <div class="knob"><div id="thinktitle">{{think}}</div><div class="pick" role="group" aria-label="{{think}}"><button type="button" id="thinknone" aria-pressed="true">{{thinkNone}}</button><button type="button" id="thinkahead" aria-pressed="false">{{thinkAhead}}</button><button type="button" id="thinkbest" aria-pressed="false">{{thinkBest}}</button></div></div>
+    <div class="knob"><div>{{looks}}</div><span class="set"><b id="thinkv"></b></span><input type="range" id="think" aria-label="{{looks}}"></div>
     <div class="knob"><div id="tactictitle">{{tacticStyle}}</div><span class="set"><b id="tacticv"></b></span><input type="range" id="tactic" aria-label="{{tacticStyle}}"></div>
     <div class="knob">{{cpuDelay}}<div class="pick"><button id="qon" aria-pressed="true">{{delayOn}}</button><button id="qoff" aria-pressed="false">{{delayOff}}</button></div></div>
   </div>

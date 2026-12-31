@@ -264,31 +264,32 @@ explainSlider titleId sliderId' words = do
   D.byId titleId >>= \title -> D.appendTo title help
   D.byId sliderId' >>= \el -> D.onHeldSlider el (showBubble help words.hint) hideBubble
 
--- | The slider for how hard the CPUs think, and beside its value the button for the strongest
--- | way, the teacher's: while that is pressed the slider rests, keeping its place.
+-- | How the neural and tactics CPUs think: not ahead, ahead over so many placements (the
+-- | slider, which rests otherwise and keeps its place) or the teacher's way.
+data Thinking = NoLooks | Looks | Teacher
+
+derive instance eqThinking :: Eq Thinking
+
 wireThink :: App -> Int -> Effect Unit
 wireThink app now = do
-  kept <- if now == thinkBest then S.get S.thinkKeptChoice else pure now
+  let
+    way = if now == thinkLight then NoLooks else if now == thinkBest then Teacher else Looks
+  kept <- if way == Looks then pure now else S.get S.thinkKeptChoice
   place <- Ref.new kept
-  best <- Ref.new (now == thinkBest)
   slider <- D.byId Id.thinkSlider
-  label <- D.byId Id.thinkLabel
   let
     set = choose @"think" app S.thinkChoice
-    shown on = do
-      at <- Ref.read place
-      D.setPressedId Id.thinkBestButton on
-      D.setDisabled slider on
-      D.setText label (T.thinkName (if on then thinkBest else at))
   wholeSliderId Id.thinkSlider Id.thinkLabel
-    { range: wholeRange thinkLight (thinkBest - 1), start: kept, say: T.thinkName, move: \n -> Ref.write n place *> S.save S.thinkKeptChoice n *> set n }
-  shown (now == thinkBest)
-  D.onClickId Id.thinkBestButton do
-    on <- Ref.modify not best
+    { range: wholeRange (thinkLight + 1) (thinkBest - 1), start: kept, say: T.thinkLooks, move: \n -> Ref.write n place *> S.save S.thinkKeptChoice n *> set n }
+  D.setDisabled slider (way /= Looks)
+  segment [ Tuple Id.thinkNoneButton NoLooks, Tuple Id.thinkAheadButton Looks, Tuple Id.thinkBestButton Teacher ] way \chosen -> do
     at <- Ref.read place
     S.save S.thinkKeptChoice at
-    set (if on then thinkBest else at)
-    shown on
+    D.setDisabled slider (chosen /= Looks)
+    set case chosen of
+      NoLooks -> thinkLight
+      Looks -> at
+      Teacher -> thinkBest
 
 -- | The board's pattern (or another one with each game) and the picture behind the page.
 wireBackgrounds :: App -> G -> Effect Unit
