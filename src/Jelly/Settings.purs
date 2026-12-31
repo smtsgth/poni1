@@ -10,7 +10,7 @@ module Jelly.Settings
   , Choice, get, save, saveTheme, randomTile
   , hiChoice, playersChoice, seatsChoice, weightsChoice, seatSetsChoice, minChainChoice
   , randomThemeChoice, pageChoice, gridChoice
-  , popChoice, dropChoice, quickChoice, waitChoice, thinkChoice, styleChoice, alarmChoice
+  , popChoice, dropChoice, quickChoice, waitChoice, thinkChoice, thinkKeptChoice, styleChoice, alarmChoice
   , stylesChoice, currentStylesChoice, hasStyles, savedSets, slotChoice, slotNameChoice, Knob, Kind(..), knobs
   , atOnceChoice, bgmChoice, volumeChoice, sfxVolumeChoice, sharedKeys
   ) where
@@ -30,7 +30,7 @@ import Effect (Effect)
 import Jelly.AI (Memory)
 import Jelly.Backgrounds (names)
 import Jelly.Brains (loadBrain)
-import Jelly.Config (Range, Traits, alarmAt, alarmRange, cpuSlotNameMax, cpuSlots, defaultSfxVolume, defaultVolume, fallMs, fallRange, maxMinChain, maxPlayers, maxWorkers, noMinChain, ordinaryTraits, popMs, popRange, styleSteps, thinkBest, thinkLight, traitRanges, volumeRange, waitRange)
+import Jelly.Config (Range, Traits, alarmAt, alarmRange, cpuSlotNameMax, cpuSlots, defaultSfxVolume, defaultVolume, fallMs, fallRange, maxMinChain, maxPlayers, maxWorkers, noMinChain, ordinaryTraits, popMs, popRange, styleSteps, thinkBest, thinkLight, usualLooks, traitRanges, volumeRange, waitRange)
 import Jelly.Dom (flagText, isFlagOn, storeGet, storeSet)
 import Jelly.Look (tiles)
 import Jelly.Music (Bgm, bgmCode, parseBgm)
@@ -238,6 +238,10 @@ waitChoice = amount "wait" waitRange 0.0
 thinkChoice :: Choice Int
 thinkChoice = whole "looks" thinkLight thinkBest thinkLight
 
+-- | Where the slider for it stands, to go back to when the button for the strongest is let go.
+thinkKeptChoice :: Choice Int
+thinkKeptChoice = whole "looks-kept" thinkLight (thinkBest - 1) usualLooks
+
 -- | What the tactics CPU plays for.
 styleChoice :: Choice Int
 styleChoice = whole "style" 0 styleSteps styleSteps
@@ -270,7 +274,7 @@ sfxVolumeChoice = amount "sfxvol" volumeRange defaultSfxVolume
 sharedKeys :: Array String
 sharedKeys =
   [ playersChoice.key, seatsChoice.key, seatSetsChoice.key, minChainChoice.key, popChoice.key
-  , dropChoice.key, waitChoice.key, alarmChoice.key, gridChoice.key, thinkChoice.key, styleChoice.key
+  , dropChoice.key, waitChoice.key, alarmChoice.key, gridChoice.key, thinkChoice.key, thinkKeptChoice.key, styleChoice.key
   , quickChoice.key, themeChoice.key, randomThemeChoice.key, pageChoice.key, bgmChoice.key
   , volumeChoice.key, sfxVolumeChoice.key, slotChoice.key, currentStylesChoice.key
   ]

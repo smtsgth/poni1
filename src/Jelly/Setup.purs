@@ -248,8 +248,7 @@ wireSpeeds app g = do
   wholeSliderId Id.alarmSlider Id.alarmLabel
     { range: alarmRange, start: g.alarm, say: T.alarmFrom, move: choose @"alarm" app S.alarmChoice }
   -- how the neural and tactics CPUs think, and what the latter play for
-  wholeSliderId Id.thinkSlider Id.thinkLabel
-    { range: wholeRange thinkLight thinkBest, start: g.think, say: T.thinkName, move: choose @"think" app S.thinkChoice }
+  wireThink app g.think
   wholeSliderId Id.styleSlider Id.styleLabel
     { range: wholeRange 0 styleSteps, start: g.style, say: T.styleName, move: choose @"style" app S.styleChoice }
   explainSlider Id.thinkTitle Id.thinkSlider T.thinkWords
@@ -321,3 +320,29 @@ explainSlider titleId sliderId' words = do
   help <- helpButton words
   D.byId titleId >>= \title -> D.appendTo title help
   D.byId sliderId' >>= \el -> D.onHeldSlider el (showBubble help words.hint) hideBubble
+
+-- | The slider for how hard the CPUs think, and beside its value the button for the strongest
+-- | way, the teacher's: while that is pressed the slider rests, keeping its place.
+wireThink :: App -> Int -> Effect Unit
+wireThink app now = do
+  kept <- if now == thinkBest then S.get S.thinkKeptChoice else pure now
+  place <- Ref.new kept
+  best <- Ref.new (now == thinkBest)
+  slider <- D.byId Id.thinkSlider
+  label <- D.byId Id.thinkLabel
+  let
+    set = choose @"think" app S.thinkChoice
+    shown on = do
+      at <- Ref.read place
+      D.setPressedId Id.thinkBestButton on
+      D.setDisabled slider on
+      D.setText label (T.thinkName (if on then thinkBest else at))
+  wholeSliderId Id.thinkSlider Id.thinkLabel
+    { range: wholeRange thinkLight (thinkBest - 1), start: kept, say: T.thinkName, move: \n -> Ref.write n place *> S.save S.thinkKeptChoice n *> set n }
+  shown (now == thinkBest)
+  D.onClickId Id.thinkBestButton do
+    on <- Ref.modify not best
+    at <- Ref.read place
+    S.save S.thinkKeptChoice at
+    set (if on then thinkBest else at)
+    shown on

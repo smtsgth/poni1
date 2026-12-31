@@ -420,9 +420,6 @@ foreign import teacherBeam :: Int
 -- | usual and the strong setting of its thinking.
 foreign import usualLooks :: Int
 
--- | The same for the strong setting.
-foreign import strongLooks :: Int
-
 -- | How much the teacher's rating of a placement (`teacherRate`) counts, added
 -- | to the network's own, when the CPU looks a pair ahead and is set to think hard.
 foreign import teacherMix :: Number

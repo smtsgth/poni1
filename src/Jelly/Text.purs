@@ -14,7 +14,7 @@ import Data.Maybe (Maybe(..), fromMaybe)
 import Data.String (Pattern(..), joinWith, split)
 import Data.String as Str
 import Data.Tuple (Tuple(..))
-import Jelly.Config (strongLooks, styleSteps, thinkBest, thinkLight, usualLooks)
+import Jelly.Config (styleSteps, thinkBest, thinkLight)
 
 -- ---- words with places to fill in ----
 
@@ -688,7 +688,7 @@ foreign import notBackup :: String
 thinkName :: Int -> String
 thinkName n = fromMaybe (fill patterns.thinkCount [ num "n" n ]) (lookup n named >>= (thinkNames !! _))
   where
-  named = [ Tuple thinkLight 0, Tuple usualLooks 1, Tuple strongLooks 2, Tuple thinkBest 3 ]
+  named = [ Tuple thinkLight 0, Tuple thinkBest 1 ]
 
 -- | Those words.
 foreign import thinkNames :: Array String

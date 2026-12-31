@@ -488,3 +488,7 @@ styleTitle = "tactictitle"
 -- | The row with the buttons that save and restore everything.
 backupRow :: String
 backupRow = "backup"
+
+-- | The button for the strongest way of thinking.
+thinkBestButton :: String
+thinkBestButton = "thinkbest"

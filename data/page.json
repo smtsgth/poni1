@@ -20,6 +20,7 @@
   "think": "思考（ニューラルネット・戦術）",
   "tacticStyle": "戦術CPUの打ち方",
   "cpuDelay": "CPUの操作遅延",
+  "thinkBest": "最強",
   "delayOn": "あり",
   "delayOff": "なし",
   "cpuSlots": "設定の保存枠",
