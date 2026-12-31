@@ -692,3 +692,12 @@ styleName n = fromMaybe "" (styleNames !! n)
 
 -- | The two words.
 foreign import styleNames :: Array String
+
+-- | After settings and records were sent by hand.
+foreign import sentAll :: String
+
+-- | When there are no settings to receive.
+foreign import noSharedSettings :: String
+
+-- | Why nothing can be received just now.
+foreign import notNow :: String

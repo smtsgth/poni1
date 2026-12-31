@@ -142,8 +142,10 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--focus);outline
 #sharebar button:disabled{opacity:.4}
 #sharebar svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
 .ovb #sharemsg{width:100%;margin:0;font-size:11px;font-weight:500;line-height:1.3}
-#sharemsg:empty,#paused #share,#paused #sharebar{display:none}
-#share input{width:12em;min-height:32px;font:500 13px var(--text);border-radius:10px;border:2px solid var(--well);padding:0 8px}
+#sharemsg:empty,#paused #sharebar{display:none}
+#syncrow{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px;width:100%}
+#syncrow[hidden]{display:none}
+#syncrow input{width:12em;min-height:32px;font:500 13px var(--text);border-radius:10px;border:2px solid var(--well);padding:0 8px}
 /* The list of weights to choose from: a button each, then the one that sends or receives. */
 #sharepick{display:flex;flex-wrap:wrap;justify-content:center;gap:4px;width:100%;max-height:76px;overflow:auto}
 #sharepick[hidden]{display:none}

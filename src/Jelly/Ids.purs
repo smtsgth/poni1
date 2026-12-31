@@ -464,3 +464,15 @@ backupLoad = "backupload"
 -- | Clears the records.
 recordClear :: String
 recordClear = "recclear"
+
+-- | The row with the token and the buttons for settings and records.
+syncRow :: String
+syncRow = "syncrow"
+
+-- | Sends settings and records.
+syncSend :: String
+syncSend = "syncsend"
+
+-- | Receives them.
+syncReceive :: String
+syncReceive = "syncreceive"

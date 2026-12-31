@@ -121,8 +121,6 @@
     </div>
     <div class="box"><label>全体の背景<select id="pagebg"></select></label><label>盤面の背景<select id="bgsel"></select></label></div>
 </div>
-<!-- What devices share through is typed here once; the buttons are in the bar under the tabs. -->
-<div class="row" id="share"><input type="password" id="sharetoken" autocomplete="off" placeholder="GitHubトークン" aria-label="GitHubトークン" title="非公開のGistを通して、成績と設定を自動で共有します。トークンにはGistの権限が必要で、このブラウザに保存されます"></div>
 <!-- Everything that is kept here, to a file and back. -->
 <div class="row" id="backup"><button type="button" id="backupsave" title="設定・成績・重みを1つのファイルに保存し、後で元に戻せます。トークンは含みません">全データを保存</button><button type="button" id="backupload" title="設定・成績・重みを1つのファイルに保存し、後で元に戻せます。トークンは含みません"></button></div>
 <p class="credit">BGMの楽器音：FluidR3 GM サウンドフォント（<a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>、<a href="https://github.com/gleitz/midi-js-soundfonts">gleitz/midi-js-soundfonts</a> より）。曲はこのゲームのオリジナルです。</p>
@@ -137,13 +135,15 @@
 <div class="row"><button type="button" id="recclear"></button></div>
 </section>
 </div>
-<!-- Sharing what the open tab holds with the other devices (Jelly.Share). -->
+<!-- Sharing with the other devices (Jelly.Share): the weights by hand on the neural and settings
+     tabs; on the latter, settings and records by hand too, and the token, typed once. -->
 <div id="sharebar">
   <span id="sharewhat"></span>
   <button type="button" id="sharesend" title="Gistへ重みを送る"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V5M7 10l5-5 5 5M5 20h14"/></svg>送る</button>
   <button type="button" id="sharereceive" title="Gistから重みを受け取る"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>受取</button>
   <button type="button" id="sharedelete" title="Gistの重みを削除"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10 11v5M14 11v5"/></svg>削除</button>
   <div id="sharepick" hidden></div>
+  <div id="syncrow" hidden><span>設定・成績</span><button type="button" id="syncsend" title="この端末の設定と成績をGistへ送る"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V5M7 10l5-5 5 5M5 20h14"/></svg>送る</button><button type="button" id="syncreceive" title="Gistの設定と成績を受け取る"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>受取</button><input type="password" id="sharetoken" autocomplete="off" placeholder="GitHubトークン" aria-label="GitHubトークン" title="非公開のGistを通して、成績と設定を自動で共有します。トークンにはGistの権限が必要で、このブラウザに保存されます"></div>
   <p id="sharemsg"></p>
 </div>
 </div>

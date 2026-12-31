@@ -38,8 +38,8 @@ import Jelly.View (showTab, tabs)
 import Jelly.Widgets (choose)
 import Promise.Aff (toAffE)
 
--- | The token, typed once on each device and kept in its browser; the bar under the tabs, with
--- | the buttons for the weights; and the sharing of records and settings by themselves: at once,
+-- | The token, typed once on each device and kept in its browser; the buttons for the weights,
+-- | and for settings and records; and the sharing of records and settings by themselves: at once,
 -- | and then whenever a look (every `syncEveryMs`) finds that something has changed here.
 wireShare :: App -> Effect Unit -> Effect Unit
 wireShare app redrawRecords = do
@@ -53,9 +53,12 @@ wireShare app redrawRecords = do
   D.byId Id.shareSend >>= \el -> D.onClick el (offerWeights app Send)
   D.byId Id.shareReceive >>= \el -> D.onClick el (offerWeights app Receive)
   D.onClickId Id.shareDelete (offerWeights app Delete)
+  D.byId Id.syncSend >>= \el -> D.onClick el (run el (sendAll app))
+  D.byId Id.syncReceive >>= \el -> D.onClick el (run el (receiveAll app redrawRecords))
   wireBackup
   follow app openTab \tab -> do
-    let weights = tab == neuralTab
+    let weights = tab == neuralTab || tab == settingsTab
+    D.setHiddenId Id.syncRow (tab /= settingsTab)
     D.setTextId Id.shareWhat (if weights then T.weightsBar else "")
     for_ [ Id.shareSend, Id.shareReceive, Id.shareDelete ] \id -> D.setHiddenId id (not weights)
     D.setHiddenId Id.sharePick true
@@ -114,6 +117,50 @@ share app redrawRecords auto whole = do
             Ref.write now auto.failedAt
             say (failed e)
           Right _ -> pure unit
+
+-- | The tab with the game's settings, where the token and the buttons for sharing are.
+settingsTab :: Int
+settingsTab = 1
+
+-- | By hand: this device's settings replace those in the gist, and the records are merged.
+sendAll :: App -> String -> Aff String
+sendAll app token = do
+  _ <- syncRecords app token
+  here <- liftEffect do
+    _ <- observeSettings
+    now <- D.nowMs
+    D.storeSet atKey (show now)
+    observeSettings
+  put token T.gistSettings (pack (M.insert atKey (show here.at) (unpack here.texts)))
+  liftEffect (D.storeSet pushedKey (show here.at))
+  pure T.sentAll
+
+-- | By hand: the settings in the gist replace those here, whichever were changed later, and the
+-- | records are merged.
+receiveAll :: App -> Effect Unit -> String -> Aff String
+receiveAll app redrawRecords token = do
+  _ <- syncRecords app token
+  there <- unpack <$> get token T.gistSettings
+  liftEffect do
+    redrawRecords
+    { running, training } <- Ref.read app.g
+    case M.lookup atKey there >>= Number.fromString of
+      Nothing -> pure T.noSharedSettings
+      Just at
+        | running || training -> pure T.notNow
+        | otherwise -> do
+            takeSettings (M.delete atKey there) at
+            pure T.syncing
+
+-- | Put settings from the gist in place of those here, and start the page afresh with them.
+takeSettings :: M.Map String String -> Number -> Effect Unit
+takeSettings theirs at = do
+  for_ S.sharedKeys \k -> maybe (D.storeRemove k) (D.storeSet k) (M.lookup k theirs)
+  D.storeSet seenKey (pack theirs)
+  D.storeSet atKey (show at)
+  D.storeSet pushedKey (show at)
+  openTab >>= (D.storeSet reopenKey <<< show)
+  reload
 
 -- ---- everything in a file ----
 
@@ -406,12 +453,7 @@ syncSettings app token take = do
       { running, training } <- Ref.read app.g
       watching <- Ref.read app.watching
       when (take && not (running || training || isJust watching)) do
-        for_ S.sharedKeys \k -> maybe (D.storeRemove k) (D.storeSet k) (M.lookup k theirs)
-        D.storeSet seenKey (pack theirs)
-        D.storeSet atKey (show at)
-        D.storeSet pushedKey (show at)
-        openTab >>= (D.storeSet reopenKey <<< show)
-        reload
+        takeSettings theirs at
     Just at | at >= here.at -> liftEffect (D.storeSet pushedKey (show here.at))
     _ -> do
       put token T.gistSettings (pack (M.insert atKey (show here.at) (unpack here.texts)))
