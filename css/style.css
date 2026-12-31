@@ -181,9 +181,13 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--focus);outline
 #panel1 select{min-height:30px;margin:0}
 #panel1 #now{min-height:0}
 #panel1 .credit{font-size:10px;line-height:1.3;margin-top:4px}
-/* The times and the dots: a name, its slider or buttons, and the value, each in a column. */
-#panel1 .times{grid-column:1/-1}
-#panel1 .times :is(label,.line){display:grid;grid-template-columns:10em minmax(0,1fr) 3.6em;align-items:center;gap:6px;margin:0}
+/* The settings stand in one column, each a line: its name, what sets it and, for the times, the value. */
+#panel1 .cards{grid-template-columns:minmax(0,1fr);gap:6px}
+#panel1 .box :is(label,.line){display:grid;grid-template-columns:10em minmax(0,1fr) 3.6em;align-items:center;gap:6px;margin:0}
+#panel1 .box :is(label,.line)+:is(label,.line),#panel1 .box #now+label{margin-top:2px}
+#panel1 .box :is(input,select){grid-column:2;width:100%}
+#panel1 .box select{grid-column:2/-1}
+#panel1 #now{margin:0}
 #panel1 .times b{margin:0;opacity:1;text-align:start;font-size:13px}
 #panel1 .times label>b{text-align:end}
 #panel1 .times .seg{grid-column:2/-1;margin:0;width:100%;max-width:220px}
