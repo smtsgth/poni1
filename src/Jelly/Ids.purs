@@ -449,6 +449,10 @@ shareMessage = "sharemsg"
 sharePick :: String
 sharePick = "sharepick"
 
+-- | Deletes weights from the gist.
+shareDelete :: String
+shareDelete = "sharedelete"
+
 -- | Clears the records.
 recordClear :: String
 recordClear = "recclear"

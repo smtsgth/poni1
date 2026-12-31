@@ -29,7 +29,7 @@ import Jelly.Practice (keep, useBrain)
 import Jelly.Records as Records
 import Jelly.Settings as S
 import Jelly.Text as T
-import Jelly.View (showTab, tabs)
+import Jelly.View (recordsTab, showTab, tabs)
 import Jelly.Widgets (choose)
 import Promise.Aff (toAffE)
 
@@ -43,14 +43,16 @@ wireShare app = do
   button Id.shareSync (syncRecords app >>> map T.synced)
   -- on the neural tab these two open a list of weights to choose from; elsewhere they are about
   -- the tab's settings
-  D.byId Id.shareSend >>= \el -> D.onClick el (pressed el true)
-  D.byId Id.shareReceive >>= \el -> D.onClick el (pressed el false)
+  D.byId Id.shareSend >>= \el -> D.onClick el (pressed el Send)
+  D.byId Id.shareReceive >>= \el -> D.onClick el (pressed el Receive)
+  D.onClickId Id.shareDelete (offerWeights app Delete)
   follow app openTab \tab -> do
     let settings = not (null (S.tabKeys tab)) || tab == neuralTab
     D.setTextId Id.shareWhat (T.shareOf tab)
     D.setHiddenId Id.shareSend (not settings)
     D.setHiddenId Id.shareReceive (not settings)
-    D.setHiddenId Id.shareSync (tab /= displayTab && settings)
+    D.setHiddenId Id.shareSync (tab /= recordsTab)
+    D.setHiddenId Id.shareDelete (tab /= neuralTab)
     D.setHiddenId Id.sharePick true
     D.setTextId Id.shareMessage ""
   -- after received settings have started the page afresh: back to where that was asked for
@@ -61,9 +63,9 @@ wireShare app = do
     D.after 100 (D.setTextId Id.shareMessage T.settingsReceived)
   where
   tokenKey = "gist-token"
-  pressed el sending = openTab >>= \tab ->
-    if tab == neuralTab then offerWeights app sending
-    else run el \token -> if sending then sendSettings token tab else receiveSettings token tab
+  pressed el offer = openTab >>= \tab ->
+    if tab == neuralTab then offerWeights app offer
+    else run el \token -> if offer == Send then sendSettings token tab else receiveSettings token tab
 
 -- | The number of the tab that is open.
 openTab :: Effect Int
@@ -116,18 +118,26 @@ sharedWeights token = F.parseBrains <$> get token T.gistFile
 -- | Weights as the list to choose from shows them.
 type Choosable = { name :: String, games :: Int }
 
--- | Open the list of the weights that can be sent from here, or received from the gist, with a
--- | button that sends or receives those that are pressed.
-offerWeights :: App -> Boolean -> Effect Unit
-offerWeights app sending = withToken \token -> do
+-- | What can be done with chosen weights.
+data Offer = Send | Receive | Delete
+
+derive instance Eq Offer
+
+-- | Open the list of the weights that can be sent from here, or received from the gist or
+-- | deleted there, with a button that does so with those that are pressed.
+offerWeights :: App -> Offer -> Effect Unit
+offerWeights app offer = withToken \token -> do
   say ""
-  if sending then do
-    keep app identity
-    m <- Ref.read app.brain
-    own <- ownWeights
-    list (map (\b -> { name: b.name, games: b.games }) own) [ m.name ] T.weightsSend
-      (\names -> sendWeights names)
-  else do
+  case offer of
+    Send -> do
+      keep app identity
+      m <- Ref.read app.brain
+      own <- ownWeights
+      list (map (\b -> { name: b.name, games: b.games }) own) [ m.name ] T.weightsSend sendWeights
+    Receive -> fromGist token T.weightsReceive (receiveWeights app)
+    Delete -> fromGist token T.weightsDelete deleteWeights
+  where
+  fromGist token word act = do
     say T.syncing
     launchAff_ do
       done <- attempt (sharedWeights token)
@@ -135,15 +145,13 @@ offerWeights app sending = withToken \token -> do
         Left e -> say (failed e)
         Right there -> do
           say ""
-          list (map (\b -> { name: b.name, games: b.games }) there) [] T.weightsReceive
-            (\names token' -> receiveWeights app names token')
-  where
+          list (map (\b -> { name: b.name, games: b.games }) there) [] word act
   list :: Array Choosable -> Array String -> String -> (Array String -> String -> Aff String) -> Effect Unit
   list weights first word act = do
     host <- D.byId Id.sharePick
     D.clear host
     D.setHidden host (null weights)
-    if null weights then say (if sending then T.noOwnWeights else T.noSharedWeights)
+    if null weights then say (if offer == Send then T.noOwnWeights else T.noSharedWeights)
     else do
       chosen <- Ref.new (filter (\n -> any (\w -> w.name == n) weights) first)
       for_ weights \w -> do
@@ -153,9 +161,15 @@ offerWeights app sending = withToken \token -> do
           names <- Ref.modify (\ns -> if elem w.name ns then delete w.name ns else snoc ns w.name) chosen
           D.setPressed chip (elem w.name names)
       go <- D.addNew host "button" [ Tuple "type" "button", Tuple "class" "go" ] word
+      -- deleting cannot be undone, so it takes a second press
+      armed <- Ref.new false
       D.onClick go do
         names <- Ref.read chosen
+        sure <- Ref.read armed
         if null names then say T.pickWeights
+        else if offer == Delete && not sure then do
+          Ref.write true armed
+          say T.deleteSure
         else run go \token -> do
           words <- act names token
           liftEffect (D.setHidden host true)
@@ -177,6 +191,14 @@ sendWeights names token = do
   put token T.gistFile (F.brainsJson (filter (\b -> not (elem b.name names)) there <> mine))
   pure (T.weightsSent (length mine))
 
+-- | Take the weights of these names out of the gist; those stored on devices stay.
+deleteWeights :: Array String -> String -> Aff String
+deleteWeights names token = do
+  there <- sharedWeights token
+  let rest = filter (\b -> not (elem b.name names)) there
+  put token T.gistFile (F.brainsJson rest)
+  pure (T.weightsDeleted (length there - length rest))
+
 -- | Take the weights of these names from the gist, over those of the same names here.
 receiveWeights :: App -> Array String -> String -> Aff String
 receiveWeights app names token = do
@@ -184,10 +206,6 @@ receiveWeights app names token = do
   let got = fromFile (filter (\b -> elem b.name names) there)
   liftEffect (receive app got)
   pure (T.weightsReceived (length got))
-
--- | The tab with the display and sound settings, where the token is typed.
-displayTab :: Int
-displayTab = 4
 
 -- | The tab of the neural CPU's weights.
 neuralTab :: Int

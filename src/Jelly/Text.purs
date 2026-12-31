@@ -75,6 +75,7 @@ foreign import patterns ::
   , copyOf :: String
   , longestChainOf :: String
   , synced :: String
+  , weightsDeleted :: String
   , weightsSent :: String
   , weightsReceived :: String
   , savedFile :: String
@@ -451,6 +452,16 @@ foreign import weightsReceive :: String
 
 -- | Nothing has been sent yet.
 foreign import noSharedWeights :: String
+
+-- | For deleting them there.
+foreign import weightsDelete :: String
+
+-- | Before the second press.
+foreign import deleteSure :: String
+
+-- | After deleting so many.
+weightsDeleted :: Int -> String
+weightsDeleted n = fill patterns.weightsDeleted [ num "n" n ]
 
 -- | When none is pressed.
 foreign import pickWeights :: String

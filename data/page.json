@@ -45,6 +45,8 @@
   "send": "送る",
   "receive": "受取",
   "sync": "同期",
+  "remove": "削除",
+  "gistDelete": "Gistの重みを削除",
   "settingsSend": "送る",
   "settingsReceive": "受け取る",
   "gistNote": "非公開のGistを通して共有します。トークンにはGistの権限が必要で、このブラウザに保存されます",
