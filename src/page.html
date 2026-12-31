@@ -47,10 +47,10 @@
 <!-- 設定: the game's times and dots. The sliders get their limits from data/*.json. -->
 <section class="panel" id="panel1" hidden>
 <div class="cards">
-    <div class="box">
-      <label>{{popTime}} <b id="popv"></b><input type="range" id="popms"></label>
-      <label>{{fallTime}} <b id="dropv"></b><input type="range" id="dropms"></label>
-      <b>{{dots}}</b><div class="seg"><button id="gon" aria-pressed="true">{{dotsOn}}</button><button id="goff" aria-pressed="false">{{dotsOff}}</button></div>
+    <div class="box times">
+      <label>{{popTime}}<input type="range" id="popms"><b id="popv"></b></label>
+      <label>{{fallTime}}<input type="range" id="dropms"><b id="dropv"></b></label>
+      <div class="line"><b>{{dots}}</b><div class="seg"><button id="gon" aria-pressed="true">{{dotsOn}}</button><button id="goff" aria-pressed="false">{{dotsOff}}</button></div></div>
     </div>
     <div class="box">
       <label>{{music}}<select id="bgm"></select></label>
