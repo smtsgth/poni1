@@ -47,6 +47,7 @@ foreign import patterns ::
   , helpLine :: String
   , thinkCount :: String
   , styleChains :: String
+  , rivalWeights :: String
   , styleEnd :: String
   , chain :: String
   -- the end of a game
@@ -721,3 +722,10 @@ foreign import noSharedSettings :: String
 
 -- | Why nothing can be received just now.
 foreign import notNow :: String
+
+-- | A rival of practice that is the learner itself.
+foreign import rivalItself :: String
+
+-- | A rival that plays with stored weights.
+rivalWeights :: String -> String
+rivalWeights name = fill patterns.rivalWeights [ v "name" name ]

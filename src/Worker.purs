@@ -4,7 +4,7 @@ module Worker (main) where
 
 import Prelude
 
-import Data.Array (concatMap, length, (..))
+import Data.Array (concatMap, length, replicate, (..))
 import Data.Foldable (sum)
 import Data.Int (toNumber)
 import Data.Maybe (maybe)
@@ -15,7 +15,7 @@ import Jelly.Config (trialGames, trialPlayers, trialSeed, trialSeedStep)
 import Jelly.Core (AiPlan)
 import Jelly.Net (Net)
 import Jelly.Protocol (Request(..), Tried, readRequest, writeLessons, writePlaced, writePlayed, writeTried)
-import Jelly.Train (collectValues, playGame, scores)
+import Jelly.Train (Rival(..), collectValues, playGame, scores)
 
 -- | Answer every message; one that cannot be read gets an empty answer, so that the page does
 -- | not wait.
@@ -30,7 +30,7 @@ answer = case _ of
   Read q ->
     placed q (classicPlan q.minChain q.traits q.grid q.cur q.nx q.coming q.seed)
   Play q ->
-    let done = playGame q.net q.explore q.rate q.players q.seed
+    let done = playGame q.net q.explore q.rate q.rivals q.seed
     in writePlayed { scores: scores done, net: done.net }
   -- the teacher's own games on even seeds, the network's games (judged by the teacher) on odd ones
   Collect q -> writeLessons (collectValues (q.seed `mod` 2 == 1) q.net q.seed q.ms)
@@ -45,5 +45,5 @@ answer = case _ of
 trial :: Net -> Tried
 trial net = { chain: mean _.maxChain, score: mean _.score }
   where
-  boards = concatMap (\i -> (playGame net 0.0 0.0 trialPlayers (trialSeed + i * trialSeedStep)).boards) (1 .. trialGames)
+  boards = concatMap (\i -> (playGame net 0.0 0.0 (replicate (trialPlayers - 1) Itself) (trialSeed + i * trialSeedStep)).boards) (1 .. trialGames)
   mean f = sum (map (toNumber <<< f) boards) / toNumber (length boards)

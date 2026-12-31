@@ -25,7 +25,7 @@ import Jelly.Config (Traits)
 import Jelly.Core (Pair, Piece, coloursOf, pairsOf, spawnY)
 import Jelly.Net (Net)
 import Jelly.Net as Net
-import Jelly.Train (ValueSample)
+import Jelly.Train (Rival(..), ValueSample)
 
 -- | The script a worker runs (built from `Worker`).
 workerScript :: String
@@ -46,7 +46,7 @@ data Request
       , cur :: Piece, nx :: Pair, coming :: Array Pair, grid :: Array Int, traits :: Traits
       }
   -- | Play a practice game and learn from it.
-  | Play { players :: Int, explore :: Number, rate :: Number, seed :: Int, net :: Net }
+  | Play { rivals :: Array Rival, explore :: Number, rate :: Number, seed :: Int, net :: Net }
   -- | Collect the teacher's worths of boards in a game of `ms`.
   | Collect { seed :: Int, ms :: Number, net :: Net }
   -- | How does the network do in a few fixed games?
@@ -64,7 +64,7 @@ writeRequest = case _ of
     [ "C", show q.idx, show q.qi, show q.minChain, show q.seed, show q.cur.x, show q.cur.r, show q.cur.a, show q.cur.b
     , list (coloursOf ([ q.nx ] <> q.coming)), list q.grid, list (traitNumbers q.traits)
     ]
-  Play q -> fields [ show q.players, show q.explore, show q.rate, show q.seed, Net.toBase64 q.net ]
+  Play q -> fields [ joinWith "~" (map writeRival q.rivals), show q.explore, show q.rate, show q.seed, Net.toBase64 q.net ]
   Collect q -> fields [ "I", show q.seed, show q.ms, Net.toBase64 q.net ]
   Try net -> fields [ "E", Net.toBase64 net ]
 
@@ -105,12 +105,31 @@ readRequest msg = case fieldsOf msg of
   [ "E", text ] -> Try <$> Net.fromBase64 text
   -- no letter first: a practice game
   [ p, e, l, s, text ] -> do
-    players <- fromString p
+    rivals <- traverse readRival (split (Pattern "~") p)
     explore <- Number.fromString e
     rate <- Number.fromString l
     seed <- fromString s
     net <- Net.fromBase64 text
-    pure (Play { players, explore, rate, seed, net })
+    pure (Play { rivals, explore, rate, seed, net })
+  _ -> Nothing
+
+-- | A rival of practice: "s" the learner itself, "h:…" a CPU as it is set, "n:…" fixed weights.
+writeRival :: Rival -> String
+writeRival = case _ of
+  Itself -> "s"
+  Hand h -> joinWith ":" [ "h", show h.lv, show h.style, list (traitNumbers h.traits) ]
+  Weighted net -> "n:" <> Net.toBase64 net
+
+-- | Read it back.
+readRival :: String -> Maybe Rival
+readRival text = case split (Pattern ":") text of
+  [ "s" ] -> Just Itself
+  [ "h", l, s, tr ] -> do
+    lv <- fromString l
+    style <- fromString s
+    traits <- traverse Number.fromString (itemsOf tr) >>= traitsFrom
+    pure (Hand { lv, traits, style })
+  [ "n", net ] -> Weighted <$> Net.fromBase64 net
   _ -> Nothing
 
 -- | A list of whole numbers.

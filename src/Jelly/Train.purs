@@ -10,13 +10,13 @@
 -- |     (`Jelly.AI`) thinks each placement is worth, and `fitValues` teaches the network to
 -- |     answer the same.
 module Jelly.Train
-  ( SelfPlay, newSelfPlay, playGame, tick, finished, scores
+  ( Rival(..), SelfPlay, newSelfPlay, playGame, tick, finished, scores
   , ValueSample, collectValues, fitValues, valueError
   ) where
 
 import Prelude
 
-import Data.Array (filter, foldl, length, mapMaybe, mapWithIndex, replicate, snoc, (!!), (..))
+import Data.Array (cons, filter, foldl, length, mapMaybe, mapWithIndex, replicate, snoc, (!!), (..))
 import Data.Foldable (sum)
 import Data.Identity (Identity(..))
 import Data.Int (floor, round, toNumber)
@@ -24,9 +24,9 @@ import Data.Maybe (Maybe(..), fromMaybe, maybe)
 import Data.Newtype (unwrap)
 import Data.Number (abs)
 import Jelly.AI (Brain, learn, teacherWorth)
-import Jelly.Config (alarmAt, battleLimitMs, battlePairs, boardSeedStep, fallMs, memoryMax, neuralLevel, noMinChain, ordinaryTraits, popMs, practiceStepMs, replayOffset, replayStride, replayedSteps, straying, styleSteps, teacherLevel, thinkLight, valueLimit)
+import Jelly.Config (Traits, alarmAt, battleLimitMs, battlePairs, boardSeedStep, fallMs, memoryMax, neuralLevel, noMinChain, ordinaryTraits, popMs, practiceStepMs, replayOffset, replayStride, replayedSteps, straying, styleSteps, teacherLevel, thinkLight, valueLimit)
 import Jelly.Core (Board, Experience, Pair, pairFrom, randoms, setAt, toI)
-import Jelly.Logic (Env, Ev(..), newBoard, pairAt, resetBoard, send, targetOf, update)
+import Jelly.Logic (Env, Ev(..), newBoard, pairAt, resetBoard, rivalsOf, send, targetOf, update)
 import Jelly.Net (Net)
 import Jelly.Net as Net
 import Jelly.Sim (blocked, features, moves, place, prior)
@@ -37,9 +37,18 @@ import Jelly.Sim (blocked, features, moves, place, prior)
 pairsFrom :: Int -> Int -> Array Pair
 pairsFrom seed n = map pairFrom (randoms seed n)
 
--- | A battle between two boards that share one network.
+-- | Who plays a board of practice besides the first: the learner itself (the same network,
+-- | which learns from that board too), a hand-made CPU or the tactics one as it is set, or a
+-- | network of fixed weights.
+data Rival
+  = Itself
+  | Hand { lv :: Int, traits :: Traits, style :: Int }
+  | Weighted Net
+
+-- | A practice battle. The first board is the learner's.
 type SelfPlay =
   { boards :: Array Board
+  , seats :: Array Rival -- who plays each board
   , net :: Net
   , pairs :: Array Pair
   , elapsed :: Number
@@ -49,10 +58,10 @@ type SelfPlay =
   , seen :: Int
   }
 
--- | `players` neural CPUs (2 to 4), ready to play; `explore` is how often they try an odd move
--- | and `rate` the size of each learning step.
-newSelfPlay :: Net -> Number -> Number -> Int -> Int -> SelfPlay
-newSelfPlay net explore rate players = newBattle net explore rate (replicate players neuralLevel)
+-- | The learner against these rivals (1 to 3 of them), ready to play; `explore` is how often the
+-- | learner's network tries an odd move and `rate` the size of each learning step.
+newSelfPlay :: Net -> Number -> Number -> Array Rival -> Int -> SelfPlay
+newSelfPlay net explore rate rivals = newBattle net explore rate (cons Itself rivals) neuralLevel
 
 -- | The surroundings of a game nobody watches: the original timings and CPUs, nothing drawn, no
 -- | 連鎖縛り and the usual alarm (what is learned here is the same whatever is chosen for play).
@@ -66,17 +75,32 @@ headless pairs players elapsed brain =
 sharedBrain :: forall r. { net :: Net, explore :: Number | r } -> Brain
 sharedBrain { net, explore } = { net, explore, think: thinkLight }
 
--- | A battle between CPUs of the given levels (the neural ones share the network).
-newBattle :: Net -> Number -> Number -> Array Int -> Int -> SelfPlay
-newBattle net explore rate levels seed = { boards, net, pairs, elapsed: 0.0, explore, rate, memory: [], seen: 0 }
+-- | The surroundings of board `i`, by who plays it.
+envAt :: forall r. { seats :: Array Rival, boards :: Array Board, pairs :: Array Pair, elapsed :: Number, net :: Net, explore :: Number | r } -> Int -> Env
+envAt s i = case s.seats !! i of
+  Just (Hand h) -> (env (sharedBrain s))
+    { styles = replicate (length ordinaryTraits) h.traits, style = h.style, rivals = rivalsOf i s.boards }
+  Just (Weighted net) -> env (sharedBrain { net, explore: 0.0 })
+  _ -> env (sharedBrain s)
+  where
+  env = headless s.pairs (length s.seats) s.elapsed
+
+-- | A battle between the given players; those that are not hand-made are boards of level
+-- | `level` (the neural CPU, or the teacher).
+newBattle :: Net -> Number -> Number -> Array Rival -> Int -> Int -> SelfPlay
+newBattle net explore rate seats level seed =
+  { boards, seats, net, pairs, elapsed: 0.0, explore, rate, memory: [], seen: 0 }
   where
   pairs = pairsFrom seed battlePairs
-  env0 = headless pairs (length levels) 0.0 (sharedBrain { net, explore })
-  boards = mapWithIndex (\i lv -> (resetBoard env0 (newBoard i (Just lv) (seed + boardSeedStep * (i + 1)))).b) levels
+  empty = mapWithIndex (\i seat -> newBoard i (Just (levelOf seat)) (seed + boardSeedStep * (i + 1))) seats
+  levelOf = case _ of
+    Hand h -> h.lv
+    _ -> level
+  boards = mapWithIndex (\i b -> (resetBoard (envAt { seats, boards: empty, pairs, elapsed: 0.0, net, explore } i) b).b) empty
 
 -- | Play a whole self-play game and return how it ended.
-playGame :: Net -> Number -> Number -> Int -> Int -> SelfPlay
-playGame net explore rate players seed = go (newSelfPlay net explore rate players seed)
+playGame :: Net -> Number -> Number -> Array Rival -> Int -> SelfPlay
+playGame net explore rate rivals seed = go (newSelfPlay net explore rate rivals seed)
   where
   go s = if finished s then s else go (tick s)
 
@@ -98,8 +122,7 @@ stepBoard :: SelfPlay -> Int -> SelfPlay
 stepBoard s i = case s.boards !! i of
   Just b | b.alive ->
     let
-      env = headless s.pairs (length s.boards) s.elapsed (sharedBrain s)
-      st = update env practiceStepMs b
+      st = update (envAt s i) practiceStepMs b
     in
       foldl (react i) (s { boards = setAt i st.b s.boards }) st.evs
   _ -> s
@@ -107,10 +130,14 @@ stepBoard s i = case s.boards !! i of
 -- | What an event from board `i` does: teaches the network or sends garbage.
 react :: Int -> SelfPlay -> Ev -> SelfPlay
 react i s = case _ of
-  EvLearn e -> remember e s
+  -- (only the learner's own network is taught, by the boards that play with it)
+  EvLearn e | itself -> remember e s
   EvAttack n -> maybe s (\to -> s { boards = send i to n s.boards }) (unwrap (targetOf inTurn i s.boards))
   _ -> s
   where
+  itself = case s.seats !! i of
+    Just Itself -> true
+    _ -> false
   -- the rivals by turns, as time passes (drawing one would take a random number)
   inTurn rivals = Identity (floor (s.elapsed / practiceStepMs) `mod` rivals)
 
@@ -139,8 +166,8 @@ collectValues :: Boolean -> Net -> Int -> Number -> Array ValueSample
 collectValues own net seed ms = go start (map (const 0) start.boards) []
   where
   start =
-    if own then newBattle net straying 0.0 [ neuralLevel, neuralLevel ] seed
-    else newBattle (Net.init 1 1 1) 0.0 0.0 [ teacherLevel, teacherLevel ] seed
+    if own then newBattle net straying 0.0 [ Itself, Itself ] neuralLevel seed
+    else newBattle (Net.init 1 1 1) 0.0 0.0 [ Itself, Itself ] teacherLevel seed
   -- `seen` has the last pair of each board that was noted
   go s seen out
     | finished s || s.elapsed >= ms = out

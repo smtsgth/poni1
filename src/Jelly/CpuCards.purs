@@ -11,8 +11,9 @@ import Data.Array (any, cons, filter, find, head, length, null, (!!), (..))
 import Data.Foldable (for_)
 import Data.FoldableWithIndex (forWithIndex_)
 import Data.Int (floor, fromString, round, toNumber)
-import Data.Maybe (Maybe(..), maybe)
+import Data.Maybe (fromMaybe, Maybe(..), maybe)
 import Data.Number (log, log10e, pow)
+import Data.String (Pattern(..), stripPrefix)
 import Data.Traversable (for)
 import Data.Tuple (Tuple(..))
 import Effect (Effect)
@@ -21,13 +22,15 @@ import Effect.Ref as Ref
 import FFI.Files as F
 import FFI.Worker (cores)
 import Jelly.App (App, G, follow, loadSets, seatsInPlay)
-import Jelly.Brains (brainsList, builtinId, defaultName, deleteSlot, fromFile, newBrain, saveLearn, slots)
-import Jelly.Config (Traits, brainNameMax, cpuSlotNameMax, cpuSlots, gamesPerTen, gamesRange, gamesStart, imitateGamesMax, maxPlayers, maxWorkers, neuralLevel, ordinaryTraits, practiceSizeMin, usualLevel)
+import Jelly.Brains (openBrain, brainsList, builtinId, defaultName, deleteSlot, fromFile, newBrain, saveLearn, slots)
+import Jelly.Config (Traits, brainNameMax, cpuSlotNameMax, cpuSlots, gamesPerTen, gamesRange, gamesStart, imitateGamesMax, maxPlayers, maxWorkers, neuralLevel, ordinaryTraits, practiceSizeMin, usualLevel, strongLevel)
 import Jelly.Core (changeAt)
 import Jelly.Dom as D
 import Jelly.Ids as Id
 import Jelly.Look (saidMs)
-import Jelly.Players (Seat(..), cpuName, isOrdinary, seatChoice, seatChoices)
+import Jelly.AI as AI
+import Jelly.Players (Seat(..), cpuName, isOrdinary, parseChoice, seatChoice, seatChoices)
+import Jelly.Train (Rival(..))
 import Jelly.Practice (addBrain, endPractice, imitate, keep, practice, progress, useBrain)
 import Jelly.Settings as S
 import Jelly.Text as T
@@ -192,7 +195,7 @@ followBrain app = follow app look \{ id: current, name, games, learn, training, 
   D.byId Id.nnName >>= (_ `D.setValue` name)
   -- during practice only stopping it is offered; the built-in weights have no name to change and
   -- cannot be deleted or reset
-  for_ [ Id.nnSlot, Id.nnNew, Id.nnCopy, Id.nnFiles, Id.shareBar, Id.nnTrain, Id.nnImitate, Id.nnCount, Id.nnAtOnce, Id.nnPracticeSizes ] \id -> D.setHiddenId id training
+  for_ [ Id.nnSlot, Id.nnNew, Id.nnCopy, Id.nnFiles, Id.shareBar, Id.nnTrain, Id.nnImitate, Id.nnCount, Id.nnAtOnce, Id.nnPracticeSizes, Id.nnRivals ] \id -> D.setHiddenId id training
   for_ [ Id.nnName, Id.nnDelete, Id.nnReset ] \id -> D.setHiddenId id (training || fixed)
   for_ [ Id.nnLive, Id.nnStop ] \id -> D.setHiddenId id (not training)
   where
@@ -236,14 +239,21 @@ wireTrainer app = do
     , move: \n -> Ref.write n atOnce *> S.save atOnceSaved n
     }
   size <- Ref.new practiceSizeMin
-  segment (map (\k -> Tuple (Id.nnPracticeSize k) k) (practiceSizeMin .. maxPlayers)) practiceSizeMin (_ `Ref.write` size)
+  let
+    seatsUsed n = for_ (1 .. (maxPlayers - 1)) \i -> D.setHiddenId (Id.rivalBox i) (i >= n)
+  seatsUsed practiceSizeMin
+  segment (map (\k -> Tuple (Id.nnPracticeSize k) k) (practiceSizeMin .. maxPlayers)) practiceSizeMin \k ->
+    Ref.write k size *> seatsUsed k
+  wireRivals app
   -- self-play, and imitating the teacher (which makes weights of its own to begin with)
   D.onClickId Id.nnTrain do
     -- the built-in weights stay as they are: practice goes to a copy of them
     m <- Ref.read app.brain
     when (m.id == builtinId) (copyBrain app)
     progress ""
-    job <- { total: _, atOnce: _, players: _ } <$> Ref.read games <*> Ref.read atOnce <*> Ref.read size
+    players <- Ref.read size
+    rivals <- chosenRivals app (players - 1)
+    job <- { total: _, atOnce: _, rivals } <$> Ref.read games <*> Ref.read atOnce
     practice app job
   D.onClickId Id.nnImitate do
     progress ""
@@ -254,6 +264,51 @@ wireTrainer app = do
   D.onClickId Id.nnReset $ unlessBuiltin app do
     keep app (\m -> (newBrain m.id m.name) { learn = m.learn })
     progress T.learningReset
+
+-- ---- who practice is against ----
+
+-- | The menu value for the learner itself; the others are a seat's ("c2", "c2/0") or "w" and
+-- | the number of stored weights.
+itselfValue :: String
+itselfValue = "self"
+
+-- | Keep the menus of the rivals filled, and store what is chosen in them.
+wireRivals :: App -> Effect Unit
+wireRivals app = do
+  follow app look \{ sets, stored } -> do
+    chosen <- S.get S.rivalsChoice
+    let
+      hands = filter (\c -> c.seat /= Human && c.seat /= Cpu neuralLevel) seatChoices
+      options =
+        [ { value: itselfValue, label: T.rivalItself } ]
+          <> map (\c -> { value: seatChoice c.seat Nothing, label: c.label }) hands
+          <> (sets >>= \s -> filter (_ <= strongLevel) levels <#> \lv ->
+                { value: seatChoice (Cpu lv) (Just s.set), label: T.cpu (T.cpuWithSet (cpuName lv) s.name) })
+          <> map (\w -> { value: "w" <> show w.id, label: T.rivalWeights (T.slotChoice w.name w.games) }) stored
+    for_ (1 .. (maxPlayers - 1)) \i -> do
+      menu <- D.byId (Id.rivalMenu i)
+      D.setOptions menu options
+      let value = fromMaybe itselfValue (chosen !! (i - 1))
+      -- (what is gone leaves the learner itself)
+      D.setValue menu (if any (\o -> o.value == value) options then value else itselfValue)
+  for_ (1 .. (maxPlayers - 1)) \i -> D.byId (Id.rivalMenu i) >>= \el -> D.onChange el \_ -> do
+    values <- for (1 .. (maxPlayers - 1)) \k -> D.byId (Id.rivalMenu k) >>= D.getValue
+    S.save S.rivalsChoice values
+  where
+  look = { sets: _, stored: _ } <$> S.savedSets <*> slots
+
+-- | The first `n` rivals as chosen in the menus.
+chosenRivals :: App -> Int -> Effect (Array Rival)
+chosenRivals app n = for (1 .. n) \i -> do
+  value <- D.byId (Id.rivalMenu i) >>= D.getValue
+  g <- Ref.read app.g
+  case stripPrefix (Pattern "w") value >>= fromString of
+    Just id -> maybe Itself (Weighted <<< _.net) <$> openBrain id
+    Nothing -> case parseChoice value of
+      Just { seat: Cpu lv, set } -> do
+        styles <- maybe (pure g.styles) (S.get <<< S.stylesChoice) set
+        pure (Hand { lv, traits: AI.traits styles lv, style: g.style })
+      _ -> pure Itself
 
 -- | The built-in weights are never changed.
 unlessBuiltin :: App -> Effect Unit -> Effect Unit

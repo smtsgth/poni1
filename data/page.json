@@ -21,6 +21,7 @@
   "tacticStyle": "戦術CPUの打ち方",
   "cpuDelay": "CPUの操作遅延",
   "thinkBest": "最強",
+  "rival": "相手",
   "delayOn": "あり",
   "delayOff": "なし",
   "cpuSlots": "設定の保存枠",

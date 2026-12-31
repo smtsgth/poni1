@@ -10,7 +10,7 @@ module Jelly.Settings
   , Choice, get, save, saveTheme, randomTile
   , hiChoice, playersChoice, seatsChoice, weightsChoice, seatSetsChoice, minChainChoice
   , randomThemeChoice, pageChoice, gridChoice
-  , popChoice, dropChoice, quickChoice, waitChoice, thinkChoice, thinkKeptChoice, styleChoice, alarmChoice
+  , popChoice, dropChoice, quickChoice, waitChoice, thinkChoice, thinkKeptChoice, styleChoice, rivalsChoice, alarmChoice
   , stylesChoice, currentStylesChoice, hasStyles, savedSets, slotChoice, slotNameChoice, Knob, Kind(..), knobs
   , atOnceChoice, bgmChoice, volumeChoice, sfxVolumeChoice, sharedKeys
   ) where
@@ -247,6 +247,11 @@ thinkKeptChoice = whole "looks-kept" thinkLight (thinkBest - 1) usualLooks
 -- | What the tactics CPU plays for.
 styleChoice :: Choice Int
 styleChoice = whole "style" 0 styleSteps styleSteps
+
+-- | Who practice is against, as the menus' values (not shared: weights' numbers differ from
+-- | device to device).
+rivalsChoice :: Choice (Array String)
+rivalsChoice = { key: "rivals", read: split (Pattern ","), write: joinWith "," }
 
 -- | From how much announced garbage a CPU that holds chains back pops.
 alarmChoice :: Choice Int

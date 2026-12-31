@@ -492,3 +492,13 @@ backupRow = "backup"
 -- | The button for the strongest way of thinking.
 thinkBestButton :: String
 thinkBestButton = "thinkbest"
+
+-- | The menus of the rivals of practice, from 1, their rows and the box of them all.
+rivalMenu :: Int -> String
+rivalMenu i = "rival" <> show i
+
+rivalBox :: Int -> String
+rivalBox i = "rivalbox" <> show i
+
+nnRivals :: String
+nnRivals = "nnrivals"

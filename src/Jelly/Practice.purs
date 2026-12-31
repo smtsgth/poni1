@@ -50,7 +50,7 @@ import Jelly.Net (Net)
 import Jelly.Net as Net
 import Jelly.Protocol (Request(..), readLessons, readPlayed, readTried, workerScript, writeRequest)
 import Jelly.Text as T
-import Jelly.Train (SelfPlay, finished, fitValues, newSelfPlay, scores, tick, valueError)
+import Jelly.Train (Rival, SelfPlay, finished, fitValues, newSelfPlay, scores, tick, valueError)
 
 -- ---- the weights in use ----
 
@@ -102,20 +102,19 @@ rememberGame app = do
 
 -- ---- practice against itself ----
 
--- | Practice: `total` games, `atOnce` of them side by side, between `players` CPUs that share the
--- | network.
-practice :: App -> { total :: Int, atOnce :: Int, players :: Int } -> Effect Unit
-practice app { total, atOnce, players } = run app
+-- | Practice: `total` games, `atOnce` of them side by side, the learner against `rivals`.
+practice :: App -> { total :: Int, atOnce :: Int, rivals :: Array Rival } -> Effect Unit
+practice app { total, atOnce, rivals } = run app
   { total
   , atOnce
-  , ask: \seed net -> Play { players, explore: practiceExplore, rate: practiceRate, seed, net }
+  , ask: \seed net -> Play { rivals, explore: practiceExplore, rate: practiceRate, seed, net }
   -- many games start from the same weights, so what a game changed is added to the weights as they
   -- are by now, rather than put in their place
   , take: \before msg -> for (readPlayed msg) \played -> do
       keep app (\m -> m { net = Net.addChange m.net before played.net, games = m.games + 1 })
       pure played.scores
   , note: \k points -> progress (T.practicing k total points)
-  , onPage: Just players
+  , onPage: Just rivals
   , done: T.practiceDone total
   }
 
@@ -170,7 +169,7 @@ type Job =
   -- numbers it gives are for `note` (Nothing: the answer cannot be read)
   , take :: Net -> String -> Effect (Maybe (Array Int))
   , note :: Int -> Array Int -> Effect Unit -- shows that the `k`th game is done
-  , onPage :: Maybe Int -- how many CPUs the page plays with when no worker can (Nothing: it cannot)
+  , onPage :: Maybe (Array Rival) -- the rivals when the page plays itself, as no worker can (Nothing: it cannot)
   , done :: String -- the message at the end
   }
 
@@ -245,7 +244,7 @@ switchToPage r = whileTraining r.app do
 -- | Play the rest of the games on the page, or end with a message if the job cannot be done there.
 withoutWorkers :: Run -> String -> Effect Unit
 withoutWorkers r message = case r.job.onPage of
-  Just players -> Ref.read r.count >>= \k -> onPage r players (k + 1)
+  Just rivals -> Ref.read r.count >>= \k -> onPage r rivals (k + 1)
   Nothing -> endPractice r.app message
 
 -- | Stop every worker at once.
@@ -276,14 +275,14 @@ progress s = D.setTextId Id.nnProgress s *> D.setTextId Id.nnLiveText s
 -- ---- self-play on the page ----
 
 -- | Play the job's games from the `first`th on, one after another.
-onPage :: Run -> Int -> Int -> Effect Unit
-onPage { app, job } players first = game first
+onPage :: Run -> Array Rival -> Int -> Effect Unit
+onPage { app, job } rivals first = game first
   where
   -- each game starts from the brain as the one before left it
   game k = do
     m <- Ref.read app.brain
     seed <- randomInt 1 seedMax
-    play k (newSelfPlay m.net practiceExplore practiceRate players seed)
+    play k (newSelfPlay m.net practiceExplore practiceRate rivals seed)
   -- one slice at a time, with the page getting its turn in between; the game goes on where the
   -- slice left it
   play k sp = whileTraining app do

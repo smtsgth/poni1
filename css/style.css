@@ -86,6 +86,11 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--focus);outline
 /* ---- the cards of the CPUs: the neural one's, then the ordinary ones' ---- */
 .nnbox{display:flex;flex-direction:column;align-items:center;gap:6px;width:100%;background:var(--haze);border-radius:14px;padding:8px 10px;font-size:13px}
 .nnbox button{font:900 13px var(--text);border-radius:14px;cursor:pointer;min-height:36px;padding:0 12px;background:var(--paper);color:var(--dark);border:2px solid var(--edge)}
+/* The menus of practice's rivals, and the list of weights in the gist. */
+#nnrivals{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,220px);justify-content:center;gap:4px;width:100%;font-size:11px;font-weight:900;text-align:center}
+#nnrivals label{display:block;min-width:0}
+#nnrivals select{display:block;width:100%;min-width:0}
+#nnrivals[hidden],#nnrivals label[hidden]{display:none}
 .nncount{display:block;width:100%;font-size:13px;font-weight:900;margin-top:6px;text-align:center}
 .nncount input{display:block;width:90%;margin:4px auto 0}
 .nnbox input:not([type=range]){width:8em;min-height:36px;font:500 14px var(--text);border-radius:10px;border:2px solid var(--well);padding:0 8px}
@@ -156,7 +161,8 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--focus);outline
 #syncrow label{display:flex;align-items:center;gap:6px}
 #syncrow input{width:12em;min-height:32px;font:500 13px var(--text);border-radius:10px;border:2px solid var(--well);padding:0 8px}
 /* The list of weights to choose from: a button each, then the one that sends or receives. */
-#sharepick{display:flex;flex-wrap:wrap;justify-content:center;gap:4px;width:100%;max-height:76px;overflow:auto}
+#sharepick{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;width:100%;max-height:152px;overflow:auto}
+#sharebar #sharepick button{font-size:14px;min-height:38px;padding:0 14px}
 #sharepick[hidden]{display:none}
 #sharebar #sharepick button[aria-pressed=true]{background:var(--picked);border-color:var(--dark)}
 #sharebar #sharepick .go{border-color:var(--dark)}
