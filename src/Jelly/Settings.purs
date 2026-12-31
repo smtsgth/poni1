@@ -10,7 +10,7 @@ module Jelly.Settings
   , Choice, get, save, saveTheme, randomTile
   , hiChoice, playersChoice, seatsChoice, weightsChoice, seatSetsChoice, minChainChoice
   , randomThemeChoice, pageChoice, gridChoice
-  , popChoice, dropChoice, quickChoice, waitChoice, thinkChoice, thinkKeptChoice, styleChoice, slotNameKeys, alarmChoice
+  , popChoice, dropChoice, quickChoice, waitChoice, thinkChoice, thinkKeptChoice, styleChoice, alarmChoice
   , stylesChoice, currentStylesChoice, hasStyles, savedSets, slotChoice, slotNameChoice, Knob, Kind(..), knobs
   , atOnceChoice, bgmChoice, volumeChoice, sfxVolumeChoice, sharedKeys
   ) where
@@ -281,11 +281,6 @@ sharedKeys =
   , volumeChoice.key, sfxVolumeChoice.key, slotChoice.key, currentStylesChoice.key
   ]
     <> map (\n -> (stylesChoice n).key) (0 .. (cpuSlots - 1))
-    <> slotNameKeys
-
--- | Where the names of the sets are stored.
-slotNameKeys :: Array String
-slotNameKeys = map (\n -> (slotNameChoice n).key) (0 .. (cpuSlots - 1))
     <> map (\n -> (slotNameChoice n).key) (0 .. (cpuSlots - 1))
 
 -- ---- how the ordinary CPUs play ----

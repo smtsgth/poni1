@@ -17,7 +17,7 @@ import Data.Int (toNumber)
 import Data.Maybe (fromMaybe)
 import Data.Number (cos, sin)
 import Jelly.Core (FText, Particle, randoms)
-import Jelly.Look (curveFrom, designCell, frameMs, levelCap, orbLook, orbsMax, ringLook, starLook, starsFrom, starsMax, textMs, waves, wavesFrom)
+import Jelly.Look (curveFrom, designCell, doubleRingFrom, orbsPerLink, starsPerLink, frameMs, levelCap, orbLook, orbsMax, ringLook, starLook, starsFrom, starsMax, textMs, waves, wavesFrom)
 import Jelly.Text as T
 
 -- | The kinds of light (`Particle.k`).
@@ -37,8 +37,8 @@ fullTurn :: Number
 fullTurn = 6.2832
 
 -- | Lights that fly off the jelly of colour `c` at column x, row y when chain
--- | number `chain` pops it: one orb per chain, and the higher the chain the
--- | fancier they get: curved paths, a ring and stars, launches in waves.
+-- | number `chain` pops it: `orbsPerLink` orbs for each link, and the higher the chain the
+-- | fancier they get: curved paths, rings and stars, launches in waves.
 sparks :: Int -> Int -> Int -> Int -> Int -> Array Particle
 sparks seed chain col row c = orbs <> stars <> rings
   where
@@ -50,8 +50,8 @@ sparks seed chain col row c = orbs <> stars <> rings
   y = toNumber row - 0.5
   -- how much there is of everything, by the number of the link
   level = min levelCap chain
-  nOrbs = min orbsMax chain
-  nStars = if chain >= starsFrom then min starsMax (chain - 1) else 0
+  nOrbs = min orbsMax (orbsPerLink * chain)
+  nStars = if chain >= starsFrom then min starsMax (starsPerLink * (chain - 1)) else 0
   swirl = if chain >= curveFrom then orbLook.swirl * toNumber level else 0.0
   -- an orb at rest where the jelly was
   base = { x, y, vx: 0.0, vy: 0.0, l: 1.0, r: 0.0, c, k: sparkOrb, w: 0.0, d: 0.0, life: 0.0 }
@@ -71,7 +71,8 @@ sparks seed chain col row c = orbs <> stars <> rings
         , life = orbLook.life + r (k * 3 + 2) * orbLook.lifeSpread + orbLook.lifePerLevel * toNumber level
         }
   -- the stars likewise, from a turned start so that they fly between the orbs, and a bit upwards
-  stars = map star (0 .. (nStars - 1))
+  -- (`0 .. -1` would be two numbers, not none)
+  stars = if nStars == 0 then [] else map star (0 .. (nStars - 1))
   star k =
     let
       a = (toNumber k + r (3 * nOrbs + k) * starLook.jitter) / toNumber nStars * fullTurn + starLook.turned
@@ -81,9 +82,10 @@ sparks seed chain col row c = orbs <> stars <> rings
         { vx = cos a * v, vy = sin a * v - starLook.lift / designCell, r = (starLook.size + r (3 * nOrbs + k + 8) * starLook.sizeSpread) / designCell
         , k = sparkStar, w = starLook.spin, life = starLook.life + starLook.lifePerLevel * toNumber level
         }
-  rings =
-    -- one ring that widens in place
-    if chain >= curveFrom then [ base { r = ringLook.size, k = sparkRing, life = ringLook.life } ]
+  -- rings that widen in place: one, and on long chains a second that starts wider and stays
+  rings = ring curveFrom 1.0 <> ring doubleRingFrom 2.0
+  ring from size =
+    if chain >= from then [ base { r = ringLook.size * size, k = sparkRing, life = ringLook.life * size } ]
     else []
 
 -- | The word shown over column x, row y for chain number `chain` (2 or more).

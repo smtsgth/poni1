@@ -137,6 +137,15 @@ foreign import frameMs :: Number
 -- | `starsFrom`, launches in waves at `wavesFrom`.
 foreign import levelCap :: Int
 
+-- | How many orbs one jelly throws for each link of the chain.
+foreign import orbsPerLink :: Int
+
+-- | The stars it throws for each link after the first.
+foreign import starsPerLink :: Int
+
+-- | From a chain of this many on there is a second, wider ring.
+foreign import doubleRingFrom :: Int
+
 -- | The most orbs one jelly throws.
 foreign import orbsMax :: Int
 

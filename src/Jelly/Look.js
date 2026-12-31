@@ -5,7 +5,7 @@ export const {
   colours, faceColour, cheekColour, glossColour, heldRimColour, radiusShare, squashSwings,
   squashDepth, blinkEvery, blinkFor, blinkShift, eyeSpread, cheekSpread, jelly, rimShare, lightBand,
   darkFrom, darkBand, bodyShape, popLook, ghostScale, ghostAlpha,
-  designCell, frameMs, levelCap, orbsMax, starsMax, curveFrom, starsFrom, wavesFrom, orbLook,
+  designCell, frameMs, levelCap, orbsPerLink, orbsMax, starsPerLink, doubleRingFrom, starsMax, curveFrom, starsFrom, wavesFrom, orbLook,
   waves, starLook, ringLook, orbGlow, starShape, ringLine, sparkCore, textMs, chainWord,
   dotColour, dotRadius, cross, previewLook, pageMaxWidth, pageMargin, stageMargin, reserved,
   headerHeight, widthPerHeight, minBoardHeight, manyBoards, manyBoardsDpr, dprRange, previewShare,

@@ -188,8 +188,7 @@ receiveAll app redrawRecords token = do
 -- | Put settings from the gist in place of those here, and start the page afresh with them.
 takeSettings :: M.Map String String -> Number -> Effect Unit
 takeSettings theirs at = do
-  -- (the names of the sets stay where the gist has none, as earlier versions did not send them)
-  for_ S.sharedKeys \k -> maybe (unless (k `elem` S.slotNameKeys) (D.storeRemove k)) (D.storeSet k) (M.lookup k theirs)
+  for_ S.sharedKeys \k -> maybe (D.storeRemove k) (D.storeSet k) (M.lookup k theirs)
   D.storeSet seenKey (pack theirs)
   D.storeSet atKey (show at)
   D.storeSet pushedKey (show at)
