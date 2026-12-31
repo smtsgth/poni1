@@ -5,7 +5,6 @@ module FFI.Files
   , brainBase64, parseBase64
   , brainBytes, brainsBytes
   , download, downloadBytes, pickBrains
-  , mergeBrains
   ) where
 
 import Prelude
@@ -54,6 +53,3 @@ foreign import downloadBytes :: String -> Bytes -> Effect Unit
 foreign import pickBrains :: (Array Brain -> Effect Unit) -> Effect Unit
 
 
--- | Put together the weights shared (`there`) and those here: by name, the copy with more games
--- | wins. Gives those to store here, how many are news to the others, and all to be shared.
-foreign import mergeBrains :: Array Brain -> Array Brain -> { incoming :: Array Brain, sent :: Int, all :: Array Brain }

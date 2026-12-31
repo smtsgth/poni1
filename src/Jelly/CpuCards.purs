@@ -192,7 +192,7 @@ followBrain app = follow app look \{ id: current, name, games, learn, training, 
   D.byId Id.nnName >>= (_ `D.setValue` name)
   -- during practice only stopping it is offered; the built-in weights have no name to change and
   -- cannot be deleted or reset
-  for_ [ Id.nnSlot, Id.nnNew, Id.nnCopy, Id.nnFiles, Id.share, Id.nnTrain, Id.nnImitate, Id.nnCount, Id.nnAtOnce, Id.nnPracticeSizes ] \id -> D.setHiddenId id training
+  for_ [ Id.nnSlot, Id.nnNew, Id.nnCopy, Id.nnFiles, Id.shareBar, Id.nnTrain, Id.nnImitate, Id.nnCount, Id.nnAtOnce, Id.nnPracticeSizes ] \id -> D.setHiddenId id training
   for_ [ Id.nnName, Id.nnDelete, Id.nnReset ] \id -> D.setHiddenId id (training || fixed)
   for_ [ Id.nnLive, Id.nnStop ] \id -> D.setHiddenId id (not training)
   where

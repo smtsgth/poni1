@@ -8,7 +8,7 @@ module Jelly.Records
   ( Move, Patch, BoardLog, Replay, Entry, Totals, Records
   , Who(..), Played, Category, categories, ranking
   , emptyTotals, load, add, hasReplay, loadReplay
-  , shown, merge, export, saveOthers
+  , shown, merge, export, saveOthers, clear, clearedAt
   ) where
 
 import Prelude
@@ -19,6 +19,7 @@ import Data.Foldable (foldM, for_)
 import Data.Map as M
 import Data.Int (fromString)
 import Data.Maybe (Maybe(..), fromMaybe, isNothing, maybe)
+import Data.Number as Number
 import Data.String (Pattern(..), Replacement(..), joinWith, replaceAll, split)
 import Data.String as String
 import Data.Traversable (for)
@@ -270,6 +271,25 @@ export device there = do
         )
     )
     totals
+
+-- | When the records were last cleared (ms since 1970), here or on a device that told of it;
+-- | 0 if never.
+clearedAt :: Effect Number
+clearedAt = fromMaybe 0.0 <<< Number.fromString <$> storeGet clearedKey ""
+
+-- | Forget all games, as of the time `at`.
+clear :: Number -> Effect Unit
+clear at = do
+  for_ [ People, Cpus ] \who -> do
+    records <- load who
+    for_ records.entries (storeRemove <<< replayKey <<< _.replay)
+    storeRemove (recordsKey who)
+    storeRemove (othersKey who)
+  storeSet clearedKey (show at)
+
+-- | Where that time is stored.
+clearedKey :: String
+clearedKey = "records-cleared"
 
 -- | Whether a game's replay is still kept (the oldest go when there are too many).
 hasReplay :: Int -> Effect Boolean

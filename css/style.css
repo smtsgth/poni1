@@ -129,21 +129,28 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--focus);outline
 /* Menus, notes and rows of buttons in both cards. */
 .nnbox select{width:auto;min-height:36px;font-size:13px;margin:0}
 .nnbox p{min-height:1.4em}
-/* Sharing between devices; not while a game waits, as settings start the page afresh. */
-#share{width:100%}
-#share input{width:10em;min-height:36px;font:500 14px var(--text);border-radius:10px;border:2px solid var(--well);padding:0 8px}
-#share button{font:900 13px var(--text);border-radius:14px;cursor:pointer;min-height:36px;padding:0 12px;background:var(--paper);color:var(--dark);border:2px solid var(--edge)}
-#share button:disabled{opacity:.4}
-#share .row{margin:3px 0}
-#share p:empty,#paused #share{display:none}
+/* Sharing between devices: a small bar under the tabs; not while a game waits, as settings start
+   the page afresh. */
+#sharebar{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px;font-size:11px;font-weight:900}
+#sharebar button{display:flex;align-items:center;gap:3px;font:900 11px var(--text);border-radius:999px;cursor:pointer;min-height:26px;padding:0 9px;background:var(--paper);color:var(--dark);border:2px solid var(--edge)}
+#sharebar button[hidden],#sharebar[hidden]{display:none}
+#sharebar button:disabled{opacity:.4}
+#sharebar svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.ovb #sharemsg{width:100%;margin:0;font-size:11px;font-weight:500;line-height:1.3}
+#sharemsg:empty,#paused #share,#paused #sharebar{display:none}
+#share input{width:12em;min-height:32px;font:500 13px var(--text);border-radius:10px;border:2px solid var(--well);padding:0 8px}
+/* The list of weights to choose from: a button each, then the one that sends or receives. */
+#sharepick{display:flex;flex-wrap:wrap;justify-content:center;gap:4px;width:100%;max-height:76px;overflow:auto}
+#sharepick[hidden]{display:none}
+#sharebar #sharepick button[aria-pressed=true]{background:var(--picked);border-color:var(--dark)}
+#sharebar #sharepick .go{border-color:var(--dark)}
+#recclear{font:900 11px var(--text);border-radius:999px;cursor:pointer;min-height:26px;padding:0 10px;background:var(--paper);color:var(--dark);border:2px solid var(--edge)}
 /* On a phone this tab is packed closer, so that sharing fits below the rest. */
 @media(max-width:759px){
   #panel4 .box{padding:5px 10px}
   #panel4 input[type=range]{min-height:26px;margin:0}
   #panel4 select{min-height:32px;margin:0}
   #panel4 #now{min-height:0}
-  #share input,#share button{min-height:32px}
-  #share .row{gap:6px}
 }
 /* On a phone the weight files' buttons stand closer, to stay on two lines. */
 @media(max-width:759px){

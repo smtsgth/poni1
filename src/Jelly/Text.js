@@ -7,7 +7,7 @@ export const {
   longestChainsBreak, draw, bgmFailed, bgmOff, allSongs, noMusic, randomBackground, weightsUnused,
   noRule, noSets, ruleAlone, traits, helpMark, onName, offName, tacticsOn, tacticsOff, dropStyles, aimAny,
   learnFixed, learnOn, learnOff, builtinWeights, newWeights, imitationWeights, practiceStopped,
-  learningReset, deleted, backupName, gistFile, gistRecords, gistSettings, settingsSent, noSharedSettings, syncing, syncNoToken, syncBadToken, syncOffline, syncFailed, savedAll, noWeightsInFile, practicePointsBreak, practiceInterrupted,
+  learningReset, deleted, backupName, gistFile, gistRecords, gistSettings, settingsSent, noSharedSettings, settingsReceived, noOwnWeights, weightsSend, weightsReceive, noSharedWeights, pickWeights, shareNames, clearRecords, clearSure, syncing, syncNoToken, syncBadToken, syncOffline, syncFailed, savedAll, noWeightsInFile, practicePointsBreak, practiceInterrupted,
   needsWorker, workerStopped, recordScore, recordChain, recordSent, recordBig, recordGroups,
   recordPopped, recordClears, noRecords, noCpuRecords, noneOfKind, cpus, watch, matchAlone, chainTotalsBreak, replayEnd, noReplay,
   depths, save, saved, load, loaded, patterns

@@ -75,6 +75,8 @@ foreign import patterns ::
   , copyOf :: String
   , longestChainOf :: String
   , synced :: String
+  , weightsSent :: String
+  , weightsReceived :: String
   , savedFile :: String
   , loadedWeights :: String
   , practiceDone :: String
@@ -435,6 +437,45 @@ foreign import settingsSent :: String
 -- | When there are none to receive.
 foreign import noSharedSettings :: String
 
+-- | After settings were received.
+foreign import settingsReceived :: String
+
+-- | Sending and receiving one set of weights.
+foreign import noOwnWeights :: String
+
+-- | The buttons under the list of weights.
+foreign import weightsSend :: String
+
+-- | For those in the gist.
+foreign import weightsReceive :: String
+
+-- | Nothing has been sent yet.
+foreign import noSharedWeights :: String
+
+-- | When none is pressed.
+foreign import pickWeights :: String
+
+-- | After sending so many.
+weightsSent :: Int -> String
+weightsSent n = fill patterns.weightsSent [ num "n" n ]
+
+-- | After receiving them.
+weightsReceived :: Int -> String
+weightsReceived n = fill patterns.weightsReceived [ num "n" n ]
+
+-- | What the bar under the tabs shares, for each tab.
+shareOf :: Int -> String
+shareOf tab = fromMaybe "" (shareNames !! tab)
+
+-- | Those words, in the order of the tabs.
+foreign import shareNames :: Array String
+
+-- | The button that clears the records, and what it says before the second press.
+foreign import clearRecords :: String
+
+-- | The second time.
+foreign import clearSure :: String
+
 -- | Sharing: under way, and what can go wrong.
 foreign import syncing :: String
 
@@ -450,9 +491,9 @@ foreign import syncOffline :: String
 -- | Anything else.
 foreign import syncFailed :: String
 
--- | Done: how many weights came and went, and how many games were new.
-synced :: { got :: Int, sent :: Int, games :: Int } -> String
-synced x = fill patterns.synced [ num "got" x.got, num "sent" x.sent, num "games" x.games ]
+-- | Records put together: how many games were new.
+synced :: Int -> String
+synced games = fill patterns.synced [ num "games" games ]
 
 -- | After the weights of this name were saved to a file.
 savedFile :: String -> String

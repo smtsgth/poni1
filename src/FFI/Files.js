@@ -158,22 +158,3 @@ export const pickBrains = f => () => {
   };
   input.click();
 };
-
-// Weights of one name are taken to be the same ones: the copy that has played more games wins,
-// and of equals the one here. `incoming` are those to store here, `sent` how many of those here
-// are news to the others, and `all` what is to be shared.
-export const mergeBrains = there => here => {
-  const best = list => {
-    const m = new Map();
-    for (const b of list) if (!m.has(b.name) || b.games > m.get(b.name).games) m.set(b.name, b);
-    return m;
-  };
-  const all = best(there), mine = best(here);
-  const incoming = [...all.values()].filter(b => !mine.has(b.name) || b.games > mine.get(b.name).games);
-  let sent = 0;
-  for (const b of mine.values()) if (!all.has(b.name) || b.games >= all.get(b.name).games) {
-    if (!all.has(b.name) || brainBase64(b) !== brainBase64(all.get(b.name))) sent++;
-    all.set(b.name, b);
-  }
-  return { incoming, sent, all: [...all.values()] };
-};

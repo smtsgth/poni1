@@ -417,9 +417,13 @@ nnLiveText = "nnlivetxt"
 nnLiveStop :: String
 nnLiveStop = "nnstop2"
 
--- | The box for sharing between devices, its token, buttons and message.
-share :: String
-share = "share"
+-- | The bar under the tabs for sharing between devices, and what it is about to share.
+shareBar :: String
+shareBar = "sharebar"
+
+-- | The words that say it.
+shareWhat :: String
+shareWhat = "sharewhat"
 
 -- | The GitHub token typed in.
 shareToken :: String
@@ -440,3 +444,11 @@ shareReceive = "sharereceive"
 -- | How it went.
 shareMessage :: String
 shareMessage = "sharemsg"
+
+-- | The menu of the weights in the gist.
+sharePick :: String
+sharePick = "sharepick"
+
+-- | Clears the records.
+recordClear :: String
+recordClear = "recclear"

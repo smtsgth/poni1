@@ -148,6 +148,22 @@ wireRecords app = do
   void $ buttonRow who [ Tuple T.human Records.People, Tuple T.cpus Records.Cpus ] (Just Records.People) \w -> Ref.write w whose *> render
   void $ buttonRow kinds (mapWithIndex (\i c -> Tuple c.name i) Records.categories) (Just 0) \i -> Ref.write i chosen *> render
   D.onClickId (Id.tabButton recordsTab) render
+  -- clearing takes a second press, as it cannot be undone and reaches the other devices
+  armed <- Ref.new false
+  let
+    arm on = do
+      Ref.write on armed
+      D.setTextId Id.recordClear (if on then T.clearSure else T.clearRecords)
+  arm false
+  D.onClickId (Id.tabButton recordsTab) (arm false)
+  D.onClickId Id.recordClear do
+    sure <- Ref.read armed
+    if not sure then arm true
+    else do
+      D.nowMs >>= Records.clear
+      choose @"hi" app S.hiChoice 0
+      arm false
+      render
   -- the speeds of a replay, beside the boards while one runs
   speeds <- D.byId Id.speedButtons
   pressSpeed <- buttonRow speeds (map (\n -> Tuple (T.replaySpeed n) n) replaySpeeds) Nothing \n ->
