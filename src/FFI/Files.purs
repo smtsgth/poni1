@@ -37,11 +37,12 @@ foreign import parseBase64 :: String -> Array Brain
 -- | Bytes of a file to write.
 foreign import data Bytes :: Type
 
--- | One brain as a safetensors file (tensors w1, b1, w2, b2 in 32-bit floats).
-foreign import brainBytes :: forall r. { name :: String, games :: Int, net :: Weights | r } -> Bytes
+-- | One brain as a safetensors file (tensors w1, b1, w2, b2), in 64-bit floats if asked for,
+-- | else in 32-bit ones.
+foreign import brainBytes :: forall r. Boolean -> { name :: String, games :: Int, net :: Weights | r } -> Bytes
 
 -- | Several brains as one safetensors file; tensors are named "0.w1", "1.w1" and so on.
-foreign import brainsBytes :: Array Brain -> Bytes
+foreign import brainsBytes :: Boolean -> Array Brain -> Bytes
 
 -- | Hand the browser a text, or bytes, to save as a file of that name.
 foreign import download :: String -> String -> Effect Unit

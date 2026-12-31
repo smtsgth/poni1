@@ -98,8 +98,9 @@ const safetensors = (bs, prefixed, wide) => {
   for (const [at, data] of entries) data.forEach((v, k) => put.call(view, base + at + k * width, v, true));
   return out;
 };
-export const brainBytes = b => safetensors([b], false, false);
-export const brainsBytes = bs => safetensors(bs, true, false);
+// for files: 32-bit numbers make the smaller one, 64-bit ones (`wide`) lose nothing
+export const brainBytes = wide => b => safetensors([b], false, wide);
+export const brainsBytes = wide => bs => safetensors(bs, true, wide);
 // The numbers of one tensor, or null if it is of another type than these two, its size does not
 // fit its shape, or it would reach past the end of the file.
 const readTensor = (view, base, t) => {

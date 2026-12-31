@@ -325,6 +325,10 @@ nnDelete = "nndel"
 nnFiles :: String
 nnFiles = "nnfiles"
 
+-- | Files are to be safetensors in 64-bit numbers.
+nnSafetensors64 :: String
+nnSafetensors64 = "nnsafe64"
+
 -- | Files are to be JSON.
 nnJson :: String
 nnJson = "nnjson"

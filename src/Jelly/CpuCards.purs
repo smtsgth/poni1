@@ -292,16 +292,16 @@ copyBrain app = do
 -- | Weight files: JSON or safetensors, one brain or all the saved ones; reading tells them apart.
 wireFiles :: App -> Effect Unit
 wireFiles app = do
-  safe <- Ref.new false
+  form <- Ref.new AsJson
   -- the form that is chosen holds for both ways of saving
-  segment [ Tuple Id.nnJson false, Tuple Id.nnSafetensors true ] false (_ `Ref.write` safe)
+  segment [ Tuple Id.nnJson AsJson, Tuple Id.nnSafetensors (AsSafetensors false), Tuple Id.nnSafetensors64 (AsSafetensors true) ] AsJson (_ `Ref.write` form)
   D.onClickId Id.nnSave do
     m <- Ref.read app.brain
-    download safe m.name (F.brainJson m) (F.brainBytes m)
+    download form m.name (F.brainJson m) (\wide -> F.brainBytes wide m)
     progress (T.savedFile m.name)
   D.onClickId Id.nnSaveAll do
     all' <- brainsList
-    download safe T.backupName (F.brainsJson all') (F.brainsBytes all')
+    download form T.backupName (F.brainsJson all') (\wide -> F.brainsBytes wide all')
     progress T.savedAll
   -- each brain that is read gets a number of its own here, so nothing is written over; they do not
   -- learn until that is switched on
@@ -357,10 +357,17 @@ receive app brains = do
     when (m.id == id) (useBrain app id)
   pure (length brains)
 
--- | Hand over a file in the chosen form (`safe`: safetensors, else JSON).
-download :: Ref Boolean -> String -> String -> F.Bytes -> Effect Unit
-download safe name json bytes = Ref.read safe >>=
-  if _ then F.downloadBytes (name <> ".safetensors") bytes else F.download (name <> ".json") json
+-- | The forms a weight file can be saved in: JSON, or safetensors in 64-bit numbers (true) or
+-- | 32-bit ones.
+data FileForm = AsJson | AsSafetensors Boolean
+
+derive instance Eq FileForm
+
+-- | Hand over a file in the chosen form.
+download :: Ref FileForm -> String -> String -> (Boolean -> F.Bytes) -> Effect Unit
+download form name json bytes = Ref.read form >>= case _ of
+  AsJson -> F.download (name <> ".json") json
+  AsSafetensors wide -> F.downloadBytes (name <> ".safetensors") (bytes wide)
 
 -- | Change which weights the seats have chosen (from the next game on).
 chooseWeights :: App -> (Array (Maybe Int) -> Array (Maybe Int)) -> Effect Unit
