@@ -59,6 +59,7 @@ wireShare app redrawRecords = do
   follow app openTab \tab -> do
     let weights = tab == neuralTab || tab == settingsTab
     D.setHiddenId Id.syncRow (tab /= settingsTab)
+    D.setHiddenId Id.backupRow (tab /= settingsTab)
     D.setTextId Id.shareWhat (if weights then T.weightsBar else "")
     for_ [ Id.shareSend, Id.shareReceive, Id.shareDelete ] \id -> D.setHiddenId id (not weights)
     D.setHiddenId Id.sharePick true

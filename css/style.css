@@ -152,9 +152,10 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--focus);outline
 #sharepick[hidden]{display:none}
 #sharebar #sharepick button[aria-pressed=true]{background:var(--picked);border-color:var(--dark)}
 #sharebar #sharepick .go{border-color:var(--dark)}
-#backup{gap:6px}
+#backup{gap:6px;width:100%}
+#backup[hidden]{display:none}
+#syncrow label{display:flex;align-items:center;gap:6px}
 #backup button{font:900 11px var(--text);border-radius:999px;cursor:pointer;min-height:26px;padding:0 10px;background:var(--paper);color:var(--dark);border:2px solid var(--edge)}
-#paused #backup{display:none}
 #recclear{font:900 11px var(--text);border-radius:999px;cursor:pointer;min-height:26px;padding:0 10px;background:var(--paper);color:var(--dark);border:2px solid var(--edge)}
 /* On a phone this tab is packed closer, so that sharing fits below the rest. */
 @media(max-width:759px){

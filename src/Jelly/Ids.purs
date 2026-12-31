@@ -484,3 +484,7 @@ thinkTitle = "thinktitle"
 -- | That of the style.
 styleTitle :: String
 styleTitle = "tactictitle"
+
+-- | The row with the buttons that save and restore everything.
+backupRow :: String
+backupRow = "backup"
