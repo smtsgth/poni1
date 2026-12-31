@@ -242,7 +242,7 @@ thinkChoice = whole "looks" thinkLight thinkBest thinkLight
 
 -- | Where the slider for it stands, to go back to when the button for the strongest is let go.
 thinkKeptChoice :: Choice Int
-thinkKeptChoice = whole "looks-kept" (thinkLight + 1) (thinkBest - 1) usualLooks
+thinkKeptChoice = whole "looks-kept" thinkLight (thinkBest - 1) usualLooks
 
 -- | What the tactics CPU plays for.
 styleChoice :: Choice Int

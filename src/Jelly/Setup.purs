@@ -264,32 +264,27 @@ explainSlider titleId sliderId' words = do
   D.byId titleId >>= \title -> D.appendTo title help
   D.byId sliderId' >>= \el -> D.onHeldSlider el (showBubble help words.hint) hideBubble
 
--- | How the neural and tactics CPUs think: ahead over as many placements as the slider says,
--- | unless one of the two buttons is pressed, for not looking ahead or for the teacher's way.
--- | Pressing it again, or moving the slider, goes back to the slider's width.
+-- | How the neural and tactics CPUs think: ahead over as many placements as the slider says
+-- | (none at its left end), unless the button for the teacher's way is pressed. Pressing it
+-- | again, or moving the slider, goes back to the slider's width.
 wireThink :: App -> Int -> Effect Unit
 wireThink app now = do
-  kept <- if now == thinkLight || now == thinkBest then S.get S.thinkKeptChoice else pure now
+  kept <- if now == thinkBest then S.get S.thinkKeptChoice else pure now
   place <- Ref.new kept
-  current <- Ref.new now
+  best <- Ref.new (now == thinkBest)
   let
-    press v = do
-      D.setPressedId Id.thinkNoneButton (v == thinkLight)
-      D.setPressedId Id.thinkBestButton (v == thinkBest)
     set v = do
-      Ref.write v current
-      press v
+      Ref.write (v == thinkBest) best
+      D.setPressedId Id.thinkBestButton (v == thinkBest)
       choose @"think" app S.thinkChoice v
-    toggle v = do
-      was <- Ref.read current
-      at <- Ref.read place
-      S.save S.thinkKeptChoice at
-      set (if was == v then at else v)
   wholeSliderId Id.thinkSlider Id.thinkLabel
-    { range: wholeRange (thinkLight + 1) (thinkBest - 1), start: kept, say: T.thinkLooks, move: \n -> Ref.write n place *> S.save S.thinkKeptChoice n *> set n }
-  press now
-  D.onClickId Id.thinkNoneButton (toggle thinkLight)
-  D.onClickId Id.thinkBestButton (toggle thinkBest)
+    { range: wholeRange thinkLight (thinkBest - 1), start: kept, say: T.thinkLooks, move: \n -> Ref.write n place *> S.save S.thinkKeptChoice n *> set n }
+  D.setPressedId Id.thinkBestButton (now == thinkBest)
+  D.onClickId Id.thinkBestButton do
+    was <- Ref.read best
+    at <- Ref.read place
+    S.save S.thinkKeptChoice at
+    set (if was then at else thinkBest)
 
 -- | The board's pattern (or another one with each game) and the picture behind the page.
 wireBackgrounds :: App -> G -> Effect Unit
