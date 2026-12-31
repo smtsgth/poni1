@@ -264,32 +264,32 @@ explainSlider titleId sliderId' words = do
   D.byId titleId >>= \title -> D.appendTo title help
   D.byId sliderId' >>= \el -> D.onHeldSlider el (showBubble help words.hint) hideBubble
 
--- | How the neural and tactics CPUs think: not ahead, ahead over so many placements (the
--- | slider, which rests otherwise and keeps its place) or the teacher's way.
-data Thinking = NoLooks | Looks | Teacher
-
-derive instance eqThinking :: Eq Thinking
-
+-- | How the neural and tactics CPUs think: ahead over as many placements as the slider says,
+-- | unless one of the two buttons is pressed, for not looking ahead or for the teacher's way.
+-- | Pressing it again, or moving the slider, goes back to the slider's width.
 wireThink :: App -> Int -> Effect Unit
 wireThink app now = do
-  let
-    way = if now == thinkLight then NoLooks else if now == thinkBest then Teacher else Looks
-  kept <- if way == Looks then pure now else S.get S.thinkKeptChoice
+  kept <- if now == thinkLight || now == thinkBest then S.get S.thinkKeptChoice else pure now
   place <- Ref.new kept
-  slider <- D.byId Id.thinkSlider
+  current <- Ref.new now
   let
-    set = choose @"think" app S.thinkChoice
+    press v = do
+      D.setPressedId Id.thinkNoneButton (v == thinkLight)
+      D.setPressedId Id.thinkBestButton (v == thinkBest)
+    set v = do
+      Ref.write v current
+      press v
+      choose @"think" app S.thinkChoice v
+    toggle v = do
+      was <- Ref.read current
+      at <- Ref.read place
+      S.save S.thinkKeptChoice at
+      set (if was == v then at else v)
   wholeSliderId Id.thinkSlider Id.thinkLabel
     { range: wholeRange (thinkLight + 1) (thinkBest - 1), start: kept, say: T.thinkLooks, move: \n -> Ref.write n place *> S.save S.thinkKeptChoice n *> set n }
-  D.setDisabled slider (way /= Looks)
-  segment [ Tuple Id.thinkNoneButton NoLooks, Tuple Id.thinkAheadButton Looks, Tuple Id.thinkBestButton Teacher ] way \chosen -> do
-    at <- Ref.read place
-    S.save S.thinkKeptChoice at
-    D.setDisabled slider (chosen /= Looks)
-    set case chosen of
-      NoLooks -> thinkLight
-      Looks -> at
-      Teacher -> thinkBest
+  press now
+  D.onClickId Id.thinkNoneButton (toggle thinkLight)
+  D.onClickId Id.thinkBestButton (toggle thinkBest)
 
 -- | The board's pattern (or another one with each game) and the picture behind the page.
 wireBackgrounds :: App -> G -> Effect Unit

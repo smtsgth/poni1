@@ -493,12 +493,9 @@ backupRow = "backup"
 thinkBestButton :: String
 thinkBestButton = "thinkbest"
 
--- | The buttons beside it: no looking ahead, and looking ahead.
+-- | The button beside it for no looking ahead.
 thinkNoneButton :: String
 thinkNoneButton = "thinknone"
-
-thinkAheadButton :: String
-thinkAheadButton = "thinkahead"
 
 -- | The menus of the rivals of practice, from 1, their rows and the box of them all.
 rivalMenu :: Int -> String
