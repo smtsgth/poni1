@@ -14,7 +14,7 @@ import Data.FoldableWithIndex (forWithIndex_)
 import Data.Map as M
 import Data.Maybe (Maybe(..), fromMaybe, isJust, maybe)
 import Data.Number as Number
-import Data.String (Pattern(..), stripPrefix)
+import Data.String (Pattern(..), stripPrefix, trim)
 import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..))
 import Effect (Effect)
@@ -82,7 +82,9 @@ wireShare app redrawRecords = do
   D.byId Id.shareToken >>= \el -> do
     D.storeGet tokenKey "" >>= D.setValue el
     D.onChange el \token -> do
-      D.storeSet tokenKey token
+      let trimmed = trim token
+      D.setValue el trimmed
+      D.storeSet tokenKey trimmed
       -- (a device that has just been given its token takes what is shared)
       share app redrawRecords auto true
   D.byId Id.shareSend >>= \el -> D.onClick el (offerWeights app Send)
@@ -174,10 +176,11 @@ receiveAll app redrawRecords token = do
   liftEffect do
     redrawRecords
     { running, training } <- Ref.read app.g
+    watching <- Ref.read app.watching
     case M.lookup atKey there >>= Number.fromString of
       Nothing -> pure T.noSharedSettings
       Just at
-        | running || training -> pure T.notNow
+        | running || training || isJust watching -> pure T.notNow
         | otherwise -> do
             takeSettings (M.delete atKey there) at
             pure T.syncing
@@ -185,7 +188,8 @@ receiveAll app redrawRecords token = do
 -- | Put settings from the gist in place of those here, and start the page afresh with them.
 takeSettings :: M.Map String String -> Number -> Effect Unit
 takeSettings theirs at = do
-  for_ S.sharedKeys \k -> maybe (D.storeRemove k) (D.storeSet k) (M.lookup k theirs)
+  -- (the names of the sets stay where the gist has none, as earlier versions did not send them)
+  for_ S.sharedKeys \k -> maybe (unless (k `elem` S.slotNameKeys) (D.storeRemove k)) (D.storeSet k) (M.lookup k theirs)
   D.storeSet seenKey (pack theirs)
   D.storeSet atKey (show at)
   D.storeSet pushedKey (show at)
@@ -229,7 +233,7 @@ wireBackup = do
 -- | What goes into a backup: all but the token, which is a secret, what sharing notes about
 -- | itself, and the time of the last clearing, which must not go back.
 backedUp :: String -> Boolean
-backedUp k = k /= backupMark && not (elem k [ tokenKey, seenKey, atKey, pushedKey, Records.clearedKey, reopenKey, restoredKey ])
+backedUp k = k /= backupMark && not (elem k [ tokenKey, deviceKey, seenKey, atKey, pushedKey, Records.clearedKey, reopenKey, restoredKey ])
   && not (isJust (stripPrefix (Pattern "others-") k))
 
 -- | Do something with the gist for a press of `el`: it needs a token, `el` cannot be pressed

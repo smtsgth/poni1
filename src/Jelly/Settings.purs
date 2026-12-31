@@ -10,7 +10,7 @@ module Jelly.Settings
   , Choice, get, save, saveTheme, randomTile
   , hiChoice, playersChoice, seatsChoice, weightsChoice, seatSetsChoice, minChainChoice
   , randomThemeChoice, pageChoice, gridChoice
-  , popChoice, dropChoice, quickChoice, waitChoice, thinkChoice, thinkKeptChoice, styleChoice, alarmChoice
+  , popChoice, dropChoice, quickChoice, waitChoice, thinkChoice, thinkKeptChoice, styleChoice, slotNameKeys, alarmChoice
   , stylesChoice, currentStylesChoice, hasStyles, savedSets, slotChoice, slotNameChoice, Knob, Kind(..), knobs
   , atOnceChoice, bgmChoice, volumeChoice, sfxVolumeChoice, sharedKeys
   ) where
@@ -31,7 +31,7 @@ import Jelly.AI (Memory)
 import Jelly.Backgrounds (names)
 import Jelly.Brains (loadBrain)
 import Jelly.Config (Range, Traits, alarmAt, alarmRange, cpuSlotNameMax, cpuSlots, defaultSfxVolume, defaultVolume, fallMs, fallRange, maxMinChain, maxPlayers, maxWorkers, noMinChain, ordinaryTraits, popMs, popRange, styleSteps, thinkBest, thinkLight, usualLooks, traitRanges, volumeRange, waitRange)
-import Jelly.Dom (flagText, isFlagOn, storeGet, storeSet)
+import Jelly.Dom (flagText, isFlagOn, storeGet, storeRemove, storeSet)
 import Jelly.Look (tiles)
 import Jelly.Music (Bgm, bgmCode, parseBgm)
 import Jelly.Players (Seat, defaultSeat, parseSeat, seatCode)
@@ -76,6 +76,8 @@ renew choice old value = do
   now <- storeGet choice.key ""
   was <- storeGet old ""
   when (now == "" && was /= "") $ for_ (value was) (save choice)
+  -- (gone for good, so that it cannot come back over settings received later)
+  storeRemove old
 
 -- | Read every choice, and the brain in use. What was never chosen, or cannot be read, is as at
 -- | first.
@@ -279,6 +281,11 @@ sharedKeys =
   , volumeChoice.key, sfxVolumeChoice.key, slotChoice.key, currentStylesChoice.key
   ]
     <> map (\n -> (stylesChoice n).key) (0 .. (cpuSlots - 1))
+    <> slotNameKeys
+
+-- | Where the names of the sets are stored.
+slotNameKeys :: Array String
+slotNameKeys = map (\n -> (slotNameChoice n).key) (0 .. (cpuSlots - 1))
     <> map (\n -> (slotNameChoice n).key) (0 .. (cpuSlots - 1))
 
 -- ---- how the ordinary CPUs play ----
