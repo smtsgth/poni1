@@ -211,6 +211,8 @@ body:has(#ov:not([hidden]) #setup:not([hidden]),#pov:not([hidden])) .pad,body.wa
 .panel{display:flex;flex-direction:column;align-items:center;gap:8px;min-height:100%}
 /* Words that lie on the pattern itself get a light ground; its margin is a shadow, which moves nothing. */
 .panel>p,.slot>span,.rule label,.rule p{background:var(--ground);box-shadow:0 0 0 4px var(--ground);border-radius:6px}
+/* (the match tab has one ground for all of it) */
+#panel0 :is(p,.slot>span,.rule label){background:none;box-shadow:none}
 /* The match's tab starts at the same height however many seats and notes it shows. */
 #panel0{padding-top:max(0px,calc((100vh - 640px)*.4))}
 .panels:has(#panel0:not([hidden])){scrollbar-gutter:stable both-edges}
@@ -218,7 +220,7 @@ body:has(#ov:not([hidden]) #setup:not([hidden]),#pov:not([hidden])) .pad,body.wa
 /* The match alone has the start button; the other tabs stand on the same pale ground as the
    cards of the CPUs. */
 #setup:has(#panel0[hidden]) #go{display:none}
-#panel1,#panel4,#panel5{background:var(--haze);border-radius:14px;padding:8px 10px}
+#panel0,#panel1,#panel4,#panel5{background:var(--haze);border-radius:14px;padding:8px 10px}
 #panel2 .nnbox+.nnbox{margin-top:6px}
 #settings .box{color:var(--dark);--panel:var(--paper);box-shadow:0 2px 0 var(--box-shade)}
 #panel4 .credit{margin-top:auto;margin-bottom:4px}
