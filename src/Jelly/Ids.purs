@@ -449,6 +449,14 @@ sharePick = "sharepick"
 shareDelete :: String
 shareDelete = "sharedelete"
 
+-- | Saves everything to a file.
+backupSave :: String
+backupSave = "backupsave"
+
+-- | Puts it back.
+backupLoad :: String
+backupLoad = "backupload"
+
 -- | Clears the records.
 recordClear :: String
 recordClear = "recclear"

@@ -9,9 +9,11 @@ import Data.Array (any, delete, elem, filter, filterA, find, head, length, nubBy
 import Data.Either (Either(..), either)
 import Data.Foldable (for_)
 import Data.Int (fromString)
+import Data.FoldableWithIndex (forWithIndex_)
 import Data.Map as M
 import Data.Maybe (Maybe(..), fromMaybe, isJust, maybe)
 import Data.Number as Number
+import Data.String (Pattern(..), stripPrefix)
 import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..))
 import Effect (Effect)
@@ -51,6 +53,7 @@ wireShare app redrawRecords = do
   D.byId Id.shareSend >>= \el -> D.onClick el (offerWeights app Send)
   D.byId Id.shareReceive >>= \el -> D.onClick el (offerWeights app Receive)
   D.onClickId Id.shareDelete (offerWeights app Delete)
+  wireBackup
   follow app openTab \tab -> do
     let weights = tab == neuralTab
     D.setTextId Id.shareWhat (if weights then T.weightsBar else "")
@@ -62,7 +65,9 @@ wireShare app redrawRecords = do
     D.storeRemove reopenKey
     showTab tab
     -- (after the bar has been drawn for that tab, which empties the message)
-    D.after 100 (say T.settingsReceived)
+    restored <- D.storeGet restoredKey ""
+    D.storeRemove restoredKey
+    D.after 100 (say (if restored == "" then T.settingsReceived else T.restored))
   share app redrawRecords auto true
   D.every syncEveryMs (share app redrawRecords auto false)
   where
@@ -109,6 +114,58 @@ share app redrawRecords auto whole = do
             Ref.write now auto.failedAt
             say (failed e)
           Right _ -> pure unit
+
+-- ---- everything in a file ----
+
+-- | The buttons that save everything kept here to a file, and put it back from one. Restoring
+-- | replaces what is here, so it takes a second press, and starts the page afresh.
+wireBackup :: Effect Unit
+wireBackup = do
+  D.onClickId Id.backupSave do
+    keys <- D.storeKeys
+    texts <- traverse (\k -> Tuple k <$> D.storeGet k "") (filter backedUp keys)
+    F.download T.backupAll (pack (M.insert backupMark "1" (M.fromFoldable texts)))
+    say T.backupSaved
+  armed <- Ref.new false
+  let
+    arm on = do
+      Ref.write on armed
+      D.setTextId Id.backupLoad (if on then T.restoreSure else T.restore)
+  arm false
+  D.onClickId (Id.tabButton displayTab) (arm false)
+  D.onClickId Id.backupLoad do
+    sure <- Ref.read armed
+    if not sure then arm true
+    else do
+      arm false
+      F.pickText \text -> do
+        let there = unpack text
+        if not (M.member backupMark there) then say T.notBackup
+        else do
+          keys <- D.storeKeys
+          for_ (filter backedUp keys) D.storeRemove
+          forWithIndex_ there \k v -> when (backedUp k) (D.storeSet k v)
+          D.storeSet reopenKey (show displayTab)
+          D.storeSet restoredKey "1"
+          reload
+
+-- | What goes into a backup: all but the token, which is a secret, what sharing notes about
+-- | itself, and the time of the last clearing, which must not go back.
+backedUp :: String -> Boolean
+backedUp k = k /= backupMark && not (elem k [ "gist-token", "settings-seen", "settings-at", "settings-pushed", "records-cleared", reopenKey, restoredKey ])
+  && not (isJust (stripPrefix (Pattern "others-") k))
+
+-- | The name in a backup that says it is one.
+backupMark :: String
+backupMark = "backup"
+
+-- | Notes, over the fresh start, that it follows a restore.
+restoredKey :: String
+restoredKey = "restored"
+
+-- | The tab with the display and sound settings, where these buttons and the token are.
+displayTab :: Int
+displayTab = 4
 
 -- | The number of the tab that is open.
 openTab :: Effect Int

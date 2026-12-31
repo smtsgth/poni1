@@ -47,6 +47,8 @@
   "receive": "受取",
   "remove": "削除",
   "gistDelete": "Gistの重みを削除",
+  "backupSave": "全データを保存",
+  "backupNote": "設定・成績・重みを1つのファイルに保存し、後で元に戻せます。トークンは含みません",
   "gistNote": "非公開のGistを通して、成績と設定を自動で共有します。トークンにはGistの権限が必要で、このブラウザに保存されます",
   "fileLoad": "ファイル読込",
   "practiceGames": "学習する試合数：",

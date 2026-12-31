@@ -158,3 +158,15 @@ export const pickBrains = f => () => {
   };
   input.click();
 };
+
+// Let a file be chosen and hand over its text.
+export const pickText = f => () => {
+  const input = document.createElement("input");
+  input.type = "file";
+  input.accept = ".json,application/json";
+  input.onchange = () => {
+    const file = input.files && input.files[0];
+    if (file) file.text().then(text => f(text)());
+  };
+  input.click();
+};

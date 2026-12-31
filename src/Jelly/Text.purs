@@ -660,3 +660,21 @@ foreign import load :: String
 
 -- | For a moment after it was pressed.
 foreign import loaded :: String
+
+-- | The name of the file with everything in it.
+foreign import backupAll :: String
+
+-- | After it was saved.
+foreign import backupSaved :: String
+
+-- | The button that restores, and what it says before the second press.
+foreign import restore :: String
+
+-- | The second time.
+foreign import restoreSure :: String
+
+-- | After restoring.
+foreign import restored :: String
+
+-- | When the file is no such backup.
+foreign import notBackup :: String

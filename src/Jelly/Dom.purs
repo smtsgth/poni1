@@ -18,7 +18,7 @@ module Jelly.Dom
   , on, onClickId, onChange, onInput, onKeyDown, onKeyUp, onHold, onPointerDown, onResize, onWindow, onPoint, onPress, onHeldSlider, onAnyInput, onWheel
   -- window, timing, storage
   , windowSize, bounds, cssNumber, animate, nowMs, every, after
-  , storeGet, storeSet, storeRemove, adoptStore, flagText, isFlagOn, readOr
+  , storeGet, storeSet, storeRemove, storeKeys, adoptStore, flagText, isFlagOn, readOr
   -- game controllers
   , Pad, padIdle, gamepad
   ) where
@@ -416,6 +416,14 @@ storeSet k v = void $ try (window >>= localStorage >>= setItem (storePrefix <> k
 -- | Forget what is saved under a key.
 storeRemove :: String -> Effect Unit
 storeRemove k = void $ try (window >>= localStorage >>= removeItem (storePrefix <> k))
+
+-- | All the keys something is saved under.
+storeKeys :: Effect (Array String)
+storeKeys = either (const []) identity <$> try do
+  store <- window >>= localStorage
+  n <- Storage.length store
+  names <- traverse (_ `key` store) (range 0 (n - 1))
+  pure (mapMaybe (_ >>= stripPrefix (Pattern storePrefix)) names)
 
 -- ---- game controllers ----
 

@@ -4,7 +4,7 @@ module FFI.Files
   , brainJson, brainsJson, parseBrains
   , brainBase64, parseBase64
   , brainBytes, brainsBytes
-  , download, downloadBytes, pickBrains
+  , download, downloadBytes, pickBrains, pickText
   ) where
 
 import Prelude
@@ -53,3 +53,6 @@ foreign import downloadBytes :: String -> Bytes -> Effect Unit
 foreign import pickBrains :: (Array Brain -> Effect Unit) -> Effect Unit
 
 
+
+-- | Ask for a file and give its text.
+foreign import pickText :: (String -> Effect Unit) -> Effect Unit
