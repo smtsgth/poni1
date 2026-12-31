@@ -1,5 +1,6 @@
--- | Sharing between devices, through a secret gist (`FFI.Gist`). Records are merged. Weights are
--- | sent or received as chosen, one or several at a time, and all the settings as a whole.
+-- | Sharing between devices, through a secret gist (`FFI.Gist`). Once a token is typed in,
+-- | records and settings are shared by themselves: records are merged, and of the settings those
+-- | changed later win. Weights are sent, received or deleted as chosen.
 module Jelly.Share (wireShare) where
 
 import Prelude
@@ -9,7 +10,7 @@ import Data.Either (Either(..), either)
 import Data.Foldable (for_)
 import Data.Int (fromString)
 import Data.Map as M
-import Data.Maybe (fromMaybe, maybe)
+import Data.Maybe (Maybe(..), fromMaybe, isJust, maybe)
 import Data.Number as Number
 import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..))
@@ -17,59 +18,97 @@ import Effect (Effect)
 import Effect.Aff (Aff, Error, attempt, launchAff_, message)
 import Effect.Class (liftEffect)
 import Effect.Random (randomInt)
+import Effect.Ref (Ref)
 import Effect.Ref as Ref
 import FFI.Browser (reload)
 import FFI.Files as F
 import FFI.Gist as Gist
 import Jelly.App (App, follow)
 import Jelly.Brains (brainsList, builtinId, fromFile, nextId, saveSlot, slots)
+import Jelly.Config (syncEveryMs, syncRetryMs)
 import Jelly.Dom as D
 import Jelly.Ids as Id
 import Jelly.Practice (keep, useBrain)
 import Jelly.Records as Records
 import Jelly.Settings as S
 import Jelly.Text as T
-import Jelly.View (recordsTab, showTab, tabs)
+import Jelly.View (showTab, tabs)
 import Jelly.Widgets (choose)
 import Promise.Aff (toAffE)
 
--- | The token, typed once on each device and kept in its browser, and the bar under the tabs:
--- | it sends or receives all the settings (on the neural tab, weights), or merges the records.
+-- | The token, typed once on each device and kept in its browser; the bar under the tabs, with
+-- | the buttons for the weights; and the sharing of records and settings by themselves: at once,
+-- | and then whenever a look (every `syncEveryMs`) finds that something has changed here.
 wireShare :: App -> Effect Unit -> Effect Unit
 wireShare app redrawRecords = do
+  auto <- newAuto
   D.byId Id.shareToken >>= \el -> do
     D.storeGet tokenKey "" >>= D.setValue el
-    D.onChange el (D.storeSet tokenKey)
-  -- the list on the records' tab is drawn again with what came, or without what was cleared
-  button Id.shareSync \token -> do
-    games <- syncRecords app token
-    liftEffect redrawRecords
-    pure (T.synced games)
-  -- on the neural tab these two open a list of weights to choose from; elsewhere they are about
-  -- all the settings
-  D.byId Id.shareSend >>= \el -> D.onClick el (pressed el Send)
-  D.byId Id.shareReceive >>= \el -> D.onClick el (pressed el Receive)
+    D.onChange el \token -> do
+      D.storeSet tokenKey token
+      -- (a device that has just been given its token takes what is shared)
+      share app redrawRecords auto true
+  D.byId Id.shareSend >>= \el -> D.onClick el (offerWeights app Send)
+  D.byId Id.shareReceive >>= \el -> D.onClick el (offerWeights app Receive)
   D.onClickId Id.shareDelete (offerWeights app Delete)
   follow app openTab \tab -> do
-    let settings = tab /= recordsTab
-    D.setTextId Id.shareWhat (T.shareOf tab)
-    D.setHiddenId Id.shareSend (not settings)
-    D.setHiddenId Id.shareReceive (not settings)
-    D.setHiddenId Id.shareSync (tab /= recordsTab)
-    D.setHiddenId Id.shareDelete (tab /= neuralTab)
+    let weights = tab == neuralTab
+    D.setTextId Id.shareWhat (if weights then T.weightsBar else "")
+    for_ [ Id.shareSend, Id.shareReceive, Id.shareDelete ] \id -> D.setHiddenId id (not weights)
     D.setHiddenId Id.sharePick true
     D.setTextId Id.shareMessage ""
-  -- after received settings have started the page afresh: back to where that was asked for
+  -- after shared settings have started the page afresh: back to the tab that was open
   D.storeGet reopenKey "" >>= \s -> for_ (fromString s) \tab -> do
     D.storeRemove reopenKey
     showTab tab
     -- (after the bar has been drawn for that tab, which empties the message)
-    D.after 100 (D.setTextId Id.shareMessage T.settingsReceived)
+    D.after 100 (say T.settingsReceived)
+  share app redrawRecords auto true
+  D.every syncEveryMs (share app redrawRecords auto false)
   where
   tokenKey = "gist-token"
-  pressed el offer = openTab >>= \tab ->
-    if tab == neuralTab then offerWeights app offer
-    else run el (if offer == Send then sendSettings else receiveSettings tab)
+
+-- | What the sharing by itself remembers: whether it is at work, when it last failed, and the
+-- | records as they were when last shared.
+type Auto = { busy :: Ref Boolean, failedAt :: Ref Number, records :: Ref String }
+
+newAuto :: Effect Auto
+newAuto = { busy: _, failedAt: _, records: _ } <$> Ref.new false <*> Ref.new 0.0 <*> Ref.new ""
+
+-- | Share what needs it. `whole` is for the start (and a new token): the gist is read even if
+-- | nothing has changed here, and settings changed later elsewhere are taken over.
+share :: App -> Effect Unit -> Auto -> Boolean -> Effect Unit
+share app redrawRecords auto whole = do
+  token <- D.byId Id.shareToken >>= D.getValue
+  seen <- observeSettings
+  stamp <- Records.stamp
+  shared <- Ref.read auto.records
+  pushed <- D.storeGet pushedKey ""
+  busy <- Ref.read auto.busy
+  failedAt <- Ref.read auto.failedAt
+  now <- D.nowMs
+  let
+    records = whole || stamp /= shared
+    settings = whole || show seen.at /= pushed
+    -- after a failure, not at every look
+    waiting = not whole && now - failedAt < syncRetryMs
+  when (token /= "" && not busy && not waiting && (records || settings)) do
+    Ref.write true auto.busy
+    launchAff_ do
+      done <- attempt do
+        when records do
+          void $ syncRecords app token
+          liftEffect do
+            Records.stamp >>= (_ `Ref.write` auto.records)
+            redrawRecords
+        when settings $ syncSettings app token whole
+      liftEffect do
+        Ref.write false auto.busy
+        case done of
+          Left e -> do
+            Ref.write now auto.failedAt
+            say (failed e)
+          Right _ -> pure unit
 
 -- | The number of the tab that is open.
 openTab :: Effect Int
@@ -80,10 +119,6 @@ openTab = do
 -- | Where the tab to come back to is noted.
 reopenKey :: String
 reopenKey = "share-reopen"
-
--- | A button that does something with the gist.
-button :: String -> (String -> Aff String) -> Effect Unit
-button id act = D.byId id >>= \el -> D.onClick el (run el act)
 
 -- | Do something with the gist for a press of `el`: it needs a token, `el` cannot be pressed
 -- | again meanwhile, and the message says how it went (`act` gives the words).
@@ -277,27 +312,60 @@ deviceName = D.storeGet key "" >>= case _ of
   where
   key = "device-id"
 
--- | Put all of this device's settings in the gist, in place of what was there.
-sendSettings :: String -> Aff String
-sendSettings token = do
-  texts <- liftEffect $ traverse (\k -> Tuple k <$> D.storeGet k "") S.sharedKeys
-  -- (a setting as it is at first has nothing stored; the mark says that they were sent)
-  let mine = M.filter (_ /= "") (M.fromFoldable texts)
-  put token T.gistSettings (pack (M.insert sentMark "1" mine))
-  pure T.settingsSent
+-- ---- the settings ----
+-- What is stored about them here: the settings as last looked at, when they last became so
+-- (ms since 1970; 0: as they were before sharing), and that time as last shared. In the gist
+-- they stand under their own keys, with the time under `atKey`.
 
--- | Take all the settings from the gist and start the page afresh with them, at the tab that
--- | was open.
-receiveSettings :: Int -> String -> Aff String
-receiveSettings tab token = do
+-- | The settings here as they are now, and since when. A change since the last look is noted.
+observeSettings :: Effect { texts :: String, at :: Number }
+observeSettings = do
+  pairs <- traverse (\k -> Tuple k <$> D.storeGet k "") S.sharedKeys
+  let texts = pack (M.filter (_ /= "") (M.fromFoldable pairs))
+  seen <- D.storeGet seenKey ""
+  at <- fromMaybe 0.0 <<< Number.fromString <$> D.storeGet atKey ""
+  if seen == texts then pure { texts, at }
+  else do
+    D.storeSet seenKey texts
+    -- (the first look is no change)
+    now <- if seen == "" then pure at else D.nowMs
+    D.storeSet atKey (show now)
+    pure { texts, at: now }
+
+-- | Of the settings here and in the gist, those changed later replace the others. They are only
+-- | taken over at the start (`take`), and not while a game or practice runs, as the page starts
+-- | afresh with them.
+syncSettings :: App -> String -> Boolean -> Aff Unit
+syncSettings app token take = do
   there <- unpack <$> get token T.gistSettings
-  if not (M.member sentMark there) then pure T.noSharedSettings
-  else liftEffect do
-    for_ S.sharedKeys \k -> maybe (D.storeRemove k) (D.storeSet k) (M.lookup k there)
-    D.storeSet reopenKey (show tab)
-    reload
-    pure T.syncing
+  here <- liftEffect observeSettings
+  let
+    theirAt = M.lookup atKey there >>= Number.fromString
+    theirs = M.delete atKey there
+  case theirAt of
+    Just at | at >= here.at && pack theirs /= here.texts -> liftEffect do
+      -- (seen to for now, taken or not: else the gist would be asked at every look)
+      D.storeSet pushedKey (show here.at)
+      { running, training } <- Ref.read app.g
+      watching <- Ref.read app.watching
+      when (take && not (running || training || isJust watching)) do
+        for_ S.sharedKeys \k -> maybe (D.storeRemove k) (D.storeSet k) (M.lookup k theirs)
+        D.storeSet seenKey (pack theirs)
+        D.storeSet atKey (show at)
+        D.storeSet pushedKey (show at)
+        openTab >>= (D.storeSet reopenKey <<< show)
+        reload
+    Just at | at >= here.at -> liftEffect (D.storeSet pushedKey (show here.at))
+    _ -> do
+      put token T.gistSettings (pack (M.insert atKey (show here.at) (unpack here.texts)))
+      liftEffect (D.storeSet pushedKey (show here.at))
 
--- | The name under which the gist notes that settings are there.
-sentMark :: String
-sentMark = "sent"
+-- | Under these names the above is stored; `atKey` is its name in the gist too.
+seenKey :: String
+seenKey = "settings-seen"
+
+atKey :: String
+atKey = "settings-at"
+
+pushedKey :: String
+pushedKey = "settings-pushed"

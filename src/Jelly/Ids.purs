@@ -429,10 +429,6 @@ shareWhat = "sharewhat"
 shareToken :: String
 shareToken = "sharetoken"
 
--- | Merge weights and records.
-shareSync :: String
-shareSync = "sharesync"
-
 -- | Send the settings.
 shareSend :: String
 shareSend = "sharesend"

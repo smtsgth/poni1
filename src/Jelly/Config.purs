@@ -126,6 +126,13 @@ foreign import lockResets :: Int
 -- | How many games each ranking keeps.
 foreign import rankingSize :: Int
 
+-- | How often sharing between devices looks for something new (ms), and how long it leaves it
+-- | after a failure.
+foreign import syncEveryMs :: Int
+
+-- | The pause after a failure (ms).
+foreign import syncRetryMs :: Number
+
 -- | In a replay, the share of a pair's time spent going across before it comes down.
 foreign import replayMoveShare :: Number
 

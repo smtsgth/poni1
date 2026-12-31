@@ -8,7 +8,7 @@ export const {
   colourBonusMax, hardDropPoints, softDropPoints, pointsPerGarbage, garbageDropMax, garbageJitter,
   maxMinChain, maxPlayers, popMs, popRange, fallMs, fallRange, fallAccel, squashMs, pairStartMs,
   pairLevelStepMs, pairMinMs, softDropMs, levelEveryMs, levelEveryPoints, maxSpeedLevel, lockMs,
-  softLockMs, lockResets, rankingSize, replayMoveShare, replayBudget, replaySpeeds, chainCounts,
+  softLockMs, lockResets, rankingSize, syncEveryMs, syncRetryMs, replayMoveShare, replayBudget, replaySpeeds, chainCounts,
   defaultVolume, defaultSfxVolume, volumeRange
 } = rules;
 

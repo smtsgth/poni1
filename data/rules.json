@@ -30,6 +30,8 @@
   "softLockMs": 120,
   "lockResets": 15,
   "rankingSize": 50,
+  "syncEveryMs": 3000,
+  "syncRetryMs": 60000,
   "replayMoveShare": 0.4,
   "replayBudget": 1500000,
   "replaySpeeds": [ 1, 2, 4 ],

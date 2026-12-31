@@ -74,7 +74,6 @@ foreign import patterns ::
   , gamesAtOnce :: String
   , copyOf :: String
   , longestChainOf :: String
-  , synced :: String
   , weightsDeleted :: String
   , weightsSent :: String
   , weightsReceived :: String
@@ -432,12 +431,6 @@ foreign import gistRecords :: String
 -- | The settings' one.
 foreign import gistSettings :: String
 
--- | After the settings were sent.
-foreign import settingsSent :: String
-
--- | When there are none to receive.
-foreign import noSharedSettings :: String
-
 -- | After settings were received.
 foreign import settingsReceived :: String
 
@@ -474,12 +467,8 @@ weightsSent n = fill patterns.weightsSent [ num "n" n ]
 weightsReceived :: Int -> String
 weightsReceived n = fill patterns.weightsReceived [ num "n" n ]
 
--- | What the bar under the tabs shares, for each tab.
-shareOf :: Int -> String
-shareOf tab = fromMaybe "" (shareNames !! tab)
-
--- | Those words, in the order of the tabs.
-foreign import shareNames :: Array String
+-- | What the bar under the neural tab is about.
+foreign import weightsBar :: String
 
 -- | The button that clears the records, and what it says before the second press.
 foreign import clearRecords :: String
@@ -501,10 +490,6 @@ foreign import syncOffline :: String
 
 -- | Anything else.
 foreign import syncFailed :: String
-
--- | Records put together: how many games were new.
-synced :: Int -> String
-synced games = fill patterns.synced [ num "games" games ]
 
 -- | After the weights of this name were saved to a file.
 savedFile :: String -> String

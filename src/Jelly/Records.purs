@@ -8,7 +8,7 @@ module Jelly.Records
   ( Move, Patch, BoardLog, Replay, Entry, Totals, Records
   , Who(..), Played, Category, categories, ranking
   , emptyTotals, load, add, hasReplay, loadReplay
-  , shown, merge, export, saveOthers, clear, clearedAt
+  , shown, merge, export, saveOthers, clear, clearedAt, stamp
   ) where
 
 import Prelude
@@ -22,7 +22,7 @@ import Data.Maybe (Maybe(..), fromMaybe, isNothing, maybe)
 import Data.Number as Number
 import Data.String (Pattern(..), Replacement(..), joinWith, replaceAll, split)
 import Data.String as String
-import Data.Traversable (for)
+import Data.Traversable (for, traverse)
 import Data.Tuple (Tuple(..))
 import Effect (Effect)
 import Jelly.Config (chainCounts, rankingSize, replayBudget)
@@ -290,6 +290,11 @@ clear at = do
 -- | Where that time is stored.
 clearedKey :: String
 clearedKey = "records-cleared"
+
+-- | The stored lists as one text, which differs after a game or a clearing: whether there is
+-- | anything new to share.
+stamp :: Effect String
+stamp = joinWith "\n" <$> traverse (\k -> storeGet k "") [ recordsKey People, recordsKey Cpus, clearedKey ]
 
 -- | Whether a game's replay is still kept (the oldest go when there are too many).
 hasReplay :: Int -> Effect Boolean
