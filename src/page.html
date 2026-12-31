@@ -54,6 +54,8 @@
     </div>
     <div class="box"><b>{{dots}}</b><div class="seg"><button id="gon" aria-pressed="true">{{dotsOn}}</button><button id="goff" aria-pressed="false">{{dotsOff}}</button></div></div>
 </div>
+<!-- Everything that is kept here, to a file and back. -->
+<div class="row" id="backup"><button type="button" id="backupsave" title="{{backupNote}}">{{backupSave}}</button><button type="button" id="backupload" title="{{backupNote}}"></button></div>
 </section>
 <!-- CPU: the kept sets, the strength shown, and its settings, written by Jelly.CpuCards. -->
 <section class="panel" id="panel2" hidden>
@@ -121,8 +123,6 @@
     </div>
     <div class="box"><label>{{pageBackground}}<select id="pagebg"></select></label><label>{{boardBackground}}<select id="bgsel"></select></label></div>
 </div>
-<!-- Everything that is kept here, to a file and back. -->
-<div class="row" id="backup"><button type="button" id="backupsave" title="{{backupNote}}">{{backupSave}}</button><button type="button" id="backupload" title="{{backupNote}}"></button></div>
 <p class="credit">{{creditBefore}}<a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>{{creditBetween}}<a href="https://github.com/gleitz/midi-js-soundfonts">gleitz/midi-js-soundfonts</a>{{creditAfter}}</p>
 </section>
 <!-- 成績: whose records, by which measure, the list and the totals. -->

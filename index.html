@@ -54,6 +54,8 @@
     </div>
     <div class="box"><b>盤面の点</b><div class="seg"><button id="gon" aria-pressed="true">あり</button><button id="goff" aria-pressed="false">なし</button></div></div>
 </div>
+<!-- Everything that is kept here, to a file and back. -->
+<div class="row" id="backup"><button type="button" id="backupsave" title="設定・成績・重みを1つのファイルに保存し、後で元に戻せます。トークンは含みません">全データを保存</button><button type="button" id="backupload" title="設定・成績・重みを1つのファイルに保存し、後で元に戻せます。トークンは含みません"></button></div>
 </section>
 <!-- CPU: the kept sets, the strength shown, and its settings, written by Jelly.CpuCards. -->
 <section class="panel" id="panel2" hidden>
@@ -121,8 +123,6 @@
     </div>
     <div class="box"><label>全体の背景<select id="pagebg"></select></label><label>盤面の背景<select id="bgsel"></select></label></div>
 </div>
-<!-- Everything that is kept here, to a file and back. -->
-<div class="row" id="backup"><button type="button" id="backupsave" title="設定・成績・重みを1つのファイルに保存し、後で元に戻せます。トークンは含みません">全データを保存</button><button type="button" id="backupload" title="設定・成績・重みを1つのファイルに保存し、後で元に戻せます。トークンは含みません"></button></div>
 <p class="credit">BGMの楽器音：FluidR3 GM サウンドフォント（<a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>、<a href="https://github.com/gleitz/midi-js-soundfonts">gleitz/midi-js-soundfonts</a> より）。曲はこのゲームのオリジナルです。</p>
 </section>
 <!-- 成績: whose records, by which measure, the list and the totals. -->

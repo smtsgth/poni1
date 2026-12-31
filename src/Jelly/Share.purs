@@ -179,7 +179,7 @@ wireBackup = do
       Ref.write on armed
       D.setTextId Id.backupLoad (if on then T.restoreSure else T.restore)
   arm false
-  D.onClickId (Id.tabButton displayTab) (arm false)
+  D.onClickId (Id.tabButton settingsTab) (arm false)
   D.onClickId Id.backupLoad do
     sure <- Ref.read armed
     if not sure then arm true
@@ -192,7 +192,7 @@ wireBackup = do
           keys <- D.storeKeys
           for_ (filter backedUp keys) D.storeRemove
           forWithIndex_ there \k v -> when (backedUp k) (D.storeSet k v)
-          D.storeSet reopenKey (show displayTab)
+          D.storeSet reopenKey (show settingsTab)
           D.storeSet restoredKey "1"
           reload
 
@@ -209,10 +209,6 @@ backupMark = "backup"
 -- | Notes, over the fresh start, that it follows a restore.
 restoredKey :: String
 restoredKey = "restored"
-
--- | The tab with the display and sound settings, where these buttons and the token are.
-displayTab :: Int
-displayTab = 4
 
 -- | The number of the tab that is open.
 openTab :: Effect Int
