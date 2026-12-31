@@ -225,8 +225,11 @@ wireTrainer app = do
     saveLearn (not m.learn)
     keep app (_ { learn = not m.learn })
   games <- Ref.new (countAt gamesStart)
+  let
+    -- the one slider counts for both kinds of practice; imitation stops at its own limit
+    sayGames n = if n > imitateGamesMax then T.gameCountCapped { n, max: imitateGamesMax } else T.gameCount n
   wholeSliderId Id.nnCountSlider Id.nnCountLabel
-    { range: gamesRange, start: gamesStart, say: T.gameCount <<< countAt, move: \pos -> Ref.write (countAt pos) games }
+    { range: gamesRange, start: gamesStart, say: sayGames <<< countAt, move: \pos -> Ref.write (countAt pos) games }
   -- a worker for each processor is what a machine can keep busy
   usual <- min maxWorkers <$> cores
   let atOnceSaved = S.atOnceChoice usual

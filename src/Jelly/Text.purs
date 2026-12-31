@@ -76,6 +76,7 @@ foreign import patterns ::
   , learnedGames :: String
   , slotChoice :: String
   , gameCount :: String
+  , gameCountCapped :: String
   , gamesAtOnce :: String
   , copyOf :: String
   , longestChainOf :: String
@@ -396,6 +397,10 @@ slotChoice name games = fill patterns.slotChoice [ v "name" name, num "games" ga
 -- | Beside the slider for the number of practice games.
 gameCount :: Int -> String
 gameCount n = fill patterns.gameCount [ num "n" n ]
+
+-- | The same for a number above what imitating the teacher plays.
+gameCountCapped :: { n :: Int, max :: Int } -> String
+gameCountCapped { n, max } = fill patterns.gameCountCapped [ num "n" n, num "max" max ]
 
 -- | How many practice games run side by side, and how many suit this machine.
 gamesAtOnce :: { usual :: Int, n :: Int } -> String

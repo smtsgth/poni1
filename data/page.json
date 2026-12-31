@@ -50,7 +50,7 @@
   "syncReceiveTitle": "Gistの設定と成績を受け取る",
   "gistNote": "非公開のGistを通して、成績と設定を自動で共有します。トークンにはGistの権限が必要で、このブラウザに保存されます",
   "fileLoad": "ファイル読込",
-  "practiceGames": "学習する試合数：",
+  "practiceGames": "学習する試合数（自己対戦・手本まね）：",
   "practiceAtOnce": "並列で進める試合数：",
   "practicePlayers": "学習に参加する数",
   "practiceTwo": "2人対戦",

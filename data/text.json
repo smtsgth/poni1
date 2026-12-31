@@ -156,6 +156,7 @@
     "learnedGames": "ニューラルネットCPU：学習ずみ {n} 試合",
     "slotChoice": "{name}（{games}試合）",
     "gameCount": "{n} 試合",
+    "gameCountCapped": "{n} 試合（手本まねは {max} 局まで）",
     "gamesAtOnce": "{n} 試合（目安 {usual}）",
     "copyOf": "{name}のコピー",
     "longestChainOf": "{name}・最長連鎖",
