@@ -129,6 +129,11 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--focus);outline
 /* Menus, notes and rows of buttons in both cards. */
 .nnbox select{width:auto;min-height:36px;font-size:13px;margin:0}
 .nnbox p{min-height:1.4em}
+/* On a phone the weight files' buttons stand closer, to stay on two lines. */
+@media(max-width:759px){
+  #nnfiles{gap:6px}
+  .nnbox #nnfiles button{padding:0 8px}
+}
 .row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
 /* ---- the touch buttons, and the pairs of buttons in the settings (.seg) ---- */
 .pad{display:grid;grid-template-columns:repeat(5,minmax(0,64px));gap:8px;margin-top:16px;justify-content:center;width:100%}
