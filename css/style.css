@@ -163,7 +163,7 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--focus);outline
 #syncrow label{display:flex;align-items:center;gap:6px}
 #syncrow input{width:12em;min-height:32px;font:500 13px var(--text);border-radius:10px;border:2px solid var(--well);padding:0 8px}
 /* The list of weights to choose from: a button each, then the one that sends or receives. */
-#sharepick{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;width:100%;max-height:152px;overflow:auto}
+#sharepick{display:flex;flex-wrap:wrap;justify-content:center;align-content:flex-start;gap:6px;width:100%;box-sizing:border-box;min-height:min(110px,18vh);max-height:min(230px,34vh);overflow:auto;padding:6px;background:var(--haze);border-radius:14px}
 #sharebar #sharepick button{font-size:14px;min-height:38px;padding:0 14px}
 #sharepick[hidden]{display:none}
 #sharebar #sharepick button[aria-pressed=true]{background:var(--picked);border-color:var(--dark)}
