@@ -47,6 +47,7 @@ foreign import patterns ::
   , helpLine :: String
   , thinkCount :: String
   , styleChains :: String
+  , styleEnd :: String
   , chain :: String
   -- the end of a game
   , soloResult :: String
@@ -694,10 +695,13 @@ foreign import thinkNames :: Array String
 
 -- | What the tactics CPU plays for, `0` (to win) to `styleSteps` (long chains).
 styleName :: Int -> String
-styleName n
-  | n <= 0 = fromMaybe "" (styleNames !! 0)
-  | n >= styleSteps = fromMaybe "" (styleNames !! 1)
-  | otherwise = fill patterns.styleChains [ num "n" (n * 100 / styleSteps) ]
+styleName n =
+  if n <= 0 then ended 0
+  else if n >= styleSteps then ended 1
+  else fill patterns.styleChains [ num "n" share ]
+  where
+  share = n * 100 / styleSteps
+  ended i = fill patterns.styleEnd [ num "n" share, v "word" (fromMaybe "" (styleNames !! i)) ]
 
 -- | The words at the two ends.
 foreign import styleNames :: Array String

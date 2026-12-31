@@ -314,9 +314,9 @@ knobs =
   , count off "danger" T.traits.danger traitRanges.danger _.danger (_ { danger = _ }) T.rowsHigh
   -- the pairs ahead: how many, and how much each view of them counts
   , count depths "depth" T.traits.depth traitRanges.depth _.depth (_ { depth = _ }) show
-  , number Slide "nchain" T.traits.nextChain traitRanges.nextChain _.nextChain (_ { nextChain = _ }) percent
-  , number Slide "nlinks" T.traits.nextLinks traitRanges.nextLinks _.nextLinks (_ { nextLinks = _ }) percent
-  , number Slide "nlow" T.traits.nextLow traitRanges.nextLow _.nextLow (_ { nextLow = _ }) percent
+  , number off "nchain" T.traits.nextChain traitRanges.nextChain _.nextChain (_ { nextChain = _ }) percent
+  , number off "nlinks" T.traits.nextLinks traitRanges.nextLinks _.nextLinks (_ { nextLinks = _ }) percent
+  , number off "nlow" T.traits.nextLow traitRanges.nextLow _.nextLow (_ { nextLow = _ }) percent
   ]
   where
   -- `from` and `into` read and change the trait, `say` writes its value beside the slider;

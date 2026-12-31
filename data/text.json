@@ -122,6 +122,7 @@
   "patterns": {
     "thinkCount": "先読み {n}通り",
     "styleChains": "連鎖 {n}%",
+    "styleEnd": "連鎖 {n}%（{word}）",
     "cpu": "CPU {name}",
     "player": "P{n}",
     "boardCpu": "{p} CPU {name}",
