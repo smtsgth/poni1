@@ -86,7 +86,7 @@ type App =
 
 -- | How many pairs are made ready beyond the furthest board, so a CPU can see the next.
 pairsAhead :: Int
-pairsAhead = 4
+pairsAhead = 32
 
 -- | Build the state from the saved settings.
 newApp :: Settings -> Effect App
