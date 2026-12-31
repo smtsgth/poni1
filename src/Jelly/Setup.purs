@@ -71,8 +71,7 @@ wireSetup app g = do
   follow app (seatsInPlay <$> Ref.read app.g) (renderSeats app)
   wireSeatMenus app
   followNotes app
-  wireRecords app
-  wireShare app
+  wireRecords app >>= wireShare app
   for_ [ Id.pause, Id.resume ] \id -> D.onClickId id (togglePause app)
 
 -- | A row for each player, with the menus of the seat (`CpuCards.wireSeatMenus` fills them), and
@@ -132,8 +131,9 @@ showSetup app = do
 -- ---- the records ----
 
 -- | The records' tab is filled when it is opened: whose records, a button for each measure, the
--- | best games by the one chosen, each with a way to watch it, and the totals.
-wireRecords :: App -> Effect Unit
+-- | best games by the one chosen, each with a way to watch it, and the totals. Gives the drawing
+-- | of it, for when the records change while it is open.
+wireRecords :: App -> Effect (Effect Unit)
 wireRecords app = do
   -- what is shown now: whose records, and by which measure (its place in `categories`)
   whose <- Ref.new Records.People
@@ -170,6 +170,7 @@ wireRecords app = do
     Ref.modify_ (map (_ { speed = n })) app.watching
   -- a click in the list may have started a replay, which has a speed of its own
   D.onClickId Id.recordList (Ref.read app.watching >>= traverse_ (pressSpeed <<< _.speed))
+  pure render
 
 -- | The best games of people or of CPUs by one measure, and the totals of all their games.
 renderRanking :: App -> Records.Who -> Records.Category -> Effect Unit

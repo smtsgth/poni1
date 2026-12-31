@@ -35,12 +35,16 @@ import Promise.Aff (toAffE)
 
 -- | The token, typed once on each device and kept in its browser, and the bar under the tabs:
 -- | it sends or receives all the settings (on the neural tab, weights), or merges the records.
-wireShare :: App -> Effect Unit
-wireShare app = do
+wireShare :: App -> Effect Unit -> Effect Unit
+wireShare app redrawRecords = do
   D.byId Id.shareToken >>= \el -> do
     D.storeGet tokenKey "" >>= D.setValue el
     D.onChange el (D.storeSet tokenKey)
-  button Id.shareSync (syncRecords app >>> map T.synced)
+  -- the list on the records' tab is drawn again with what came, or without what was cleared
+  button Id.shareSync \token -> do
+    games <- syncRecords app token
+    liftEffect redrawRecords
+    pure (T.synced games)
   -- on the neural tab these two open a list of weights to choose from; elsewhere they are about
   -- all the settings
   D.byId Id.shareSend >>= \el -> D.onClick el (pressed el Send)
