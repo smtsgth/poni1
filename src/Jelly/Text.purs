@@ -48,6 +48,8 @@ foreign import patterns ::
   , thinkCount :: String
   , styleChains :: String
   , rivalWeights :: String
+  , rivalSlot :: String
+  , rivalCount :: String
   , styleEnd :: String
   , chain :: String
   -- the end of a game
@@ -734,3 +736,14 @@ foreign import rivalItself :: String
 -- | A rival that plays with stored weights.
 rivalWeights :: String -> String
 rivalWeights name = fill patterns.rivalWeights [ v "name" name ]
+
+-- | A rival drawn at random.
+foreign import rivalRandom :: String
+
+-- | The name of the nth slot of rivals.
+rivalSlot :: Int -> String
+rivalSlot n = fill patterns.rivalSlot [ num "n" n ]
+
+-- | How many slots are in use.
+rivalCount :: Int -> String
+rivalCount n = fill patterns.rivalCount [ num "n" n ]

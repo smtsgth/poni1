@@ -7,7 +7,7 @@ module Jelly.CpuCards (wireCpus, wireNeural, wireSeatMenus, chooseWeights) where
 
 import Prelude
 
-import Data.Array (any, cons, filter, find, head, length, null, (!!), (..))
+import Data.Array (elem, take, any, cons, filter, find, head, length, null, (!!), (..))
 import Data.Foldable (for_)
 import Data.FoldableWithIndex (forWithIndex_)
 import Data.Int (floor, fromString, round, toNumber)
@@ -17,13 +17,14 @@ import Data.String (Pattern(..), stripPrefix)
 import Data.Traversable (for)
 import Data.Tuple (Tuple(..))
 import Effect (Effect)
+import Effect.Random (randomInt)
 import Effect.Ref (Ref)
 import Effect.Ref as Ref
 import FFI.Files as F
 import FFI.Worker (cores)
 import Jelly.App (App, G, follow, loadSets, seatsInPlay)
-import Jelly.Brains (openBrain, brainsList, builtinId, defaultName, deleteSlot, fromFile, newBrain, saveLearn, slots)
-import Jelly.Config (Traits, brainNameMax, cpuSlotNameMax, cpuSlots, gamesPerTen, gamesRange, gamesStart, imitateGamesMax, maxPlayers, maxWorkers, neuralLevel, ordinaryTraits, practiceSizeMin, usualLevel, strongLevel)
+import Jelly.Brains (Slot, openBrain, brainsList, builtinId, defaultName, deleteSlot, fromFile, newBrain, saveLearn, slots)
+import Jelly.Config (Traits, brainNameMax, cpuSlotNameMax, cpuSlots, gamesPerTen, gamesRange, gamesStart, imitateGamesMax, maxPlayers, maxWorkers, rivalSlotsMax, neuralLevel, ordinaryTraits, practiceSizeMin, usualLevel, strongLevel)
 import Jelly.Core (changeAt)
 import Jelly.Dom as D
 import Jelly.Ids as Id
@@ -195,7 +196,7 @@ followBrain app = follow app look \{ id: current, name, games, learn, training, 
   D.byId Id.nnName >>= (_ `D.setValue` name)
   -- during practice only stopping it is offered; the built-in weights have no name to change and
   -- cannot be deleted or reset
-  for_ [ Id.nnSlot, Id.nnNew, Id.nnCopy, Id.nnFiles, Id.shareBar, Id.nnTrain, Id.nnImitate, Id.nnCount, Id.nnAtOnce, Id.nnPracticeSizes, Id.nnRivals ] \id -> D.setHiddenId id training
+  for_ [ Id.nnSlot, Id.nnNew, Id.nnCopy, Id.nnFiles, Id.shareBar, Id.nnTrain, Id.nnImitate, Id.nnCount, Id.nnAtOnce, Id.nnPracticeSizes, Id.nnRivals, Id.nnRivalSlots ] \id -> D.setHiddenId id training
   for_ [ Id.nnName, Id.nnDelete, Id.nnReset ] \id -> D.setHiddenId id (training || fixed)
   for_ [ Id.nnLive, Id.nnStop ] \id -> D.setHiddenId id (not training)
   where
@@ -242,11 +243,7 @@ wireTrainer app = do
     , move: \n -> Ref.write n atOnce *> S.save atOnceSaved n
     }
   size <- Ref.new practiceSizeMin
-  let
-    seatsUsed n = for_ (1 .. (maxPlayers - 1)) \i -> D.setHiddenId (Id.rivalBox i) (i >= n)
-  seatsUsed practiceSizeMin
-  segment (map (\k -> Tuple (Id.nnPracticeSize k) k) (practiceSizeMin .. maxPlayers)) practiceSizeMin \k ->
-    Ref.write k size *> seatsUsed k
+  segment (map (\k -> Tuple (Id.nnPracticeSize k) k) (practiceSizeMin .. maxPlayers)) practiceSizeMin (_ `Ref.write` size)
   wireRivals app
   -- self-play, and imitating the teacher (which makes weights of its own to begin with)
   D.onClickId Id.nnTrain do
@@ -270,43 +267,89 @@ wireTrainer app = do
 
 -- ---- who practice is against ----
 
--- | The menu value for the learner itself; the others are a seat's ("c2", "c2/0") or "w" and
--- | the number of stored weights.
+-- | Besides a seat's values ("c2", "c2/0") a slot of rivals can hold the learner itself,
+-- | stored weights ("w" and their number) or any of those not named in another slot.
 itselfValue :: String
 itselfValue = "self"
 
--- | Keep the menus of the rivals filled, and store what is chosen in them.
+randomValue :: String
+randomValue = "random"
+
+-- | Make the slots of rivals, keep their menus filled, show as many as are wanted, and store
+-- | what is chosen.
 wireRivals :: App -> Effect Unit
 wireRivals app = do
+  box <- D.byId Id.nnRivals
+  for_ (1 .. rivalSlotsMax) \i -> do
+    label <- D.addNew box "label" [ Tuple "id" (Id.rivalBox i) ] (T.rivalSlot i)
+    void $ D.addNew label "select" [ Tuple "id" (Id.rivalMenu i) ] ""
+  let
+    shown n = for_ (1 .. rivalSlotsMax) \i -> D.setHiddenId (Id.rivalBox i) (i > n)
+  start <- S.get S.rivalCountChoice
+  shown start
+  wholeSliderId Id.nnRivalCountSlider Id.nnRivalCountLabel
+    { range: wholeRange 1 rivalSlotsMax
+    , start
+    , say: T.rivalCount
+    , move: \n -> shown n *> S.save S.rivalCountChoice n
+    }
   follow app look \{ sets, stored } -> do
     chosen <- S.get S.rivalsChoice
     let
-      hands = filter (\c -> c.seat /= Human && c.seat /= Cpu neuralLevel) seatChoices
-      options =
-        [ { value: itselfValue, label: T.rivalItself } ]
-          <> map (\c -> { value: seatChoice c.seat Nothing, label: c.label }) hands
-          <> (sets >>= \s -> filter (_ <= strongLevel) levels <#> \lv ->
-                { value: seatChoice (Cpu lv) (Just s.set), label: T.cpu (T.cpuWithSet (cpuName lv) s.name) })
-          <> map (\w -> { value: "w" <> show w.id, label: T.rivalWeights (T.slotChoice w.name w.games) }) stored
-    for_ (1 .. (maxPlayers - 1)) \i -> do
+      options = [ { value: randomValue, label: T.rivalRandom } ] <> rivalOptions sets stored
+    for_ (1 .. rivalSlotsMax) \i -> do
       menu <- D.byId (Id.rivalMenu i)
       D.setOptions menu options
-      let value = fromMaybe itselfValue (chosen !! (i - 1))
-      -- (what is gone leaves the learner itself)
-      D.setValue menu (if any (\o -> o.value == value) options then value else itselfValue)
-  for_ (1 .. (maxPlayers - 1)) \i -> D.byId (Id.rivalMenu i) >>= \el -> D.onChange el \_ -> do
-    values <- for (1 .. (maxPlayers - 1)) \k -> D.byId (Id.rivalMenu k) >>= D.getValue
-    S.save S.rivalsChoice values
+      -- at first the first slot is the learner itself and the others are drawn at random
+      let usual = if i == 1 then itselfValue else randomValue
+      let value = fromMaybe usual (chosen !! (i - 1))
+      -- (so is a slot whose choice is gone)
+      D.setValue menu (if any (\o -> o.value == value) options then value else usual)
+  for_ (1 .. rivalSlotsMax) \i -> D.byId (Id.rivalMenu i) >>= \el -> D.onChange el \_ ->
+    slotValues >>= S.save S.rivalsChoice
   where
   look = { sets: _, stored: _ } <$> S.savedSets <*> slots
 
--- | The first `n` rivals as chosen in the menus.
-chosenRivals :: App -> Int -> Effect (Array Rival)
-chosenRivals app n = for (1 .. n) \i -> do
-  value <- D.byId (Id.rivalMenu i) >>= D.getValue
+-- | What the slots' menus hold.
+slotValues :: Effect (Array String)
+slotValues = for (1 .. rivalSlotsMax) \i -> D.byId (Id.rivalMenu i) >>= D.getValue
+
+-- | Everyone who can be a rival.
+rivalOptions :: Array { set :: Int, name :: String } -> Array Slot -> Array { value :: String, label :: String }
+rivalOptions sets stored =
+  [ { value: itselfValue, label: T.rivalItself } ]
+    <> map (\c -> { value: seatChoice c.seat Nothing, label: c.label }) (filter (\c -> c.seat /= Human && c.seat /= Cpu neuralLevel) seatChoices)
+    <> (sets >>= \s -> filter (_ <= strongLevel) levels <#> \lv ->
+          { value: seatChoice (Cpu lv) (Just s.set), label: T.cpu (T.cpuWithSet (cpuName lv) s.name) })
+    <> map (\w -> { value: "w" <> show w.id, label: T.rivalWeights (T.slotChoice w.name w.games) }) stored
+
+-- | Who takes the `seats` rival seats of each game: the slots in use by turns, as the games go.
+-- | A random slot draws anew each time from those that no slot names.
+chosenRivals :: App -> Int -> Effect (Int -> Effect (Array Rival))
+chosenRivals app seats = do
+  used <- S.get S.rivalCountChoice
+  values <- take used <$> slotValues
+  options <- rivalOptions <$> S.savedSets <*> slots
+  let
+    pool = filter (\v -> not (elem v values)) (map _.value options)
+    rival value
+      | value == randomValue = do
+          k <- randomInt 0 (max 0 (length pool - 1))
+          oneRival app (fromMaybe itselfValue (pool !! k))
+      | otherwise = oneRival app value
+  pure \game -> for (1 .. seats) \seat ->
+    rival (fromMaybe itselfValue (values !! ((game * seats + seat - 1) `mod` max 1 (length values))))
+
+-- | The rival a menu value stands for.
+oneRival :: App -> String -> Effect Rival
+oneRival app value = do
   g <- Ref.read app.g
+  card <- Ref.read app.brain
   case stripPrefix (Pattern "w") value >>= fromString of
-    Just id -> maybe Itself (Weighted <<< _.net) <$> openBrain id
+    -- (the weights on the card are the learner; the built-in ones are never taught)
+    Just id
+      | id == card.id -> pure Itself
+      | otherwise -> maybe Itself (\m -> Weighted { id, net: m.net, learns: id /= builtinId }) <$> openBrain id
     Nothing -> case parseChoice value of
       Just { seat: Cpu lv, set } -> do
         styles <- maybe (pure g.styles) (S.get <<< S.stylesChoice) set

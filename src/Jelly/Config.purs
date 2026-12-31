@@ -492,6 +492,9 @@ foreign import trialPlayers :: Int
 -- | At most this many practice games can run side by side, each in a worker of its own.
 foreign import maxWorkers :: Int
 
+-- | The most slots of rivals that practice can be given.
+foreign import rivalSlotsMax :: Int
+
 -- | The slider for the number of practice games has `gamesPerTen` steps to each power of ten (so
 -- | position 0 is 1 game) and starts at `gamesStart`; `gamesRange` is how far it runs.
 foreign import gamesRange :: Range

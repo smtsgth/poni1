@@ -118,7 +118,7 @@ writeRival :: Rival -> String
 writeRival = case _ of
   Itself -> "s"
   Hand h -> joinWith ":" [ "h", show h.lv, show h.style, list (traitNumbers h.traits) ]
-  Weighted net -> "n:" <> Net.toBase64 net
+  Weighted w -> joinWith ":" [ "n", show w.id, if w.learns then "1" else "0", Net.toBase64 w.net ]
 
 -- | Read it back.
 readRival :: String -> Maybe Rival
@@ -129,7 +129,10 @@ readRival text = case split (Pattern ":") text of
     style <- fromString s
     traits <- traverse Number.fromString (itemsOf tr) >>= traitsFrom
     pure (Hand { lv, traits, style })
-  [ "n", net ] -> Weighted <$> Net.fromBase64 net
+  [ "n", i, l, text' ] -> do
+    id <- fromString i
+    net <- Net.fromBase64 text'
+    pure (Weighted { id, net, learns: l == "1" })
   _ -> Nothing
 
 -- | A list of whole numbers.
@@ -181,18 +184,28 @@ readPlaced msg = case fieldsOf msg of
     pure { idx, qi, x, r, feat: mapMaybe Number.fromString (itemsOf f) }
   _ -> Nothing
 
--- | The CPUs' scores in the practice game, and the network after it.
-type Played = { scores :: Array Int, net :: Net }
+-- | The CPUs' scores in the practice game, the network after it, and the rivals' weights that
+-- | learned too.
+type Played = { scores :: Array Int, net :: Net, others :: Array { id :: Int, net :: Net } }
 
 -- | The answer to `Play`.
 writePlayed :: Played -> String
-writePlayed p = fields [ list p.scores, Net.toBase64 p.net ]
+writePlayed p = fields ([ list p.scores, Net.toBase64 p.net ] <> map other p.others)
+  where
+  other o = show o.id <> ":" <> Net.toBase64 o.net
 
 -- | Read it back.
 readPlayed :: String -> Maybe Played
-readPlayed msg = case fieldsOf msg of
-  [ scores, text ] -> { scores: mapMaybe fromString (itemsOf scores), net: _ } <$> Net.fromBase64 text
+readPlayed msg = case uncons (fieldsOf msg) of
+  Just { head: scores, tail } | Just { head: text, tail: rest } <- uncons tail -> do
+    net <- Net.fromBase64 text
+    others <- traverse other rest
+    pure { scores: mapMaybe fromString (itemsOf scores), net, others }
   _ -> Nothing
+  where
+  other field = case split (Pattern ":") field of
+    [ i, text ] -> { id: _, net: _ } <$> fromString i <*> Net.fromBase64 text
+    _ -> Nothing
 
 -- | How many boards were judged, and the boards.
 writeLessons :: Array ValueSample -> String

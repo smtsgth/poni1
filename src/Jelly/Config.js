@@ -25,7 +25,7 @@ export const {
   replayedSteps, memoryMax, straying, valueLimit, practiceExplore, practiceRate, trialEvery,
   imitatePasses, imitateRate, keptSamples, reuseEvery, teacherMs, threeBonus, unevenPenalty,
   priorScale, priorMin, priorMax, maxPresses, counterPointWeight, weightSpread, errorLimit,
-  trialGames, trialPlayers, maxWorkers, gamesRange, gamesPerTen, gamesStart, practiceSizeMin,
+  trialGames, trialPlayers, maxWorkers, rivalSlotsMax, gamesRange, gamesPerTen, gamesStart, practiceSizeMin,
   imitateGamesMax, brainNameMax,
   practiceStepMs, sliceMs, ticksPerCheck,
   popFrames, fallFrames, rainOrder, noWayOutCost,

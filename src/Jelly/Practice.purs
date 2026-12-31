@@ -28,7 +28,7 @@ module Jelly.Practice
 import Prelude
 
 import Data.Array (elem, filter, length, mapMaybe, null, takeEnd, (!!), (..))
-import Data.Foldable (for_, traverse_)
+import Data.Foldable (findMap, for_, traverse_)
 import Data.Int (ceil, fromString, toNumber)
 import Data.Maybe (Maybe(..), fromMaybe, isNothing, maybe)
 import Data.Number as Number
@@ -50,7 +50,7 @@ import Jelly.Net (Net)
 import Jelly.Net as Net
 import Jelly.Protocol (Request(..), readLessons, readPlayed, readTried, workerScript, writeRequest)
 import Jelly.Text as T
-import Jelly.Train (Rival, SelfPlay, finished, fitValues, newSelfPlay, scores, tick, valueError)
+import Jelly.Train (Rival(..), SelfPlay, finished, fitValues, newSelfPlay, scores, taught, tick, valueError)
 
 -- ---- the weights in use ----
 
@@ -102,21 +102,37 @@ rememberGame app = do
 
 -- ---- practice against itself ----
 
--- | Practice: `total` games, `atOnce` of them side by side, the learner against `rivals`.
-practice :: App -> { total :: Int, atOnce :: Int, rivals :: Array Rival } -> Effect Unit
+-- | Practice: `total` games, `atOnce` of them side by side, the learner against the rivals
+-- | that `rivals` gives for each game, counted from 0.
+practice :: App -> { total :: Int, atOnce :: Int, rivals :: Int -> Effect (Array Rival) } -> Effect Unit
 practice app { total, atOnce, rivals } = run app
   { total
   , atOnce
-  , ask: \seed net -> Play { rivals, explore: practiceExplore, rate: practiceRate, seed, net }
+  , ask: \k seed net -> rivals k <#> \them ->
+      Play { rivals: them, explore: practiceExplore, rate: practiceRate, seed, net }
   -- many games start from the same weights, so what a game changed is added to the weights as they
   -- are by now, rather than put in their place
-  , take: \before msg -> for (readPlayed msg) \played -> do
-      keep app (\m -> m { net = Net.addChange m.net before played.net, games = m.games + 1 })
+  , take: \asked msg -> for (readPlayed msg) \played -> do
+      case asked of
+        Play q -> do
+          keep app (\m -> m { net = Net.addChange m.net q.net played.net, games = m.games + 1 })
+          keepOthers q.rivals played.others
+        _ -> pure unit
       pure played.scores
   , note: \k points -> progress (T.practicing k total points)
   , onPage: Just rivals
   , done: T.practiceDone total
   }
+
+-- | Save what rivals' weights learned in a game, added to them as they are stored by now.
+keepOthers :: Array Rival -> Array { id :: Int, net :: Net } -> Effect Unit
+keepOthers rivals others = for_ others \o ->
+  for_ (findMap (before o.id) rivals) \from ->
+    openBrain o.id >>= traverse_ \m -> saveSlot m { net = Net.addChange m.net from o.net, games = m.games + 1 }
+  where
+  before id = case _ of
+    Weighted w | w.id == id -> Just w.net
+    _ -> Nothing
 
 -- ---- lessons from the teacher ----
 
@@ -134,7 +150,7 @@ imitate app { total, atOnce } = do
   run app
     { total
     , atOnce
-    , ask: \seed net -> Collect { seed, ms: teacherMs, net }
+    , ask: \_ seed net -> pure (Collect { seed, ms: teacherMs, net })
     , take: \_ msg -> for (readLessons msg) \boards -> do
         old <- Ref.read seen
         -- how far the network is from the teacher's worth of boards it has not learned from yet
@@ -164,12 +180,12 @@ every n xs = mapMaybe (\i -> xs !! i) (map (_ * n) (0 .. (length xs / n)))
 type Job =
   { total :: Int -- how many games
   , atOnce :: Int -- how many of them side by side
-  , ask :: Int -> Net -> Request -- the request for one game, from a seed and the network now
-  -- reads a worker's answer and learns from it, given the network the game began with; the
+  , ask :: Int -> Int -> Net -> Effect Request -- the request for a game, from its number, a seed and the network now
+  -- reads a worker's answer and learns from it, given what the worker was asked; the
   -- numbers it gives are for `note` (Nothing: the answer cannot be read)
-  , take :: Net -> String -> Effect (Maybe (Array Int))
+  , take :: Request -> String -> Effect (Maybe (Array Int))
   , note :: Int -> Array Int -> Effect Unit -- shows that the `k`th game is done
-  , onPage :: Maybe (Array Rival) -- the rivals when the page plays itself, as no worker can (Nothing: it cannot)
+  , onPage :: Maybe (Int -> Effect (Array Rival)) -- the rivals when the page plays itself, as no worker can (Nothing: it cannot)
   , done :: String -- the message at the end
   }
 
@@ -203,7 +219,7 @@ run app job = do
 -- | Keep one worker busy: send it a game, learn from the answer, send the next.
 drive :: Run -> W.Worker -> Effect Unit
 drive r w = do
-  base <- Ref.new (Net.init 1 1 1) -- the network that its game began with
+  base <- Ref.new (Try (Net.init 1 1 1)) -- what it was asked last
   let
     request = do
       -- (the workers share one count: whoever is free takes the next game)
@@ -211,11 +227,12 @@ drive r w = do
       when (n < r.job.total) do
         Ref.write (n + 1) r.sent
         m <- Ref.read r.app.brain
-        -- what the worker learns is added later to the network as it is by then, so remember
-        -- which one it began with
-        Ref.write m.net base
         seed <- randomInt 1 seedMax
-        W.post w (writeRequest (r.job.ask seed m.net))
+        asked <- r.job.ask n seed m.net
+        -- what the worker learns is added later to the networks as they are by then, so remember
+        -- which ones it began with
+        Ref.write asked base
+        W.post w (writeRequest asked)
   W.onMessage w \msg -> whileTraining r.app do
     -- an answer: `take` learns from it, or finds that it cannot be read
     before <- Ref.read base
@@ -275,24 +292,26 @@ progress s = D.setTextId Id.nnProgress s *> D.setTextId Id.nnLiveText s
 -- ---- self-play on the page ----
 
 -- | Play the job's games from the `first`th on, one after another.
-onPage :: Run -> Array Rival -> Int -> Effect Unit
+onPage :: Run -> (Int -> Effect (Array Rival)) -> Int -> Effect Unit
 onPage { app, job } rivals first = game first
   where
   -- each game starts from the brain as the one before left it
   game k = do
     m <- Ref.read app.brain
     seed <- randomInt 1 seedMax
-    play k (newSelfPlay m.net practiceExplore practiceRate rivals seed)
+    them <- rivals (k - 1)
+    play k them (newSelfPlay m.net practiceExplore practiceRate them seed)
   -- one slice at a time, with the page getting its turn in between; the game goes on where the
   -- slice left it
-  play k sp = whileTraining app do
+  play k them sp = whileTraining app do
     t0 <- D.nowMs
     sp' <- slice t0 sp
     if finished sp' then do
       keep app (\m -> m { net = sp'.net, games = m.games + 1 })
+      keepOthers them (taught sp')
       job.note k (scores sp')
       if k >= job.total then endPractice app job.done else D.after 0 (game (k + 1))
-    else D.after 0 (play k sp')
+    else D.after 0 (play k them sp')
   slice t0 sp
     | finished sp = pure sp
     -- (the clock is not looked at after every step, as that would take longer than the step)

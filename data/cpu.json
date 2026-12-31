@@ -132,6 +132,7 @@
   "trialGames": 20,
   "trialPlayers": 2,
   "maxWorkers": 16,
+  "rivalSlotsMax": 16,
   "gamesRange": { "lo": 0, "hi": 600, "step": 1 },
   "gamesPerTen": 100,
   "gamesStart": 170,

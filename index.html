@@ -96,8 +96,9 @@
   <!-- How many practice games, and how many of them side by side. -->
   <label class="nncount" id="nncount">学習する試合数（自己対戦・手本まね）：<b id="nnnum"></b><input type="range" id="nnrange"></label>
   <label class="nncount" id="nnatonce">並列で進める試合数：<b id="nnatoncev"></b><input type="range" id="nnatoncer"></label>
-  <!-- Who the learner practises against, a menu for each rival. -->
-  <div class="row" id="nnrivals"><label id="rivalbox1">相手1<select id="rival1"></select></label><label id="rivalbox2">相手2<select id="rival2"></select></label><label id="rivalbox3">相手3<select id="rival3"></select></label></div>
+  <!-- Who the learner practises against: how many slots, and a menu for each (made by the code). -->
+  <label class="nncount" id="nnrivalcount">相手の枠：<b id="nnrivalv"></b><input type="range" id="nnrivalr"></label>
+  <div id="nnrivals"></div>
   <div class="row">
     <!-- Learning on or off, CPUs in a practice game, and what starts, stops or undoes practice. -->
     <button id="nnlearn" aria-pressed="true"></button>

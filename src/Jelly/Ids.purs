@@ -502,3 +502,13 @@ rivalBox i = "rivalbox" <> show i
 
 nnRivals :: String
 nnRivals = "nnrivals"
+
+-- | The slider for the number of those slots, its figure and its row.
+nnRivalCountSlider :: String
+nnRivalCountSlider = "nnrivalr"
+
+nnRivalCountLabel :: String
+nnRivalCountLabel = "nnrivalv"
+
+nnRivalSlots :: String
+nnRivalSlots = "nnrivalcount"

@@ -72,6 +72,7 @@
   "pickWeights": "重みを選んでください",
   "weightsBar": "重み",
   "rivalItself": "自分（学習中の重み）",
+  "rivalRandom": "無作為",
   "sentAll": "設定と成績を送りました",
   "noSharedSettings": "Gistにまだ設定がありません（成績は合わせました）",
   "notNow": "対戦中と練習中は受け取れません",
@@ -122,6 +123,8 @@
   "loaded": "呼び出しました",
   "patterns": {
     "rivalWeights": "重み：{name}",
+    "rivalSlot": "枠{n}",
+    "rivalCount": "{n} 枠",
     "thinkCount": "先読み {n}通り",
     "styleChains": "連鎖 {n}%",
     "styleEnd": "連鎖 {n}%（{word}）",

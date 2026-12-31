@@ -10,7 +10,7 @@ module Jelly.Settings
   , Choice, get, save, saveTheme, randomTile
   , hiChoice, playersChoice, seatsChoice, weightsChoice, seatSetsChoice, minChainChoice
   , randomThemeChoice, pageChoice, gridChoice
-  , popChoice, dropChoice, quickChoice, waitChoice, thinkChoice, thinkKeptChoice, styleChoice, rivalsChoice, alarmChoice
+  , popChoice, dropChoice, quickChoice, waitChoice, thinkChoice, thinkKeptChoice, styleChoice, rivalsChoice, rivalCountChoice, alarmChoice
   , stylesChoice, currentStylesChoice, hasStyles, savedSets, slotChoice, slotNameChoice, Knob, Kind(..), knobs
   , atOnceChoice, bgmChoice, volumeChoice, sfxVolumeChoice, sharedKeys
   ) where
@@ -30,7 +30,7 @@ import Effect (Effect)
 import Jelly.AI (Memory)
 import Jelly.Backgrounds (names)
 import Jelly.Brains (loadBrain)
-import Jelly.Config (Range, Traits, alarmAt, alarmRange, cpuSlotNameMax, cpuSlots, defaultSfxVolume, defaultVolume, fallMs, fallRange, maxMinChain, maxPlayers, maxWorkers, noMinChain, ordinaryTraits, popMs, popRange, styleSteps, thinkBest, thinkLight, usualLooks, traitRanges, volumeRange, waitRange)
+import Jelly.Config (Range, Traits, alarmAt, alarmRange, cpuSlotNameMax, cpuSlots, defaultSfxVolume, defaultVolume, fallMs, fallRange, maxMinChain, maxPlayers, maxWorkers, noMinChain, ordinaryTraits, popMs, popRange, styleSteps, thinkBest, thinkLight, usualLooks, traitRanges, volumeRange, waitRange, rivalSlotsMax)
 import Jelly.Dom (flagText, isFlagOn, storeGet, storeRemove, storeSet)
 import Jelly.Look (tiles)
 import Jelly.Music (Bgm, bgmCode, parseBgm)
@@ -252,6 +252,10 @@ styleChoice = whole "style" 0 styleSteps styleSteps
 -- | device to device).
 rivalsChoice :: Choice (Array String)
 rivalsChoice = { key: "rivals", read: split (Pattern ","), write: joinWith "," }
+
+-- | How many slots of rivals are in use.
+rivalCountChoice :: Choice Int
+rivalCountChoice = whole "rivalcount" 1 rivalSlotsMax 1
 
 -- | From how much announced garbage a CPU that holds chains back pops.
 alarmChoice :: Choice Int

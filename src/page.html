@@ -96,8 +96,9 @@
   <!-- How many practice games, and how many of them side by side. -->
   <label class="nncount" id="nncount">{{practiceGames}}<b id="nnnum"></b><input type="range" id="nnrange"></label>
   <label class="nncount" id="nnatonce">{{practiceAtOnce}}<b id="nnatoncev"></b><input type="range" id="nnatoncer"></label>
-  <!-- Who the learner practises against, a menu for each rival. -->
-  <div class="row" id="nnrivals"><label id="rivalbox1">{{rival}}1<select id="rival1"></select></label><label id="rivalbox2">{{rival}}2<select id="rival2"></select></label><label id="rivalbox3">{{rival}}3<select id="rival3"></select></label></div>
+  <!-- Who the learner practises against: how many slots, and a menu for each (made by the code). -->
+  <label class="nncount" id="nnrivalcount">{{rivalSlots}}<b id="nnrivalv"></b><input type="range" id="nnrivalr"></label>
+  <div id="nnrivals"></div>
   <div class="row">
     <!-- Learning on or off, CPUs in a practice game, and what starts, stops or undoes practice. -->
     <button id="nnlearn" aria-pressed="true"></button>

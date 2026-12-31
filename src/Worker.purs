@@ -15,7 +15,7 @@ import Jelly.Config (trialGames, trialPlayers, trialSeed, trialSeedStep)
 import Jelly.Core (AiPlan)
 import Jelly.Net (Net)
 import Jelly.Protocol (Request(..), Tried, readRequest, writeLessons, writePlaced, writePlayed, writeTried)
-import Jelly.Train (Rival(..), collectValues, playGame, scores)
+import Jelly.Train (Rival(..), collectValues, playGame, scores, taught)
 
 -- | Answer every message; one that cannot be read gets an empty answer, so that the page does
 -- | not wait.
@@ -31,7 +31,7 @@ answer = case _ of
     placed q (classicPlan q.minChain q.traits q.grid q.cur q.nx q.coming q.seed)
   Play q ->
     let done = playGame q.net q.explore q.rate q.rivals q.seed
-    in writePlayed { scores: scores done, net: done.net }
+    in writePlayed { scores: scores done, net: done.net, others: taught done }
   -- the teacher's own games on even seeds, the network's games (judged by the teacher) on odd ones
   Collect q -> writeLessons (collectValues (q.seed `mod` 2 == 1) q.net q.seed q.ms)
   Try net -> writeTried (trial net)
