@@ -125,10 +125,10 @@ fromBase64 s = map _.net (head (F.parseBase64 s) >>= fitting)
   where
   fitting b = if whole (toNumber b.net.inp) && whole (toNumber b.net.hid) && b.net.inp <= nFeatures then Just b else Nothing
 
--- | Whether a size is a whole number: it equals its own truncation (`floor`, which is exact for
--- | the sizes here). A fraction, NaN and infinities are not.
+-- | Whether a size is a whole number: a finite number that equals its own truncation (`floor`,
+-- | which is exact for the sizes here). A fraction, NaN and the infinities are not.
 whole :: Number -> Boolean
-whole x = Number.floor x == x
+whole x = Number.isFinite x && Number.floor x == x
 
 -- | The numbers of a network in one line, as earlier versions kept it, and whether its count
 -- | matches its sizes as numbers (`exact`). The count is first checked as earlier versions checked

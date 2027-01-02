@@ -197,7 +197,7 @@ takeSettings :: M.Map String String -> Number -> Effect Unit
 takeSettings theirs at = do
   took <- min at <$> D.nowMs
   for_ S.sharedKeys \k -> maybe (D.storeRemove k) (D.storeSet k) (M.lookup k theirs)
-  D.storeSet seenKey (pack (sharedOnly theirs))
+  D.storeSet seenKey (pack (comparable theirs))
   D.storeSet atKey (show took)
   D.storeSet pushedKey (show took)
   D.storeSet heldKey (show at)
@@ -397,13 +397,19 @@ pack m = Gist.writeTexts (map (\(Tuple name text) -> { name, text }) (M.toUnfold
 sharedOnly :: M.Map String String -> M.Map String String
 sharedOnly = M.filterWithKey \k _ -> elem k S.sharedKeys
 
+-- | The shared settings as they are compared: a setting whose text is empty counts as absent, as
+-- | it does here (`observeSettings`), so that an empty one in the gist does not cause a write again
+-- | and again.
+comparable :: M.Map String String -> M.Map String String
+comparable = M.filter (_ /= "") <<< sharedOnly
+
 -- | Store weights that came from another device: over the stored ones of the same name, or under
 -- | a new number. The one in use stays in use.
 receive :: App -> Array F.Brain -> Effect Unit
 receive app brains = for_ brains \b -> do
   stored <- slots
-  id <- maybe nextId (pure <<< _.id) (find (\s -> s.id /= builtinId && s.name == b.name) stored)
-  saveSlot { id, name: b.name, net: b.net, games: b.games, learn: false }
+  id <- maybe nextId (pure <<< _.id) (find (\s -> s.id /= builtinId && not s.refused && s.name == b.name) stored)
+  void $ saveSlot { id, name: b.name, net: b.net, games: b.games, learn: false }
   m <- Ref.read app.brain
   when (m.id == id) (useBrain app id)
 
@@ -480,7 +486,7 @@ syncSettings app token take = do
   let
     theirAt = M.lookup atKey there >>= Number.fromString
     theirs = M.delete atKey there
-    differ = pack (sharedOnly theirs) /= here.texts
+    differ = pack (comparable theirs) /= here.texts
   case theirAt of
     Just at | held == Just at && differ -> putSettings token here
     Just at | min at now >= here.at && differ -> liftEffect do

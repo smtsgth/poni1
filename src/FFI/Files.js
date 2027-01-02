@@ -25,12 +25,13 @@ export const brainsJson = bs => JSON.stringify({ format: MANY, version: 1, brain
 // A file may hold one brain, several under "brains", or a bare list of them; those that cannot
 // be read are left out. A file with more than `max` brains is refused whole (on import only).
 export const parseBrains = (text, max = Infinity) => {
-  try {
-    const j = JSON.parse(text);
-    const list = Array.isArray(j) ? j : j && Array.isArray(j.brains) ? j.brains : [j];
-    if (list.length > max) return [];
-    return list.map(tidy).filter(x => x);
-  } catch (e) { return []; }
+  try { return brainsIn(JSON.parse(text), max); } catch (e) { return []; }
+};
+// The brains in parsed JSON, as `parseBrains` reads them.
+const brainsIn = (j, max) => {
+  const list = Array.isArray(j) ? j : j && Array.isArray(j.brains) ? j.brains : [j];
+  if (list.length > max) return [];
+  return list.map(tidy).filter(x => x);
 };
 // A browser saves a file when a link with a `download` name is clicked, so make one and click it.
 // The address of the data is given back a little later, once the saving has begun.
@@ -106,14 +107,16 @@ const safetensors = (bs, prefixed, wide) => {
 export const brainBytes = wide => b => safetensors([b], false, wide);
 export const brainsBytes = wide => bs => safetensors(bs, true, wide);
 // The numbers of one tensor, or null if it is of another type than these two, its shape is not
-// a list of whole positive sizes, its size does not fit its shape, or it would reach past the end
-// of the file. `room` is how many more numbers the file may expand to, shared by all its tensors:
+// a list of whole positive sizes, its size does not fit its shape, its offsets are negative or
+// reversed, or it would reach past the end of the file. `room` is how many more numbers the file may expand to, shared by all its tensors:
 // a tensor that needs more than is left throws, which refuses the whole file. Ranges may share
 // their bytes, so it is the room, not the ranges, that bounds how many numbers are made.
 const readTensor = (view, base, t, room) => {
   const bytes = { F32: 4, F64: 8 }[t.dtype];
   const [from, to] = t.data_offsets || [];
   if (!bytes || !Number.isInteger(from) || !Number.isInteger(to)) return null;
+  // an offset before the data, or an end before its start: this brain is skipped, the rest of the file is read
+  if (from < 0 || to < from) return null;
   // how many numbers the shape asks for
   const shape = t.shape;
   if (shape.length === 0 || !shape.every(d => Number.isInteger(d) && d > 0)) return null;
@@ -176,7 +179,12 @@ export const pickBrains = f => () => chooseFile(".json,.safetensors,application/
   file.arrayBuffer().then(buffer => {
     // JSON begins with { or [ (after any blanks); a safetensors file with the header's length.
     const first = new Uint8Array(buffer).find(c => c > 32);
-    const brains = first === 123 || first === 91 ? parseBrains(new TextDecoder().decode(buffer), importMax) : fromSafetensors(buffer, importMax);
+    // text that does not parse as JSON is read as safetensors instead, as a file with such a start may be
+    let json = null;
+    if (first === 123 || first === 91) {
+      try { json = JSON.parse(new TextDecoder().decode(buffer)); } catch (e) { json = null; }
+    }
+    const brains = json !== null ? brainsIn(json, importMax) : fromSafetensors(buffer, importMax);
     f(brains)();
   }));
 
