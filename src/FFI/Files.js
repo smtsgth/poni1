@@ -23,11 +23,12 @@ const tidy = o => {
 export const brainJson = b => JSON.stringify(plain(b), null, 1);
 export const brainsJson = bs => JSON.stringify({ format: MANY, version: 1, brains: bs.map(plain) }, null, 1);
 // A file may hold one brain, several under "brains", or a bare list of them; those that cannot
-// be read are left out.
-export const parseBrains = text => {
+// be read are left out. A file with more than `max` brains is refused whole (on import only).
+export const parseBrains = (text, max = Infinity) => {
   try {
     const j = JSON.parse(text);
     const list = Array.isArray(j) ? j : j && Array.isArray(j.brains) ? j.brains : [j];
+    if (list.length > max) return [];
     return list.map(tidy).filter(x => x);
   } catch (e) { return []; }
 };
@@ -104,22 +105,31 @@ const safetensors = (bs, prefixed, wide) => {
 // for files: 32-bit numbers make the smaller one, 64-bit ones (`wide`) lose nothing
 export const brainBytes = wide => b => safetensors([b], false, wide);
 export const brainsBytes = wide => bs => safetensors(bs, true, wide);
-// The numbers of one tensor, or null if it is of another type than these two, its size does not
-// fit its shape, or it would reach past the end of the file.
-const readTensor = (view, base, t) => {
+// The numbers of one tensor, or null if it is of another type than these two, its shape is not
+// a list of whole positive sizes, its size does not fit its shape, or it would reach past the end
+// of the file. `room` is how many more numbers the file may expand to, shared by all its tensors:
+// a tensor that needs more than is left throws, which refuses the whole file. Ranges may share
+// their bytes, so it is the room, not the ranges, that bounds how many numbers are made.
+const readTensor = (view, base, t, room) => {
   const bytes = { F32: 4, F64: 8 }[t.dtype];
   const [from, to] = t.data_offsets || [];
   if (!bytes || !Number.isInteger(from) || !Number.isInteger(to)) return null;
   // how many numbers the shape asks for
-  const count = t.shape.reduce((x, y) => x * y, 1);
+  const shape = t.shape;
+  if (shape.length === 0 || !shape.every(d => Number.isInteger(d) && d > 0)) return null;
+  const count = shape.reduce((x, y) => x * y, 1);
   if (to - from !== bytes * count || base + to > view.byteLength) return null;
+  // counted before any are made
+  if (count > room.left) throw new RangeError("the file expands to too many numbers");
+  room.left -= count;
   const out = [];
   for (let at = base + from; at < base + to; at += bytes) out.push(bytes === 4 ? view.getFloat32(at, true) : view.getFloat64(at, true));
   return out;
 };
 // Read such a file, wherever it comes from: every tensor whose name ends in "w1" begins a brain,
-// and the text before that is its prefix.
-const fromSafetensors = buffer => {
+// and the text before that is its prefix. A file with more than `max` brains is refused whole.
+// The numbers it may expand to are its length in bytes over four (see readTensor).
+const fromSafetensors = (buffer, max = Infinity) => {
   try {
     const view = new DataView(buffer);
     // the length of the header; what is no such file mostly gives nonsense here
@@ -128,14 +138,18 @@ const fromSafetensors = buffer => {
     const header = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 8, n)));
     const meta = header.__metadata__ || {};
     const base = 8 + n;
-    return Object.keys(header).filter(k => k.endsWith("w1") && k !== "__metadata__").map(k => {
+    const keys = Object.keys(header).filter(k => k.endsWith("w1") && k !== "__metadata__");
+    if (keys.length > max) return [];
+    // shared by all the brains of the file
+    const room = { left: buffer.byteLength / 4 };
+    return keys.map(k => {
       const pre = k.slice(0, -2);
       const w1 = header[pre + "w1"];
       const got = {};
       for (const p of parts) {
         const t = header[pre + p];
         if (!t || !Array.isArray(t.shape)) return null;
-        got[p] = readTensor(view, base, t);
+        got[p] = readTensor(view, base, t, room);
       }
       // the shape of w1 tells the sizes; `tidy` checks that the others agree
       if (w1.shape.length !== 2 || parts.some(p => !got[p]) || got.b2.length !== 1) return null;
@@ -155,12 +169,14 @@ const chooseFile = (accept, use) => {
   };
   input.click();
 };
+// The most brains a chosen file may hold; one with more is refused whole.
+const importMax = 4096;
 // A chosen file is JSON text or safetensors bytes; either way, hand over the brains in it.
 export const pickBrains = f => () => chooseFile(".json,.safetensors,application/json", file =>
   file.arrayBuffer().then(buffer => {
     // JSON begins with { or [ (after any blanks); a safetensors file with the header's length.
     const first = new Uint8Array(buffer).find(c => c > 32);
-    const brains = first === 123 || first === 91 ? parseBrains(new TextDecoder().decode(buffer)) : fromSafetensors(buffer);
+    const brains = first === 123 || first === 91 ? parseBrains(new TextDecoder().decode(buffer), importMax) : fromSafetensors(buffer, importMax);
     f(brains)();
   }));
 

@@ -15,21 +15,22 @@
 -- |                         has been turned off
 -- |   builtin               "1" once the built-in weights have been made the brain in use
 -- | Older versions stored the network as JSON or as one line of numbers; `loadStored` still
--- | reads those. Networks with fewer inputs than this game uses are widened (`Net.widen`).
+-- | reads those. Networks with fewer inputs than this game uses are widened (`Net.widen`), and
+-- | the widened numbers of the brains loaded together are kept within `widenBudget`.
 module Jelly.Brains
   ( Slot, slots, brainsList
   , builtinId, nextId, defaultName, newBrain, fromFile
   , loadBrain, openBrain, saveSlot, deleteSlot, rereadSlots, setCurrent
-  , learnSetting, saveLearn
+  , learnSetting, saveLearn, bestChainKey, bestSlotKey
   ) where
 
 import Prelude
 
-import Data.Array (catMaybes, cons, elem, filter, head, mapMaybe, sort)
-import Data.Foldable (maximum)
-import Data.Int (fromString)
-import Data.Maybe (Maybe(..), fromMaybe, maybe)
-import Data.String (Pattern(..), joinWith, split)
+import Data.Array (catMaybes, cons, elem, filter, head, mapMaybe, reverse, sort, uncons)
+import Data.Foldable (for_, maximum)
+import Data.Int (fromString, toNumber)
+import Data.Maybe (Maybe(..), fromMaybe, isJust, isNothing, maybe)
+import Data.String (Pattern(..), joinWith, split, stripPrefix)
 import Data.String.CodeUnits (take)
 import Data.Traversable (for)
 import Effect (Effect)
@@ -39,7 +40,7 @@ import Effect.Unsafe (unsafePerformEffect)
 import FFI.Files as F
 import Jelly.AI (Memory, newNet)
 import Jelly.Config (brainNameMax, netSeed)
-import Jelly.Dom (flagText, isFlagOn, storeGet, storeSet)
+import Jelly.Dom (flagText, isFlagOn, storeGet, storeKeys, storeRemove, storeSet)
 import Jelly.Net as Net
 import Jelly.Preset as Preset
 import Jelly.Sim (nFeatures)
@@ -100,6 +101,36 @@ fit b = b { name = take brainNameMax b.name, net = Net.widen nFeatures b.net }
 builtin :: Maybe F.Brain
 builtin = map (\b -> (fit b) { name = T.builtinWeights, games = Preset.games }) (head (F.parseBase64 Preset.weights))
 
+-- | The most numbers that all the brains loaded together may hold once widened (`fitAll`). It
+-- | bounds the memory that a file or the stored brains can take up, whatever their headers say.
+widenBudget :: Number
+widenBudget = 4194304.0
+
+-- | How many numbers a brain holds once widened for this game: its first layer (`nFeatures`
+-- | weights per hidden unit), its hidden offsets, its output weights and its output offset. A
+-- | Number, so that a very large brain cannot wrap around.
+widenedSize :: F.Brain -> Number
+widenedSize b = toNumber b.net.hid * (toNumber (max b.net.inp nFeatures) + 2.0) + 1.0
+
+-- | The leading brains whose widened numbers, all together, fit `widenBudget`: the first one that
+-- | would not fit, and those after it, are left out. Nothing is widened to decide this.
+withinBudget :: forall a. (a -> Number) -> Array a -> Array a
+withinBudget size = reverse <<< go 0.0 []
+  where
+  -- the kept ones are collected backwards, so that this is a loop
+  go used kept xs = case uncons xs of
+    Nothing -> kept
+    Just r ->
+      let
+        total = used + size r.head
+      in
+        if total <= widenBudget then go total (cons r.head kept) r.tail else kept
+
+-- | Brains read from a file or from storage, made fit for this game, in order, while the widened
+-- | numbers last (`withinBudget`).
+fitAll :: Array F.Brain -> Array F.Brain
+fitAll = map fit <<< withinBudget widenedSize
+
 -- | A brain that has learned nothing yet.
 newBrain :: Int -> String -> Memory
 newBrain id name = { id, name, net: newNet (netSeed + id), games: 0, learn: false }
@@ -120,22 +151,34 @@ nextId = maybe firstId (_ + 1) <<< maximum <$> ids
 loadSlot :: Int -> Effect (Maybe F.Brain)
 loadSlot id = if id == builtinId then pure builtin else loadStored id
 
+-- | What a stored text holds, read the three ways in which versions of the game kept them: the
+-- | brain, and whether its count matches its sizes as numbers (`exact`, see `Net.fromText`).
+readStored :: String -> String -> Maybe { brain :: F.Brain, exact :: Boolean }
+readStored name raw
+  | take 1 raw == "{" = map (\brain -> { brain, exact: true }) (head (F.parseBrains raw))
+  | otherwise = case split (Pattern ";") raw of
+      [ _ ] -> map (\brain -> { brain, exact: true }) (head (F.parseBase64 raw))
+      [ games, text ] -> do
+        r <- Net.fromText text
+        pure { brain: { name, games: fromMaybe 0 (fromString games), net: r.net }, exact: r.exact }
+      _ -> Nothing
+
 -- | A brain kept in storage. Its text is base64 of a safetensors file; earlier versions kept
--- | JSON, and before that "games;numbers".
+-- | JSON, and before that "games;numbers". It is not widened here: `fitAll` does that, within
+-- | the budget.
 loadStored :: Int -> Effect (Maybe F.Brain)
 loadStored id = do
   name <- storeGet (nameKey id) ""
   raw <- storeGet (slotKey id) ""
   let
-    -- the three ways in which versions of the game have kept them
-    found
-      | take 1 raw == "{" = head (F.parseBrains raw)
-      | otherwise = case split (Pattern ";") raw of
-          [ _ ] -> head (F.parseBase64 raw)
-          [ games, text ] -> map (\net -> { name, games: fromMaybe 0 (fromString games), net }) (Net.fromText text)
-          _ -> Nothing
-    named b = if b.name == "" then b { name = defaultName id } else b
-  pure (map (named <<< fit) found)
+    -- a count that matches its sizes only by wrapping is left out, and so is a network with more
+    -- inputs than this game uses: it would be read past its weights
+    found = do
+      r <- readStored name raw
+      if r.exact then Just r.brain else Nothing
+    named b = if b.name == "" then b { name = defaultName id } else b { name = take brainNameMax b.name }
+    fitting b = if b.net.inp <= nFeatures then Just b else Nothing
+  pure (map named (found >>= fitting))
 
 -- | All brains, the built-in one first, then the stored ones by number. The page looks at them
 -- | every frame, and each has a whole network to read, so the list is remembered until a brain
@@ -145,8 +188,9 @@ slots = Ref.read listed >>= case _ of
   Just list -> pure list
   Nothing -> do
     is <- ids
-    found <- for (cons builtinId is) \id -> map (\s -> { id, name: s.name, games: s.games }) <$> loadSlot id
-    let list = catMaybes found
+    -- only the names, games and widened sizes are kept, so each network can be let go at once
+    found <- for (cons builtinId is) \id -> map (\s -> { id, name: s.name, games: s.games, size: widenedSize s }) <$> loadSlot id
+    let list = map (\s -> { id: s.id, name: s.name, games: s.games }) (withinBudget _.size (catMaybes found))
     Ref.write (Just list) listed
     pure list
 
@@ -166,13 +210,31 @@ saveSlot m = when (m.id /= builtinId) do
   unless (elem m.id is) (writeIds (is <> [ m.id ]))
   rereadSlots
 
--- | Forget a stored brain (its number leaves the list and the network is emptied).
+-- | Forget a stored brain (its number leaves the list and the network is emptied). The best-chain
+-- | pointers kept under its number go too, and so does every best-slot pointer that names its
+-- | number (a later brain may be given that number, and would take over the best network);
+-- | the other pointers stay.
 deleteSlot :: Int -> Effect Unit
 deleteSlot id = when (id /= builtinId) do
   is <- ids
   writeIds (filter (_ /= id) is)
   storeSet (slotKey id) ""
+  storeRemove (bestSlotKey id)
+  storeRemove (bestChainKey id)
+  keys <- storeKeys
+  for_ (filter (\k -> isJust (stripPrefix (Pattern "bestslot-") k)) keys) \k -> do
+    v <- storeGet k ""
+    when (v == show id) (storeRemove k)
   rereadSlots
+
+-- | Where the longest chain found while practising the brain `id`, and the slot holding
+-- | the network that made it, are stored.
+bestChainKey :: Int -> String
+bestChainKey id = "bestchain-" <> show id
+
+-- | Where the number of the brain that keeps a brain's best network is stored.
+bestSlotKey :: Int -> String
+bestSlotKey id = "bestslot-" <> show id
 
 -- | Which brain is in use.
 setCurrent :: Int -> Effect Unit
@@ -187,12 +249,12 @@ learnSetting = isFlagOn <$> storeGet learnKey (flagText false)
 saveLearn :: Boolean -> Effect Unit
 saveLearn = storeSet learnKey <<< flagText
 
--- | A brain as it is put to use.
+-- | A brain as it is put to use. It is widened here, and left out if it alone is over the budget.
 openBrain :: Int -> Effect (Maybe Memory)
 openBrain id = do
   learn <- learnSetting
   found <- loadSlot id
-  pure (map (\s -> { id, name: s.name, net: s.net, games: s.games, learn: learn && id /= builtinId }) found)
+  pure (map (\s -> { id, name: s.name, net: s.net, games: s.games, learn: learn && id /= builtinId }) (head (fitAll (maybe [] pure found))))
 
 -- | Bring what earlier versions stored up to date. Their single brain becomes brain 1. The first
 -- | time the built-in brain is there, it becomes the one in use (the others stay in the list).
@@ -213,24 +275,29 @@ migrate = do
     done <- storeGet key ""
     when (done == "") (storeSet key (flagText true) *> act)
 
--- | The brain in use.
+-- | The brain in use. If it is not usable (its text is unreadable, refused by the checks of this
+-- | game, or over the widened budget), the built-in brain is used instead: never a fresh brain
+-- | under a number that may hold stored text, since saving would write over it.
 loadBrain :: Effect Memory
 loadBrain = do
   migrate
   cur <- fromMaybe builtinId <<< fromString <$> storeGet currentKey (show builtinId)
   is <- ids
-  let pick = if cur == builtinId || elem cur is then cur else fromMaybe builtinId (maximum is)
+  -- text kept under the number in use, listed or not
+  stored <- storeGet (slotKey cur) ""
+  let pick = if cur == builtinId || elem cur is || stored /= "" then cur else fromMaybe builtinId (maximum is)
   loaded <- openBrain pick
-  learn <- learnSetting
-  pure (fromMaybe ((newBrain firstId (defaultName firstId)) { learn = learn }) loaded)
+  shown <- if isNothing loaded then openBrain builtinId else pure loaded
+  pure (fromMaybe (newBrain builtinId T.builtinWeights) shown)
 
--- | Every saved brain, for a file.
+-- | Every saved brain, for a file (those that fit the widened budget, in number order).
 brainsList :: Effect (Array F.Brain)
 brainsList = do
   is <- ids
-  catMaybes <$> for is loadSlot
+  fitAll <<< catMaybes <$> for is loadSlot
 
 -- | The brains read from a file, ready to be saved under new numbers. Ones whose network has
--- | more inputs than this game uses are left out.
+-- | more inputs than this game uses are left out, and so are those after the widened numbers run
+-- | out (`fitAll`).
 fromFile :: Array F.Brain -> Array F.Brain
-fromFile = map fit <<< filter (\b -> b.net.inp <= nFeatures)
+fromFile = fitAll <<< filter (\b -> b.net.inp <= nFeatures)

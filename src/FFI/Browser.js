@@ -30,3 +30,17 @@ export const wheelPixels = line => e => e.deltaY * (e.deltaMode === 0 ? 1 : line
 
 // Start the page afresh.
 export const reload = () => location.reload();
+
+// Whether this page is inside a frame, whatever the origin of the frame above it. Reading the
+// location of a top window of another origin throws; that counts as framed too.
+export const framed = () => {
+  try {
+    void window.top.location.href;
+    return window.top !== window.self;
+  } catch (e) {
+    return true;
+  }
+};
+
+// Hide the whole page: a framed copy shows nothing.
+export const hidePage = () => { document.documentElement.style.display = "none"; };

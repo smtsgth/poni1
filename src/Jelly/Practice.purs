@@ -41,7 +41,7 @@ import FFI.Browser as B
 import FFI.Worker as W
 import Jelly.AI (Memory, learn)
 import Jelly.App (App, playsCard)
-import Jelly.Brains (learnSetting, newBrain, nextId, openBrain, saveSlot, setCurrent)
+import Jelly.Brains (bestChainKey, bestSlotKey, learnSetting, newBrain, nextId, openBrain, saveSlot, setCurrent)
 import Jelly.Config (imitatePasses, imitateRate, keptSamples, learnRate, neuralLevel, practiceExplore, practiceRate, reuseEvery, seedMax, sliceMs, teacherMs, ticksPerCheck, trialEvery)
 import Jelly.Core (Experience)
 import Jelly.Dom as D
@@ -323,15 +323,6 @@ onPage { app, job } rivals first = game first
   ticks n sp = if n <= 0 || finished sp then sp else ticks (n - 1) (tick sp)
 
 -- ---- keeping the best ----
-
--- | Where the longest chain found while practising the brain `id`, and the slot holding
--- | the network that made it, are stored.
-bestChainKey :: Int -> String
-bestChainKey id = "bestchain-" <> show id
-
--- | Where the number of the brain that keeps a brain's best network is stored.
-bestSlotKey :: Int -> String
-bestSlotKey id = "bestslot-" <> show id
 
 -- | One more worker tries the network every `trialEvery` games, and the network with the
 -- | longest chain so far is kept in a slot of its own.

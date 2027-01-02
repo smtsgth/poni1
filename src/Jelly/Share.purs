@@ -53,6 +53,12 @@ seenKey = "settings-seen"
 atKey :: String
 atKey = "settings-at"
 
+-- | The time the gist carried for the settings when this device last took them or put its own, as
+-- | the gist had it (not clamped to now). While the gist still carries it, a difference is a change
+-- | made here.
+heldKey :: String
+heldKey = "settings-held-at"
+
 pushedKey :: String
 pushedKey = "settings-pushed"
 
@@ -185,13 +191,16 @@ receiveAll app redrawRecords token = do
             takeSettings (M.delete atKey there) at
             pure T.syncing
 
--- | Put settings from the gist in place of those here, and start the page afresh with them.
+-- | Put settings from the gist in place of those here, and start the page afresh with them. A time
+-- | later than now is taken as now; `heldKey` keeps the time as the gist has it.
 takeSettings :: M.Map String String -> Number -> Effect Unit
 takeSettings theirs at = do
+  took <- min at <$> D.nowMs
   for_ S.sharedKeys \k -> maybe (D.storeRemove k) (D.storeSet k) (M.lookup k theirs)
-  D.storeSet seenKey (pack theirs)
-  D.storeSet atKey (show at)
-  D.storeSet pushedKey (show at)
+  D.storeSet seenKey (pack (sharedOnly theirs))
+  D.storeSet atKey (show took)
+  D.storeSet pushedKey (show took)
+  D.storeSet heldKey (show at)
   openTab >>= (D.storeSet reopenKey <<< show)
   reload
 
@@ -232,7 +241,7 @@ wireBackup = do
 -- | What goes into a backup: all but the token, which is a secret, what sharing notes about
 -- | itself, and the time of the last clearing, which must not go back.
 backedUp :: String -> Boolean
-backedUp k = k /= backupMark && not (elem k [ tokenKey, deviceKey, seenKey, atKey, pushedKey, Records.clearedKey, reopenKey, restoredKey ])
+backedUp k = k /= backupMark && not (elem k [ tokenKey, deviceKey, seenKey, atKey, heldKey, pushedKey, Records.clearedKey, reopenKey, restoredKey ])
   && not (isJust (stripPrefix (Pattern "others-") k))
 
 -- | Do something with the gist for a press of `el`: it needs a token, `el` cannot be pressed
@@ -384,6 +393,10 @@ unpack = M.fromFoldable <<< map (\x -> Tuple x.name x.text) <<< Gist.readTexts
 pack :: M.Map String String -> String
 pack m = Gist.writeTexts (map (\(Tuple name text) -> { name, text }) (M.toUnfoldable m))
 
+-- | Of named texts, only those of the shared settings: anything else in the gist is not taken.
+sharedOnly :: M.Map String String -> M.Map String String
+sharedOnly = M.filterWithKey \k _ -> elem k S.sharedKeys
+
 -- | Store weights that came from another device: over the stored ones of the same name, or under
 -- | a new number. The one in use stays in use.
 receive :: App -> Array F.Brain -> Effect Unit
@@ -450,26 +463,33 @@ observeSettings = do
 putSettings :: String -> { texts :: String, at :: Number } -> Aff Unit
 putSettings token here = do
   put token T.gistSettings (pack (M.insert atKey (show here.at) (unpack here.texts)))
-  liftEffect (D.storeSet pushedKey (show here.at))
+  liftEffect do
+    D.storeSet pushedKey (show here.at)
+    D.storeSet heldKey (show here.at)
 
 -- | Of the settings here and in the gist, those changed later replace the others. They are only
 -- | taken over at the start (`take`), and not while a game or practice runs, as the page starts
--- | afresh with them.
+-- | afresh with them. Only the shared settings count, and a time later than now counts as now. If
+-- | the gist still has the time held here, the difference is a change made here: it goes to the gist.
 syncSettings :: App -> String -> Boolean -> Aff Unit
 syncSettings app token take = do
   there <- unpack <$> get token T.gistSettings
   here <- liftEffect observeSettings
+  now <- liftEffect D.nowMs
+  held <- liftEffect (Number.fromString <$> D.storeGet heldKey "")
   let
     theirAt = M.lookup atKey there >>= Number.fromString
     theirs = M.delete atKey there
+    differ = pack (sharedOnly theirs) /= here.texts
   case theirAt of
-    Just at | at >= here.at && pack theirs /= here.texts -> liftEffect do
+    Just at | held == Just at && differ -> putSettings token here
+    Just at | min at now >= here.at && differ -> liftEffect do
       -- (seen to for now, taken or not: else the gist would be asked at every look)
       D.storeSet pushedKey (show here.at)
       { running, training } <- Ref.read app.g
       watching <- Ref.read app.watching
       when (take && not (running || training || isJust watching)) do
         takeSettings theirs at
-    Just at | at >= here.at -> liftEffect (D.storeSet pushedKey (show here.at))
+    Just at | min at now >= here.at -> liftEffect (D.storeSet pushedKey (show here.at))
     _ -> putSettings token here
 
