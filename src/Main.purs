@@ -1,6 +1,6 @@
 -- | Start-up and the frame loop.
 -- |
--- | `main` loads the saved settings, builds the app state, connects every control, starts the
+-- | `main` (unless the page is framed) loads the saved settings, builds the app state, connects every control, starts the
 -- | music scheduler (every `SoundMix.tickMs`) and the animation loop. Each frame (`frame`) does, in
 -- | order: read controllers, advance the game by the elapsed time (at most `maxFrameMs`, so a
 -- | stalled tab does not make a huge jump), draw (not while paused), and let the
@@ -12,6 +12,7 @@ import Prelude
 import Effect (Effect)
 import Effect.Ref as Ref
 import Data.Number (floor)
+import FFI.Browser as Browser
 import Jelly.App (App, draw, newApp, refresh, relayout)
 import Jelly.Backgrounds (setPageLater)
 import Jelly.Brains (rereadSlots)
@@ -38,10 +39,17 @@ frame app now = do
   let turn t = floor (t / partsEveryMs)
   when (not g.running || g.paused || turn now /= turn g.last) (refresh app)
 
--- | Read what is stored (under the names of now), connect the controls, set out the boards and start the frames. The game
--- | itself starts with the button on the setup screen.
+-- | A framed copy (inside a frame of any origin, or one whose top cannot be read) shows nothing
+-- | and starts no game, so that a page laid over it cannot reach its controls.
 main :: Effect Unit
 main = do
+  framed <- Browser.framed
+  if framed then Browser.hidePage else startGame
+
+-- | Read what is stored (under the names of now), connect the controls, set out the boards and start the frames. The game
+-- | itself starts with the button on the setup screen.
+startGame :: Effect Unit
+startGame = do
   D.adoptStore
   set <- Settings.load
   app <- newApp set

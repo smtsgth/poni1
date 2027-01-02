@@ -1,6 +1,6 @@
 -- | The browser calls that the PureScript libraries do not cover (or read wrongly): numbers from
 -- | the stylesheet, controllers, a canvas as a picture, keeping practice awake, the date, the wheel.
-module FFI.Browser (cssNumber, gamepads, toDataURL, keepAwake, letSleep, today, wheelPixels, reload) where
+module FFI.Browser (cssNumber, gamepads, toDataURL, keepAwake, letSleep, today, wheelPixels, reload, framed, hidePage) where
 
 import Prelude (Unit)
 
@@ -34,3 +34,9 @@ foreign import wheelPixels :: Number -> WheelEvent -> Number
 
 -- | Start the page afresh.
 foreign import reload :: Effect Unit
+
+-- | Whether this page is inside a frame, of any origin (a top window that cannot be read counts).
+foreign import framed :: Effect Boolean
+
+-- | Hide the whole page, as a framed copy must show nothing.
+foreign import hidePage :: Effect Unit

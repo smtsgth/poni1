@@ -11,7 +11,7 @@ import Prelude
 
 import Data.Array (concatMap, head, length, mapWithIndex, replicate, slice, zipWith, (!!), (..))
 import Data.Foldable (sum)
-import Data.Int (round)
+import Data.Int (round, toNumber)
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Number as Number
 import Data.String (Pattern(..), split)
@@ -19,6 +19,7 @@ import Data.Traversable (traverse)
 import FFI.Files as F
 import Jelly.Config (weightSpread, errorLimit)
 import Jelly.Core (randoms, sure)
+import Jelly.Sim (nFeatures)
 
 -- | `inp` inputs, `hid` hidden units and their weights.
 type Net = F.Weights
@@ -46,8 +47,12 @@ rowDot :: Net -> Array Number -> Int -> Number
 rowDot n x j = go 0 0.0
   where
   base = j * n.inp
-  -- indexes are in range by construction, so skip the bounds checks
-  go k acc = if k >= n.inp then acc else go (k + 1) (acc + sure n.w1 (base + k) * sure x k)
+  -- the inputs this unit reads: inp of them, but never past x or past its weights in w1. For a
+  -- network the loaders keep (inp at most the length of x, which is nFeatures, and inp weights for
+  -- each unit: `loadStored`, `fromFile` and `fromBase64` leave out larger ones, and the built-in
+  -- brain has nFeatures) the bound is inp, so the sum is the same as before the bound
+  limit = min (min n.inp (length x)) (length n.w1 - base)
+  go k acc = if k >= limit then acc else go (k + 1) (acc + sure n.w1 (base + k) * sure x k)
 
 -- | What the hidden units answer to the inputs `x`, each between -1 and 1.
 hidden :: Net -> Array Number -> Array Number
@@ -112,19 +117,40 @@ train lr n x target =
 toBase64 :: Net -> String
 toBase64 n = F.brainBase64 { name: "", games: 0, net: n }
 
--- | Read it back; nothing if the text is not a network.
+-- | Read it back; nothing if the text is not a network, or has more inputs than this game uses.
+-- | A size that is not a whole number is refused (`whole`); the sizes here are Ints already, as
+-- | the loader checks them, so this only keeps the rule the same as for `fromText`.
 fromBase64 :: String -> Maybe Net
-fromBase64 s = map _.net (head (F.parseBase64 s))
+fromBase64 s = map _.net (head (F.parseBase64 s) >>= fitting)
+  where
+  fitting b = if whole (toNumber b.net.inp) && whole (toNumber b.net.hid) && b.net.inp <= nFeatures then Just b else Nothing
 
--- | The numbers of a network in one line, as earlier versions kept it.
-fromText :: String -> Maybe Net
+-- | Whether a size is a whole number: it equals its own truncation (`floor`, which is exact for
+-- | the sizes here). A fraction, NaN and infinities are not.
+whole :: Number -> Boolean
+whole x = Number.floor x == x
+
+-- | The numbers of a network in one line, as earlier versions kept it, and whether its count
+-- | matches its sizes as numbers (`exact`). The count is first checked as earlier versions checked
+-- | it, as 32-bit integers: there the product and the sums of the sizes wrap around, and `round`
+-- | clamps a size too big for an integer, so a text can pass that check only by wrapping. Such a
+-- | text is not `exact`, and it gets empty weights: they are read only for an exact text.
+fromText :: String -> Maybe { net :: Net, exact :: Boolean }
 fromText s = do
   xs <- traverse Number.fromString (split (Pattern ",") s)
-  inp <- map round (xs !! 0)
-  hid <- map round (xs !! 1)
+  inpN <- xs !! 0
+  hidN <- xs !! 1
+  -- a size that is not a whole number is refused before any array is built
+  if whole inpN && whole hidN then pure unit else Nothing
   let
+    -- decided in numbers first: the count matches the sizes exactly, and the sizes fit an Int
+    exact = inpN > 0.0 && hidN > 0.0 && inpN <= 2147483647.0 && hidN <= 2147483647.0 &&
+      toNumber (length xs) == 2.0 + inpN * hidN + 2.0 * hidN + 1.0
+    inp = round inpN
+    hid = round hidN
     a = inp * hid
-    part from len = map (\k -> at xs (from + k)) (0 .. (len - 1))
+    -- a wrapped count could ask for arrays of any size, so none are built unless it is exact
+    weights from len = if exact then map (\k -> at xs (from + k)) (0 .. (len - 1)) else []
   if length xs == 2 + a + hid + hid + 1 && inp > 0 && hid > 0 then
-    Just { inp, hid, w1: part 2 a, b1: part (2 + a) hid, w2: part (2 + a + hid) hid, b2: at xs (2 + a + hid + hid) }
+    Just { net: { inp, hid, w1: weights 2 a, b1: weights (2 + a) hid, w2: weights (2 + a + hid) hid, b2: at xs (2 + a + hid + hid) }, exact }
   else Nothing
