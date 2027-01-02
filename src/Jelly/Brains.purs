@@ -26,7 +26,7 @@ module Jelly.Brains
 
 import Prelude
 
-import Data.Array (catMaybes, cons, elem, filter, head, mapMaybe, reverse, sort, uncons)
+import Data.Array (any, catMaybes, cons, elem, filter, head, mapMaybe, nub, reverse, sort, uncons)
 import Data.Foldable (for_, maximum)
 import Data.Int (fromString, toNumber)
 import Data.Maybe (Maybe(..), fromMaybe, isJust, isNothing, maybe)
@@ -46,8 +46,10 @@ import Jelly.Preset as Preset
 import Jelly.Sim (nFeatures)
 import Jelly.Text as T
 
--- | What the list of saved brains shows.
-type Slot = { id :: Int, name :: String, games :: Int }
+-- | What the list of saved brains shows. A stored brain that cannot be used (its text is unreadable,
+-- | refused by the checks of this game, or over the widened budget) is listed too, with `refused`:
+-- | it can be deleted, but not put to use or taught.
+type Slot = { id :: Int, name :: String, games :: Int, refused :: Boolean }
 
 -- | Where the list of brain numbers, the number in use and the other settings are stored.
 idsKey :: String
@@ -135,9 +137,9 @@ fitAll = map fit <<< withinBudget widenedSize
 newBrain :: Int -> String -> Memory
 newBrain id name = { id, name, net: newNet (netSeed + id), games: 0, learn: false }
 
--- | The saved brain numbers, in order.
+-- | The saved brain numbers, in order and without repeats.
 ids :: Effect (Array Int)
-ids = (sort <<< mapMaybe fromString <<< split (Pattern ",")) <$> storeGet idsKey ""
+ids = (sort <<< nub <<< mapMaybe fromString <<< split (Pattern ",")) <$> storeGet idsKey ""
 
 -- | Store the list of brain numbers.
 writeIds :: Array Int -> Effect Unit
@@ -182,15 +184,23 @@ loadStored id = do
 
 -- | All brains, the built-in one first, then the stored ones by number. The page looks at them
 -- | every frame, and each has a whole network to read, so the list is remembered until a brain
--- | is stored or deleted (`listed`).
+-- | is stored or deleted (`listed`). A stored brain that cannot be read, or that lies beyond the
+-- | widened budget, is listed as refused (`Slot`).
 slots :: Effect (Array Slot)
 slots = Ref.read listed >>= case _ of
   Just list -> pure list
   Nothing -> do
     is <- ids
     -- only the names, games and widened sizes are kept, so each network can be let go at once
-    found <- for (cons builtinId is) \id -> map (\s -> { id, name: s.name, games: s.games, size: widenedSize s }) <$> loadSlot id
-    let list = map (\s -> { id: s.id, name: s.name, games: s.games }) (withinBudget _.size (catMaybes found))
+    found <- for (cons builtinId is) \id -> loadSlot id >>= case _ of
+      Just s -> pure { id, name: s.name, games: s.games, size: Just (widenedSize s) }
+      Nothing -> do
+        name <- storeGet (nameKey id) ""
+        pure { id, name: if name == "" then defaultName id else take brainNameMax name, games: 0, size: Nothing }
+    let
+      -- the brains that fit the budget, in order; the others, and those that could not be read, are refused
+      kept = map _.id (withinBudget (fromMaybe 0.0 <<< _.size) (filter (isJust <<< _.size) found))
+      list = map (\f -> { id: f.id, name: f.name, games: f.games, refused: f.id /= builtinId && not (elem f.id kept) }) found
     Ref.write (Just list) listed
     pure list
 
@@ -202,13 +212,36 @@ listed = unsafePerformEffect (Ref.new Nothing)
 rereadSlots :: Effect Unit
 rereadSlots = Ref.write Nothing listed
 
--- | Keep a brain, adding it to the list if it is new. The built-in brain is not stored.
-saveSlot :: Memory -> Effect Unit
-saveSlot m = when (m.id /= builtinId) do
-  storeSet (slotKey m.id) (F.brainBase64 m)
-  is <- ids
-  unless (elem m.id is) (writeIds (is <> [ m.id ]))
-  rereadSlots
+-- | Keep a brain, adding it to the list if it is new. The built-in brain is not stored. Gives
+-- | whether it is kept: its text is written and, read back, is the same, and its number is in the
+-- | list of numbers.
+saveSlot :: Memory -> Effect Boolean
+saveSlot m
+  | m.id == builtinId = pure false
+  | otherwise = do
+      let text = F.brainBase64 m
+      -- what was stored under this number before, and whether it was listed, to put back on refusal
+      prev <- storeGet (slotKey m.id) ""
+      wasListed <- elem m.id <$> ids
+      storeSet (slotKey m.id) text
+      is <- ids
+      unless (elem m.id is) (writeIds (is <> [ m.id ]))
+      back <- storeGet (slotKey m.id) ""
+      listed' <- ids
+      rereadSlots
+      if back /= text || not (elem m.id listed') then restore prev wasListed *> pure false
+      else do
+        -- kept only if it can be opened, as the list decides: one over the widened budget is refused
+        usable <- isJust <$> openBrain m.id
+        unless usable (restore prev wasListed)
+        pure usable
+  where
+  -- the previous text comes back (the key goes if there was none), and the number is listed only if it was
+  restore prev wasListed = do
+    if prev == "" then storeRemove (slotKey m.id) else storeSet (slotKey m.id) prev
+    cur <- ids
+    unless (wasListed == elem m.id cur) (writeIds (if wasListed then cur <> [ m.id ] else filter (_ /= m.id) cur))
+    rereadSlots
 
 -- | Forget a stored brain (its number leaves the list and the network is emptied). The best-chain
 -- | pointers kept under its number go too, and so does every best-slot pointer that names its
@@ -249,11 +282,13 @@ learnSetting = isFlagOn <$> storeGet learnKey (flagText false)
 saveLearn :: Boolean -> Effect Unit
 saveLearn = storeSet learnKey <<< flagText
 
--- | A brain as it is put to use. It is widened here, and left out if it alone is over the budget.
+-- | A brain as it is put to use. It is widened here, and left out if it alone is over the budget,
+-- | or if the list refuses it (`slots`).
 openBrain :: Int -> Effect (Maybe Memory)
 openBrain id = do
   learn <- learnSetting
-  found <- loadSlot id
+  listedAll <- slots
+  found <- if any (\s -> s.id == id && s.refused) listedAll then pure Nothing else loadSlot id
   pure (map (\s -> { id, name: s.name, net: s.net, games: s.games, learn: learn && id /= builtinId }) (head (fitAll (maybe [] pure found))))
 
 -- | Bring what earlier versions stored up to date. Their single brain becomes brain 1. The first
@@ -290,11 +325,12 @@ loadBrain = do
   shown <- if isNothing loaded then openBrain builtinId else pure loaded
   pure (fromMaybe (newBrain builtinId T.builtinWeights) shown)
 
--- | Every saved brain, for a file (those that fit the widened budget, in number order).
+-- | Every saved brain that can be used, for a file (in number order). Refused ones are left out.
 brainsList :: Effect (Array F.Brain)
 brainsList = do
-  is <- ids
-  fitAll <<< catMaybes <$> for is loadSlot
+  listedAll <- slots
+  let usable = map _.id (filter (\s -> not s.refused && s.id /= builtinId) listedAll)
+  map fit <<< catMaybes <$> for usable loadSlot
 
 -- | The brains read from a file, ready to be saved under new numbers. Ones whose network has
 -- | more inputs than this game uses are left out, and so are those after the widened numbers run

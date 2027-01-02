@@ -396,6 +396,10 @@ foreign import learnOff :: String
 slotChoice :: String -> Int -> String
 slotChoice name games = fill patterns.slotChoice [ v "name" name, num "games" games ]
 
+-- | A stored brain that cannot be used, by its name.
+slotRefused :: String -> String
+slotRefused name = name <> "：" <> unreadableBrain
+
 -- | Beside the slider for the number of practice games.
 gameCount :: Int -> String
 gameCount n = fill patterns.gameCount [ num "n" n ]
@@ -433,6 +437,9 @@ foreign import learningReset :: String
 
 -- | After weights were deleted.
 foreign import deleted :: String
+
+-- | What a stored brain that cannot be read, or is over the budget, is said to be.
+foreign import unreadableBrain :: String
 
 -- | The name of the file in the gist that devices share weights through.
 foreign import gistFile :: String

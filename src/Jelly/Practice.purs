@@ -58,7 +58,7 @@ import Jelly.Train (Rival(..), SelfPlay, finished, fitValues, newSelfPlay, score
 keep :: App -> (Memory -> Memory) -> Effect Unit
 keep app f = do
   m <- Ref.modify f app.brain
-  saveSlot m
+  void (saveSlot m)
 
 -- | Switch to a saved brain.
 useBrain :: App -> Int -> Effect Unit
@@ -72,15 +72,16 @@ putOnCard app m = do
   setCurrent m.id
   Ref.write m app.brain
 
--- | Save a new brain, made for the number it is given, and switch to it. It learns from play
--- | if that setting is on.
-addBrain :: App -> (Int -> Memory) -> Effect Unit
+-- | Save a new brain, made for the number it is given, and switch to it if it is saved. It learns
+-- | from play if that setting is on. Gives whether it was saved.
+addBrain :: App -> (Int -> Memory) -> Effect Boolean
 addBrain app make = do
   id <- nextId
   learn <- learnSetting
   let m = (make id) { learn = learn }
-  saveSlot m
-  putOnCard app m
+  saved <- saveSlot m
+  when saved (putOnCard app m)
+  pure saved
 
 -- | The weights on the card learn from the play of board `i`, if it plays with them and the
 -- | setting is on: one step of temporal-difference learning (`AI.learn`) from each placement's
@@ -98,7 +99,7 @@ rememberGame app = do
   mine <- for (filter (\b -> b.cpu == Just neuralLevel) bs) (playsCard app <<< _.idx)
   when (elem true mine) do
     m <- Ref.modify (\x -> if x.learn then x { games = x.games + 1 } else x) app.brain
-    saveSlot m
+    void (saveSlot m)
 
 -- ---- practice against itself ----
 
@@ -128,7 +129,7 @@ practice app { total, atOnce, rivals } = run app
 keepOthers :: Array Rival -> Array { id :: Int, net :: Net } -> Effect Unit
 keepOthers rivals others = for_ others \o ->
   for_ (findMap (before o.id) rivals) \from ->
-    openBrain o.id >>= traverse_ \m -> saveSlot m { net = Net.addChange m.net from o.net, games = m.games + 1 }
+    openBrain o.id >>= traverse_ \m -> void (saveSlot m { net = Net.addChange m.net from o.net, games = m.games + 1 })
   where
   before id = case _ of
     Weighted w | w.id == id -> Just w.net
@@ -137,12 +138,17 @@ keepOthers rivals others = for_ others \o ->
 -- ---- lessons from the teacher ----
 
 -- | Learn from the chain-building teacher. It starts a new brain whose network adds nothing
--- | yet, so the rough sense decides at first.
+-- | yet, so the rough sense decides at first; the teaching goes on only if that brain is saved.
 imitate :: App -> { total :: Int, atOnce :: Int } -> Effect Unit
-imitate app { total, atOnce } = do
-  addBrain app \id ->
+imitate app job = do
+  saved <- addBrain app \id ->
     let fresh = newBrain id T.imitationWeights
     in fresh { net = fresh.net { w2 = map (const 0.0) fresh.net.w2, b2 = 0.0 } }
+  when saved (teachFrom app job)
+
+-- | Teach the brain in use from the teacher, in games of the job.
+teachFrom :: App -> { total :: Int, atOnce :: Int } -> Effect Unit
+teachFrom app { total, atOnce } = do
   -- the boards that have been judged so far, some of which are learned from again
   seen <- Ref.new []
   began <- D.nowMs
@@ -325,7 +331,8 @@ onPage { app, job } rivals first = game first
 -- ---- keeping the best ----
 
 -- | One more worker tries the network every `trialEvery` games, and the network with the
--- | longest chain so far is kept in a slot of its own.
+-- | longest chain so far is kept in a slot of its own. The longest chain and the slot are recorded
+-- | only once that network is saved.
 watchBest :: Run -> Effect Unit
 watchBest { app, count, onGame } = W.spawn workerScript >>= traverse_ \w -> do
   cur <- Ref.read app.brain
@@ -349,14 +356,16 @@ watchBest { app, count, onGame } = W.spawn workerScript >>= traverse_ \w -> do
         W.post w (writeRequest (Try m.net))
     -- a new best: it goes to the slot kept for the best, made the first time
     better tried chain = do
-      Ref.write chain best
-      D.storeSet (bestChainKey cur.id) (show chain)
       -- the slot it had before is written over
       kept <- D.storeGet (bestSlotKey cur.id) ""
       id <- maybe nextId pure (fromString kept)
-      D.storeSet (bestSlotKey cur.id) (show id)
       now <- Ref.read app.brain
-      saveSlot { id, name: T.longestChainOf now.name, net: tried.net, games: tried.games, learn: false }
+      saved <- saveSlot { id, name: T.longestChainOf now.name, net: tried.net, games: tried.games, learn: false }
+      -- the pointers are set only once it is saved
+      when saved do
+        Ref.write chain best
+        D.storeSet (bestChainKey cur.id) (show chain)
+        D.storeSet (bestSlotKey cur.id) (show id)
   W.onMessage w \msg -> do
     answered <- Ref.read trying
     Ref.write Nothing trying

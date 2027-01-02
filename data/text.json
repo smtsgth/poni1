@@ -59,6 +59,7 @@
   "practiceStopped": "対戦学習をとめました",
   "learningReset": "学習をリセットしました",
   "deleted": "削除しました",
+  "unreadableBrain": "読み込めません（サイズが大きすぎる、または壊れている）",
   "gistFile": "neural-weights-sync.json",
   "gistRecords": "game-records-sync.json",
   "gistSettings": "game-settings-sync.json",

@@ -189,9 +189,9 @@ followBrain app = follow app look \{ id: current, name, games, learn, training, 
   D.setPressedId Id.nnLearn learn
   D.setTextId Id.nnLearn (T.learnButton { fixed, learn })
   -- the saved brains (one nobody has saved yet still appears), the one in use, and its name
-  let saved = if any (\s -> s.id == current) stored then stored else stored <> [ { id: current, name, games } ]
+  let saved = if any (\s -> s.id == current) stored then stored else stored <> [ { id: current, name, games, refused: false } ]
   sel <- D.byId Id.nnSlot
-  D.setOptions sel (map (\s -> { value: show s.id, label: T.slotChoice s.name s.games }) saved)
+  D.setOptions sel (map (\s -> { value: show s.id, label: if s.refused then T.slotRefused s.name else T.slotChoice s.name s.games }) saved)
   D.setValue sel (show current)
   D.byId Id.nnName >>= (_ `D.setValue` name)
   -- during practice only stopping it is offered; the built-in weights have no name to change and
@@ -247,14 +247,16 @@ wireTrainer app = do
   wireRivals app
   -- self-play, and imitating the teacher (which makes weights of its own to begin with)
   D.onClickId Id.nnTrain do
-    -- the built-in weights stay as they are: practice goes to a copy of them
+    -- the built-in weights stay as they are: practice goes to a copy of them, and does not start
+    -- unless the copy is saved
     m <- Ref.read app.brain
-    when (m.id == builtinId) (copyBrain app)
-    progress ""
-    players <- Ref.read size
-    rivals <- chosenRivals app (players - 1)
-    job <- { total: _, atOnce: _, rivals } <$> Ref.read games <*> Ref.read atOnce
-    practice app job
+    copied <- if m.id == builtinId then copyBrain app else pure true
+    when copied do
+      progress ""
+      players <- Ref.read size
+      rivals <- chosenRivals app (players - 1)
+      job <- { total: _, atOnce: _, rivals } <$> Ref.read games <*> Ref.read atOnce
+      practice app job
   D.onClickId Id.nnImitate do
     progress ""
     job <- { total: _, atOnce: _ } <$> (min imitateGamesMax <$> Ref.read games) <*> Ref.read atOnce
@@ -321,7 +323,7 @@ rivalOptions sets stored =
     <> map (\c -> { value: seatChoice c.seat Nothing, label: c.label }) (filter (\c -> c.seat /= Human && c.seat /= Cpu neuralLevel) seatChoices)
     <> (sets >>= \s -> filter (_ <= strongLevel) levels <#> \lv ->
           { value: seatChoice (Cpu lv) (Just s.set), label: T.cpu (T.cpuWithSet (cpuName lv) s.name) })
-    <> map (\w -> { value: "w" <> show w.id, label: T.rivalWeights (T.slotChoice w.name w.games) }) stored
+    <> map (\w -> { value: "w" <> show w.id, label: T.rivalWeights (T.slotChoice w.name w.games) }) (filter (\w -> not w.refused) stored)
 
 -- | Who takes the `seats` rival seats of each game: the slots in use by turns, as the games go.
 -- | A random slot draws anew each time from those that no slot names.
@@ -363,7 +365,13 @@ unlessBuiltin app act = Ref.read app.brain >>= \m -> when (m.id /= builtinId) ac
 -- | The list of saved weights: switch, rename, add, copy, delete.
 wireSlots :: App -> Effect Unit
 wireSlots app = do
-  D.byId Id.nnSlot >>= \el -> D.onChange el \v -> for_ (fromString v) (useBrain app)
+  D.byId Id.nnSlot >>= \el -> D.onChange el \v -> for_ (fromString v) \id -> do
+    refused <- isRefused id
+    -- one that cannot be read is shown so that it can be deleted, but it is not put to use
+    if refused then do
+      D.setHiddenId Id.nnDelete false
+      progress T.unreadableBrain
+    else useBrain app id
   D.byId Id.nnName >>= \el -> do
     D.setAttr el "maxlength" (show brainNameMax)
     D.onChange el \v -> do
@@ -371,20 +379,37 @@ wireSlots app = do
       keep app (_ { name = name })
       -- (if that was its name already, nothing changes and nothing is drawn)
       D.setValue el name
-  D.onClickId Id.nnNew $ addBrain app \id -> newBrain id (defaultName id)
-  D.onClickId Id.nnCopy (copyBrain app)
-  D.onClickId Id.nnDelete $ unlessBuiltin app do
-    m <- Ref.read app.brain
-    deleteSlot m.id
-    -- (a later brain may get the same number)
-    chooseWeights app (map \w -> if w == Just m.id then Nothing else w)
-    rest <- slots
-    -- the first stored brain, or the built-in one when none is left
-    for_ (head (filter (\s -> s.id /= builtinId) rest <> rest)) \s -> useBrain app s.id
-    progress T.deleted
+  D.onClickId Id.nnNew $ void $ addBrain app \id -> newBrain id (defaultName id)
+  D.onClickId Id.nnCopy (void (copyBrain app))
+  D.onClickId Id.nnDelete do
+    shown <- D.byId Id.nnSlot >>= D.getValue
+    cur <- Ref.read app.brain
+    -- the one chosen in the menu is deleted if it cannot be read; otherwise the brain in use
+    unreadable <- maybe (pure false) isRefused (fromString shown)
+    let target = if unreadable then fromMaybe cur.id (fromString shown) else cur.id
+    unless (target == builtinId) do
+      removeBrain app target
+      -- the brain in use goes when it is deleted: the first usable stored brain, or the built-in one
+      when (target == cur.id) do
+        rest <- slots
+        let usable = filter (\s -> not s.refused) rest
+        for_ (head (filter (\s -> s.id /= builtinId) usable <> usable)) \s -> useBrain app s.id
+      progress T.deleted
 
--- | Save a copy of the brain in use, under a new number, and switch to it.
-copyBrain :: App -> Effect Unit
+-- | Whether the stored brain with this number cannot be used (it is listed as refused).
+isRefused :: Int -> Effect Boolean
+isRefused id = any (\s -> s.id == id && s.refused) <$> slots
+
+-- | Delete a stored brain, and let the seats that chose it choose nothing.
+removeBrain :: App -> Int -> Effect Unit
+removeBrain app id = do
+  deleteSlot id
+  -- (a later brain may get the same number)
+  chooseWeights app (map \w -> if w == Just id then Nothing else w)
+
+-- | Save a copy of the brain in use, under a new number, and switch to it if it is saved. Gives
+-- | whether it was saved.
+copyBrain :: App -> Effect Boolean
 copyBrain app = do
   m <- Ref.read app.brain
   addBrain app \id -> m { id = id, name = T.copyOf m.name }
@@ -408,9 +433,9 @@ wireFiles app = do
   D.onClickId Id.nnLoad $ F.pickBrains \found -> case fromFile found of
     [] -> progress T.noWeightsInFile
     brains -> do
-      for_ brains \b -> addBrain app \id ->
+      saved <- for brains \b -> addBrain app \id ->
         { id, name: if b.name == "" then defaultName id else b.name, net: b.net, games: b.games, learn: false }
-      progress (T.loadedWeights (length brains))
+      progress (T.loadedWeights (length (filter identity saved)))
 
 -- | The forms a weight file can be saved in: JSON, or safetensors in 64-bit numbers (true) or
 -- | 32-bit ones.
@@ -465,4 +490,5 @@ wireSeatMenus app = do
   withSeats look = Ref.read app.g >>= \g -> { seats: seatsInPlay g, more: _ } <$> look g
   cardAndStored chosen = do
     m <- Ref.read app.brain
-    { chosen, card: { id: m.id, name: m.name, games: m.games }, stored: _ } <$> slots
+    -- (those that cannot be read are not to be chosen)
+    { chosen, card: { id: m.id, name: m.name, games: m.games }, stored: _ } <$> (filter (\s -> not s.refused) <$> slots)
